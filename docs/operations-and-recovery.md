@@ -1,4 +1,4 @@
-# Operations and recovery: audit, transactions and e-signatures
+# Operations and recovery: audit, transactions, workflow exceptions and e-signatures
 
 ## Which store is authoritative for each audit event
 
@@ -6,8 +6,10 @@ Each kind of event has exactly one authoritative audit store. New code records e
 
 | Event | Authoritative store | Writer | Atomic with the change? |
 | --- | --- | --- | --- |
-| Appraisal status change | `appraisal_audit` (`action_type` `status_change`) | `transitionStatus` in `lib/appraisal-workflow.ts` | No: the status update and audit insert are separate calls (Batch 4) |
-| Workplan approval and request for changes | `appraisal_audit`, with `appraisal_approvals` holding state | `approve`, `request-changes` routes | No |
+| Appraisal status change | `appraisal_audit` (`action_type` `status_change`) | `transition_appraisal_status` (0082), called only by `transitionStatus` in `lib/appraisal-workflow.ts` | **Yes** (after 0082): status, stage timestamp, timeline row and audit row in one transaction |
+| Workplan approval and request for changes | `appraisal_audit`, with `appraisal_approvals` holding state | `approve`, `request-changes` routes | Partly: a return clears the approvals inside the transition; an approval row is written before the transition and withdrawn if the transition fails |
+| Supervisor reassignment | `appraisal_audit` (`supervisor_reassigned`) | `reassign_appraisal_supervisor` (0082) | **Yes**: supervisor change, delegation revocation and audit row together |
+| Delegation granted or revoked | `appraisal_audit` (`delegation_granted`, `delegation_revoked`), with `appraisal_delegations` holding state | `delegation` route | No |
 | E-signature lifecycle (sent, completed, declined, cancelled, withdrawn, unrecorded) | `appraisal_audit` (`action_type` `esignature`), with `appraisal_agreements` holding state | `recordAgreementAudit` in `lib/signoff-agreements.ts` | No; the provider call cannot share a transaction |
 | Official score recorded | `appraisal_audit` (`score_snapshot_recorded`), with `appraisal_score_snapshots` holding the value | `lib/appraisal-score-snapshot.ts` | No |
 | Mid-year actions | `appraisal_audit` | `recordMidyearAudit` | No |
@@ -19,7 +21,7 @@ Each kind of event has exactly one authoritative audit store. New code records e
 | AI suggestion generated | `ai_audit_log` | `generate-suggestions` route | No |
 | Employee sync run | `employee_sync_log` | `/api/sync/employees` | n/a |
 
-`appraisal_timeline` duplicates the status rows in `appraisal_audit` and is read only by the HR dashboard activity feed. It is **not** authoritative. Batch 4 moves the feed to `appraisal_audit` and stops writing the timeline; existing rows are kept.
+`appraisal_timeline` duplicates the status rows in `appraisal_audit` and is read only by the HR dashboard activity feed. It is **not** authoritative. 0082 writes it in the same transaction as the audit row, so the two can no longer disagree; moving the feed to `appraisal_audit` and retiring the timeline is deferred (existing rows are kept).
 
 Configuration errors, refused webhooks and provider failures go to the server log, without secrets, values or personal data. They are not audit events.
 
@@ -27,12 +29,12 @@ Configuration errors, refused webhooks and provider failures go to the server lo
 
 **Done in this release.** User administration and its audit row are one statement (0081): either both are saved or neither is, and the last-admin rule holds under a lock. The earlier compensating undo has been removed. **A compensating update is not a transaction**: a crash or failed undo between the two writes leaves an unaudited change, which is exactly what 0081 prevents.
 
-**Not yet atomic (designed for Batch 4).** These workflows still write several rows through separate calls and rely on ordering or compensation:
+**Done in Batch 4 (needs 0082 live).** Every status change is one call to `transition_appraisal_status`: it locks the row, applies the compare-and-set on the expected status, checks the transition table, and writes the status, its stage timestamp, the timeline row and the audit row together. A return to `DRAFT` clears the workplan approvals in the same transaction. HR supervisor reassignment is likewise one function. If the function is missing, the application answers 503 and changes nothing; it never falls back to a direct update.
 
-1. **`transitionStatus`**: a compare-and-set status update, then a timeline insert, then an audit insert. A failure after the update leaves the status changed with no audit row.
-   - **Design:** a `transition_appraisal_status(p_appraisal_id, p_expected_from, p_to, p_actor, p_note, p_extra jsonb)` SQL function, service role only like 0081. It performs the compare-and-set and the audit insert in one transaction, plus any stage columns (`submitted_at`, `hr_closed_at`). The application calls it through RPC and treats "no row updated" as a conflict.
-2. **Workplan approval** (`approve`, `request-changes`): approval rows and the transition. **Design:** fold them into the same function, or a sibling `record_workplan_approval` function.
-3. **`submit-self-assessment`**: item result snapshots, the development-profile snapshot and the transition. **Design:** one function per stage submission.
+**Still not atomic.** These workflows write several rows through separate calls and rely on ordering or compensation:
+
+1. **Workplan approval** (`approve`): the approval row is inserted, the approvals are read back, and the second approval triggers the transition. If the transition fails, the approval just recorded is withdrawn. Simultaneous approvals by both parties are safe: whichever request finishes second moves the appraisal on, and the compare-and-set applies it once.
+2. **`submit-self-assessment`**: item result snapshots and the development-profile snapshot are written before the transition. A failed transition leaves those snapshots in place; resubmitting overwrites them with the same values. **Design (not done):** one function per stage submission.
 4. **Sign-off submission.** The Adobe call cannot join a database transaction. The design is therefore **claim, act, record, reconcile**:
    - **Claim:** a compare-and-set move to `PENDING_SIGNOFF`, so only one request proceeds.
    - **Act:** create the agreement, tagged with `externalId` equal to the appraisal id, which is new in Batch 3.
@@ -42,20 +44,59 @@ Configuration errors, refused webhooks and provider failures go to the server lo
 5. **Agreement completion** (`syncAgreementWithProvider`): the appraisal moves first, then the agreement row is marked `SIGNED`. That order is deliberate: a retry after a partial failure finishes the job, and webhooks and Sync are idempotent.
 6. **Withdrawal** (`withdrawCurrentAgreement` with the cancel or dispute transition): the provider is cancelled first, then the local row is updated by compare-and-set, then the appraisal moves. Each step is safe to repeat.
 
+## Workflow exceptions
+
+HR sees the open problems for the current cycle at **Admin, Appraisals, Workflow exceptions** (`/admin/appraisals/exceptions`, `lib/workflow-exceptions.ts`). The report is read-only: it changes nothing, and if any of its database reads fails it shows an error rather than a partial list. The HRMIS supervisor comparison is skipped, and says so, when HRMIS cannot be read.
+
+| Exception | Meaning | Recovery |
+| --- | --- | --- |
+| `NO_SUPERVISOR` | Open appraisal with no supervisor of record (typically a joiner whose HRMIS record has no supervisor). The workplan cannot be submitted | HR uses **Change supervisor** on the appraisal |
+| `SUPERVISOR_DIFFERS_FROM_HRMIS` | HRMIS now names a different supervisor. Nothing changes automatically | HR confirms who supervises the appraisal and, if HRMIS is right, uses **Change supervisor** |
+| `INACTIVE_EMPLOYEE_OPEN_APPRAISAL` | The employee is inactive in the employee table but the appraisal is open | HR confirms the departure. The appraisal and its history are kept; cancellation is switched off until HR confirms the policy |
+| `NO_TECHNICAL_COMPETENCIES` | The cycle scores the Mid-Year Review but the appraisal has no technical competency, so a scored Mid-Year could never be completed | Before approval: add competencies in Draft. After approval: **Reopen planning** (below) |
+| `MIDYEAR_WITHOUT_TECHNICAL` | A scored Mid-Year Review created before Batch 4 has no technical section and can never be completed | Cancel the Mid-Year Review (HR or the supervisor), then **Reopen planning**, add competencies, approve again and start a new Mid-Year Review. The cancelled review is kept |
+| `AGREEMENT_OPEN_OUTSIDE_SIGNOFF` | An e-signature request is open while the appraisal is not awaiting signatures | Check it in Adobe Sign; cancel it there if obsolete; then **Sync with Adobe Sign** |
+| `AGREEMENT_OPEN_TOO_LONG` | Out for signature for more than 14 days | Remind the signers, or cancel and resend |
+
+### Controlled HR actions
+
+Both actions appear on the appraisal page only for HR, never on HR's own appraisal, and only when the server allows them. Each needs a reason of at least 10 characters, which is stored in the audit trail.
+
+- **Change supervisor** (`POST /api/appraisals/[id]/reassign-supervisor`): the new supervisor must be an existing employee, not the appraisee and not the current supervisor. The request carries the supervisor HR saw on the page; if someone changed it meanwhile, the request is refused with a prompt to refresh. Refused in `PENDING_SIGNOFF`, while an agreement is open, and on completed or cancelled appraisals: cancel the sign-off request first. Active delegations end. Entered results, ratings and signatures are untouched. The new supervisor is notified in-app.
+- **Reopen planning** (`POST /api/appraisals/[id]/reopen-planning`): `IN_PROGRESS` only. Returns the appraisal to `DRAFT`, clears both workplan approvals and releases the frozen management track, so the parties amend the plan and approve again. Nothing else is deleted. Refused while a formal Mid-Year Review is active (`MIDYEAR_ACTIVE`): complete or cancel it first. This is the only amendment route after approval until HR defines a mid-year amendment policy.
+
+### Joiners
+
+**Admin, Appraisals, Create missing** resolves the selected employees with the same logic as cycle generation. The result lists, separately: created; created without a supervisor (also listed as `NO_SUPERVISOR`, to be assigned by HR); already had an appraisal; not eligible (not eligible in HRMIS or missing from the employee table); failed. If HRMIS cannot be read, nothing is created and the request can be repeated. Only resolved employees leave the sync's new-employee list.
+
+### Failure behaviour of workflow actions
+
+| Failure | What the user sees | State afterwards | Recovery |
+| --- | --- | --- | --- |
+| 0082 not applied (`WORKFLOW_UNAVAILABLE`) | 503 "workflow unavailable" | Unchanged | Apply 0082 |
+| Someone else moved the appraisal (`STATUS_MISMATCH`) | 409 with the current status | Unchanged | Refresh the page |
+| HRMIS cannot confirm the management track at approval (`TRACK_UNAVAILABLE`) | 503 | The approval just recorded is withdrawn | Approve again later |
+| HRMIS names no head of department (`HOD_UNAVAILABLE`) | 422 before anything is sent | Still in Manager Review | HR corrects the HRMIS record |
+| Adobe fails to create the agreement | Error | Back in Manager Review, nothing open | Resend |
+| Adobe unreachable during cancel | 502 | Unchanged | Retry (see e-signature scenario 3) |
+| Notification fails | Success | Transition kept | None; the failure is logged |
+
 ## E-signature recovery
 
 ### Read-only reconciliation report
 
 `GET /api/admin/signoff-reconciliation` (HR or admin) lists every appraisal whose sign-off state needs attention, with the recommended action. It reads the database only: it never calls Adobe, never changes a row, and fails closed if the server is not configured. Pre-flight checks D1, D8 and D9 give the same picture in aggregate.
 
+**Limitation.** Because the report reads only the appraisal database, it can identify a **suspected** unrecorded Adobe agreement (from a claim without an agreement row, or from an audit entry recording a provider id that could not be stored or withdrawn), but it cannot confirm that the agreement exists, or is still open, in Adobe Sign. Confirming it needs an authorised lookup in Adobe Sign by HR or the Adobe administrator. Its findings are leads, not facts, and local test results say nothing about the live Adobe account.
+
 | Issue | Meaning | Recommended action |
 | --- | --- | --- |
-| `claim_without_agreement` | Appraisal in `PENDING_SIGNOFF` for more than 30 minutes with no agreement newer than the claim | **Cancel sign-off** returns it to Manager Review. Before resubmitting, HR searches Adobe Sign for an agreement whose external id is the appraisal id and cancels it |
+| `claim_without_agreement` | Appraisal in `PENDING_SIGNOFF` for more than 30 minutes with no agreement newer than the claim. An agreement may exist in Adobe without being recorded; the report cannot tell | **Cancel sign-off** returns it to Manager Review. Before resubmitting, HR searches Adobe Sign for an agreement whose external id is the appraisal id and cancels any that is found |
 | `closed_agreement_still_pending` | The latest agreement is cancelled, declined or expired, but the appraisal is still in sign-off | Cancel sign-off |
 | `completed_not_advanced` | The latest agreement is `SIGNED` but the appraisal did not move on | **Sync with Adobe Sign**. Never cancel |
 | `open_agreement_outside_signoff` | An agreement is out for signature while the appraisal is elsewhere | HR checks it in Adobe Sign, cancels it there if it must not be signed, then syncs |
 | `multiple_open_agreements` | More than one open agreement (cannot occur once 0079 is applied) | Keep the newest, cancel the others in Adobe Sign, then sync |
-| `unrecorded_provider_agreement` | Adobe created an agreement that the system could neither record nor withdraw (from the audit trail, last 180 days) | HR cancels it in Adobe Sign |
+| `unrecorded_provider_agreement` | **Suspected**: the audit trail (last 180 days) records a provider agreement id that the system could neither store nor withdraw. Its current state in Adobe is unknown to the report | HR looks it up in Adobe Sign and cancels it if it is still open |
 
 ### Failure scenarios
 

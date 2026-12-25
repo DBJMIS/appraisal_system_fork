@@ -14,6 +14,24 @@ Evidence was gathered from the repository and a full migration replay. Findings 
 - **(E)**: depends on the live environment and is unverified;
 - **(P)**: needs a business or policy decision.
 
+## Batch 4 status
+
+Batch 4 consolidated the workflow. The capability sections below keep the findings as they were recorded; this table says what changed. The workflow specification is [the workflow control matrix](workflow-control-matrix.md).
+
+| Capability | Batch 4 change | Still open |
+| --- | --- | --- |
+| 2. Supervisor relationships | The stored supervisor is authoritative; HRMIS differences are reported, and HR reassigns with `reassign_appraisal_supervisor` (0082). `create-missing` uses the generator's `resolveAppraisalTargets`. The management track comes from the appraisee and is frozen at approval (`appraisals.management_track`) | `reporting_lines`, the division source **(P)**, the `is_management` trigger; backfill of frozen tracks (deployment) |
+| 3. Authorization | One model, `lib/appraisal-access.ts` (`loadAppraisalForAction`, `appraisalPermissions`), used by every `/api/appraisals/[id]` route and by the page. A system administrator alone gets no appraisal content. The live-HRMIS manager fallback is gone. Middleware: `/admin/operational-plan` follows the HR-or-admin rule | Role normalisation helper (capability 1) |
+| 4. Status transitions | `transition_appraisal_status` (0082) is the only status writer, atomic with timeline and audit; static guard `tests/static/workflow-guards.test.ts`. `IN_PROGRESS` added to the dashboard stages; `CANCELLED` is a real status behind a switch | Enabling cancellation **(P)** |
+| 5. Workplan | Dual approval with a fingerprint of the approved revision; RPC approve/reject routes retired; structure edits `DRAFT` only; supervisor required before submission | `workplans.status` remains `draft` (set only by the retired RPC) |
+| 6. Competencies | `technical-competencies` has stage and owner checks, validates before writing, and HR can no longer overwrite ratings | Leadership seed weights **(P)** |
+| 7. Completion | Weight totals and explicit supervisor results per objective are in `calcCompletion`; readiness equals submission validation | Technical competencies optional in annual **(P)** |
+| 8. Scoring | `calculate-score` and `recommendation` are HR-only through the access model | Retirement of the second engine (Batch 5) |
+| 9. Snapshots | FINAL snapshots are never deleted; `complete` requires the signed current agreement and both approvals | FINAL on withdrawal; snapshot write failure is still logged, not blocking (Batch 5) |
+| 11. Signatures | Signer routing in `lib/signoff-routing.ts` (employee, supervisor of record, HRMIS head of department); application roles no longer change it; delegates never sign; signers stored in `signer_chain`; cycle names from the cycle record (`lib/appraisal-cycle-label.ts`) | Re-checking `signer_chain` at finalisation (Batch 5); webhook URL **(E)** |
+| 12. Notifications | Approve, return, recall, dispute, complete, reopen planning, reassignment and delegation notify the parties in-app (`lib/appraisal-notify.ts`); failures never reverse a transition | Template consolidation and in-app delivery without `app_users` (Batch 5) |
+| 14. Audit | Status changes, reassignment and their audit rows are atomic | Actor names for employees without `app_users`; timeline retirement |
+
 ## 1. Authentication and identity
 
 - **Authoritative:**
@@ -211,9 +229,11 @@ Classification: **Retired** (removed in Batch 3 after verifying no callers), **R
 | Sidebar dev link to `/achieveit-api-tester.html`, "Start Assessment" button, `AppraisalTabs` debug log | Retired | Dead target or 410 endpoint |
 | `scripts/_probe_cycle_schema.mjs` (read `.env`), `supabase/scripts/purge_cycles_and_appraisals.sql` (unguarded) | Retired | Replaced by `scripts/db/*` and the guarded `supabase/admin/reset_appraisal_data.sql` |
 | `.eslintrc.json` | Retired | Replaced by `eslint.config.mjs` (flat config) |
-| `lib/score-engine.ts`, `/calculate-score`, `lib/recommendation-engine.ts`, `/recommendation`, `/api/hr/recommendations`, `/appraisals/[id]/summary` | Retain temporarily | No UI callers; retire with scoring consolidation (Batch 4) |
-| `/api/appraisals/[id]/workplan/approve` and `/reject`, `/workplan-approvals`, `WorkplanApprovalList`, the `WorkplanSection` dead branch | Retain temporarily | Workplan consolidation (Batch 4); approval policy (P) |
-| `/api/appraisals/[id]/signoff` (manual `appraisal_signoffs`) | Retain temporarily | Lifecycle tests; retire in Batch 4 keeping history readable |
+| `lib/score-engine.ts`, `/calculate-score`, `lib/recommendation-engine.ts`, `/recommendation`, `/api/hr/recommendations`, `/appraisals/[id]/summary` | Retain temporarily | No UI callers. Batch 4 restricted the routes to HR through the access model; retire with scoring consolidation (Batch 5) |
+| `/api/appraisals/[id]/workplan/approve` and `/reject` | Retired (410) in Batch 4 | Bypassed dual approval through `approve_workplan`/`reject_workplan`; 0082 revokes those functions from anon and authenticated |
+| `/workplan-approvals`, `WorkplanApprovalList`, the `WorkplanSection` approve/reject branch | Retired in Batch 4 | The page redirects to `/appraisals`; the component had no other importer |
+| `/api/appraisals/[id]/signoff` (manual `appraisal_signoffs`) | Retained for legacy `HOD_REVIEW` only | Batch 4: every other role and stage answers 410; the HOD of the appraisee can still move a legacy `HOD_REVIEW` record to `HR_REVIEW`. History stays readable |
+| `/api/appraisals/[id]/team-members` | Behind the delegation switch | Batch 4: 410 while delegation is off; otherwise only the primary supervisor, to pick a delegate |
 | `/api/appraisals/[id]/checkins/[id]/responses` | Retain temporarily | Security tests depend on it |
 | `/api/webhooks/adobe-sign-v2` | Unverified | Retire once Adobe confirms which URL is registered (E) |
 | `supabase/functions/sync-employees` | Unverified | Calls `/api/sync/employees`. No schedule is visible in the repository, and the middleware would redirect it without a session (E) |
@@ -226,7 +246,7 @@ Classification: **Retired** (removed in Batch 3 after verifying no callers), **R
 | `/development-profile` | Retain | Redirect to `/development` |
 | `lib/appraisal-test-bypass.ts`, UAT credentials | Retain temporarily | Inert in production; remove after UAT |
 | `RecommendationRulesTab` (admin) and `recommendation_rules` | Retire with scoring consolidation | Edits rules that only the legacy recommendation engine reads; HR decisions use `appraisal_hr_recommendations` (Batch 4) |
-| `components/ui/status-badge.tsx` | Consolidate | Its own status list still includes the lowercase legacy statuses; derive from `APPRAISAL_STATUS` (Batch 4) |
+| `components/ui/status-badge.tsx` | Consolidated in Batch 4 | Appraisal statuses come from `lib/appraisal-status-display.ts`; non-appraisal labels kept |
 | `/api/feedback/test-notification` | Retain temporarily | Guarded and tested, but no UI caller; `/api/admin/test-email` covers mail verification |
 | `/hr/midyear` | Retain | Current and tested, but only reachable by direct URL; a navigation link is a UX decision (P) |
 | `/api/appraisals/[id]/pdf-preview` | Retain | Development-only PDF layout preview, 403 elsewhere |

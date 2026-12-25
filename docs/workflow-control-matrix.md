@@ -165,7 +165,7 @@ evidence already entered are kept.
 | Reassign supervisor | HR, not on own appraisal | Reason required; new supervisor is an existing employee, not the appraisee and not the current supervisor; refused in `PENDING_SIGNOFF` or with an open agreement, and in `COMPLETE`/`CANCELLED`; compare-and-set on the old supervisor | Audit `supervisor_reassigned` with old and new supervisor and reason; active delegations revoked and audited; new supervisor notified in-app |
 | Reopen planning | HR, not on own appraisal | `IN_PROGRESS`; reason required; no active formal Mid-Year Review | Transition audit with reason; approvals cleared |
 | Cancel appraisal (F)(P) | HR, not on own appraisal | Up to `MANAGER_REVIEW`; reason required; no open agreement | Transition audit with reason |
-| Create missing appraisals | HR | Same eligibility and supervisor resolution as the cycle generator | Response lists created, skipped and exceptions separately |
+| Create missing appraisals | HR (and system administrators, as for cycle generation (P), policy 6) | Same eligibility and supervisor resolution as the cycle generator; refused when HRMIS cannot be read | Response lists created, created without a supervisor, already existing, not eligible and failed separately |
 | Grant or revoke delegation (F) | Primary supervisor (grant, revoke); HR (revoke) | See section 8 | Audit `delegation_granted` / `delegation_revoked` |
 
 ### 4.5 System administrators
@@ -219,8 +219,9 @@ Each status lists who can act, what is editable, and how to recover if something
 
 ### HR_REVIEW
 - **Editable:** HR recommendations (HR).
-- **Validations on leaving:** current agreement signed (or legacy HOD sign-off). Saved HR recommendations are shown
-  but not required (P).
+- **Validations on leaving:** both workplan approvals on record (or, for a workplan approved through the retired
+  `approve_workplan` function, `workplans.status = 'approved'`), and the current agreement signed (or legacy HOD
+  sign-off). Saved HR recommendations are shown but not required (P).
 
 ### COMPLETE and CANCELLED
 - Read-only for everyone. Any write is refused with `INVALID_STAGE`.
@@ -229,6 +230,10 @@ Each status lists who can act, what is editable, and how to recover if something
 - The fingerprint is a SHA-256 hash over the objectives (structure fields and weights, sorted by id) and the
   technical competency structure. It is stored on each `appraisal_approvals` row (`workplan_fingerprint`).
 - Approval is refused when the fingerprint stored on the other party's approval differs from the current fingerprint.
+- **Simultaneous approvals:** each approval is recorded first and the approvals are then read back, so when both
+  parties approve at the same moment the second request to finish still moves the appraisal on. The database
+  compare-and-set applies that move exactly once; the other request reports success. A duplicate approval by the
+  same party is refused by the unique index (409).
 - Legacy routes `/workplan/approve` and `/workplan/reject` (database functions that bypassed dual approval) return
   `410 Gone`. The legacy approve/reject branch in the Workplan editor is removed. Automatic or simplified approval is
   out of scope (Batch 6).
@@ -256,10 +261,14 @@ Recall never deletes anything. There is no supervisor-initiated return of a self
 - **Supervisor of record:** `appraisals.manager_employee_id`. Live HRMIS changes never change it; the workflow
   exceptions report shows where HRMIS now disagrees, and HR reassigns. The supervisor named in HRMIS but not on the
   appraisal can still view it through hierarchical oversight.
-- **Joiners:** HR "Create missing appraisals" uses the cycle generator's resolution: eligible in HRMIS, present in
-  `employees`, supervisor resolved from HRMIS. An employee without a resolvable supervisor is **not** created and is
-  reported as an exception; duplicates are skipped. Only created employees are removed from the sync's new-employee
-  list.
+- **Joiners:** HR "Create missing appraisals" uses the cycle generator's resolution (`resolveAppraisalTargets`):
+  eligible in HRMIS, present in `employees`, supervisor and division resolved from HRMIS. Duplicates are skipped and
+  reported. Nothing is created when HRMIS cannot be read.
+- **Joiners without a supervisor in HRMIS** are created in `DRAFT`, as cycle generation does, but never silently: the
+  response lists them separately ("created without a supervisor"), they appear in the workflow exceptions report, and
+  the workplan cannot be submitted until HR assigns a supervisor (completion blocker "no supervisor is assigned").
+  Only employees the request resolved are removed from the sync's new-employee list. Who should supervise the most
+  senior roles is policy decision 7.
 - **Leavers:** nothing is cancelled or deleted automatically. Inactive employees with an open appraisal appear in the
   exceptions report. Cancellation is prepared but off (section 2).
 
@@ -268,8 +277,8 @@ Recall never deletes anything. There is no supervisor-initiated return of a self
 - Before approval it is resolved live from HRMIS (direct reports). On entering `IN_PROGRESS` it is frozen in
   `appraisals.management_track`, and every later stage, the Mid-Year Review, the summary, completion, the PDF and the
   score snapshot read the frozen value. An organisational change after approval does not change the structure.
-- Appraisals approved before migration 0082 have no frozen value and are still resolved live until HR freezes them
-  (deployment requirement).
+- Appraisals approved before migration 0082 have no frozen value and are still resolved live. Freezing them needs a
+  one-off backfill after deployment, reviewed by HR (deployment requirement; Batch 5 dependency).
 
 ## 11. Mid-Year Review and missing technical competencies
 - Formal and scored Mid-Year Reviews, immutable revisions and reopening are unchanged.
@@ -292,8 +301,10 @@ Recall never deletes anything. There is no supervisor-initiated return of a self
   once the supervisor has made any changes.
 - **Interruption:** sign-off submission claims the appraisal first, and returns it to `MANAGER_REVIEW` if the
   agreement cannot be created or recorded (see `docs/operations-and-recovery.md`).
-- **Finalisation:** HR cannot complete without the signed current agreement (or, for a legacy record, the HOD
-  portal sign-off), and never on their own appraisal.
+- **Finalisation:** HR cannot complete without both workplan approvals on record (`APPROVALS_MISSING`) and the signed
+  current agreement (`SIGNATURES_INCOMPLETE`; for a legacy record, the HOD portal sign-off), and never on their own
+  appraisal. The signer chain stored on the agreement (`signer_chain`) is recorded but not yet re-checked at
+  finalisation (Batch 5).
 - **FINAL score snapshots** are never deleted or superseded. A dispute after a FINAL snapshot leaves it in place; the
   next submission's FINAL snapshot is refused by the snapshot service. Reconciling this is a Batch 5 dependency.
 
@@ -305,6 +316,36 @@ or reverses a transition.
 ## 14. Audit
 Every status change, approval, recall, dispute, cancellation, reassignment, delegation change, reopening and HR
 recommendation save writes an `appraisal_audit` row. Status changes write it in the same transaction as the change.
+
+## 15. End-to-end scenarios
+
+Each scenario runs the real route handlers, the access model and the transition logic against one in-memory database
+with the behaviour of migration 0082. Adobe Sign, HRMIS (Dataverse), email and in-app notifications are mocked; every
+person is synthetic. Files: `tests/e2e/workflow-annual.test.ts` (scenarios 1-6 and 9-20) and
+`tests/e2e/workflow-midyear.test.ts` (7 and 8).
+
+| # | Scenario | What is proven | Matrix sections |
+|---|---|---|---|
+| 1 | Planning | Readiness and submission validation give the same blockers; weights must total 100%; submitting is not approving; the plan is frozen while pending | 3, 4.2, 5 (DRAFT, PENDING_APPROVAL) |
+| 2 | Return and revised approval | A return clears both approvals and the frozen track; the revised plan needs both approvals; a stale approval is refused | 6 |
+| 3 | Self-assessment | Mid-Year prerequisite; only the employee enters actuals and self-ratings; invalid ratings refused (422); supervisor fields untouched | 4.2, 5 (SELF_ASSESSMENT) |
+| 4 | Recall | Allowed before supervisor work, refused after it (`RECALL_BLOCKED`); nothing deleted | 7 |
+| 5 | Explicit KPI verification | Every objective needs a supervisor result; zero is valid; employee figures stay separate | 5 (MANAGER_REVIEW) |
+| 6 | Missing supervisor results | Sign-off refused with the unverified-objective blocker | 3 |
+| 7 | Mid-Year lifecycle | Initiation rights, completion, HR reopen (revision 2, revision 1 kept), self-assessment blocked until re-completion | 11 |
+| 8 | Missing technical competencies | Scored Mid-Year refused with nothing written; exception listed; recovery by reopening planning; an active broken review must be cancelled first | 11 |
+| 9 | Delegation | Off: 410 and no access. On: delegate works within powers, cannot approve, sign, send or finalise; expiry and revocation end access | 8 |
+| 10 | Department head | Reads their own department's appraisals, cannot edit or complete; another department's HOD and an HRMIS outage get no access | 4.1 |
+| 11 | Oversight | Read-only; every write refused (403) | 4.1 |
+| 12 | Supervisor reassignment | HR only, reason, compare-and-set, refused with an open agreement, delegations revoked, audit | 4.4, 9 |
+| 13 | Joiners | Generator resolution, managerless reported, no duplicates, HRMIS failure creates nothing, non-HR refused | 9 |
+| 14 | Managerless exceptions | Listed; submission blocked until HR assigns; leavers flagged, not cancelled; cancellation off (410) | 2, 9 |
+| 15 | Signature exceptions | Dispute, cancel, decline; resubmission creates a new agreement; an obsolete agreement cannot advance the appraisal | 12 |
+| 16 | HR finalisation | Signatures and approvals required; not own appraisal; legacy RPC approval still finalisable | 12 |
+| 17 | Completed appraisals | Every write path and actor refused; data unchanged | 5 (COMPLETE) |
+| 18 | Cross-access and parity | Other employees, other divisions and admin-only users refused; the permissions the page uses equal the API's decisions | 4 |
+| 19 | Concurrency | Simultaneous approvals by both parties move once; duplicate approvals, double submissions and parallel reassignments resolve to one change | 3, 6 |
+| 20 | Failure recovery | Missing 0082 function gives 503 with nothing changed; Adobe create and cancel failures, missing head of department and notification failures leave a recoverable state | 3, 12 |
 
 ## Policy decisions needed
 1. Should a delegate be able to approve the workplan, submit or cancel the e-signature request, or save HR

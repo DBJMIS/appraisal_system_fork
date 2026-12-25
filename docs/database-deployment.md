@@ -19,7 +19,7 @@ Established from a read-only schema snapshot taken through the PostgREST API on 
 - `app_users.roles` exists as `text[]` although no migration created it before 0080 (added by hand). `app_users.role` is the `user_role` enum.
 - `employees.department_head_system_user_id` does not exist live. The application no longer reads it.
 
-The live database therefore appears to be at **0068**, with **0069-0081 pending**. The application in this repository needs all of them.
+The live database therefore appears to be at **0068**, with **0069-0082 pending**. The application in this repository needs all of them. Local replay of the full chain passing does **not** establish anything about the live database; every live statement here stays unverified until pre-flight runs there.
 
 ## Duplicate versions: 0049 and 0063
 
@@ -39,7 +39,7 @@ Both files of each pair were evidently applied, but `schema_migrations` can hold
 
 The destructive reset is preserved, for deliberate manual use only, as `supabase/admin/reset_appraisal_data.sql`. It refuses to run unless the session sets `app.confirm_destructive_reset` to the exact phrase in the file, runs as one block, and is not in the migration chain. The unguarded `supabase/scripts/purge_cycles_and_appraisals.sql` was removed.
 
-## Pending migrations (0069-0081)
+## Pending migrations (0069-0082)
 
 All of them are additive: no table, column or row is removed, except that 0074 and 0077 remove permissive policies and anon privileges.
 
@@ -58,10 +58,23 @@ All of them are additive: no table, column or row is removed, except that 0074 a
 | 0079 | Partial unique index: one open agreement per appraisal | Stops without changes if duplicates exist (pre-flight D1) |
 | 0080 | `app_users.roles` brought into the chain | No-op where the column exists, as it does live |
 | 0081 | `admin_create_app_user`, `admin_update_app_user` (atomic user administration plus audit) | Needs 0080. Service role only |
+| 0082 | Workflow integrity (Batch 4): `transition_appraisal_status`, `appraisal_transition_allowed`, `reassign_appraisal_supervisor`; `appraisal_approvals.workplan_fingerprint`; `appraisals.management_track` and `management_track_frozen_at`; delegation expiry and revocation columns, with the one-row-per-appraisal constraint replaced by a partial unique index on active delegations; `appraisal_agreements.signer_chain`; EXECUTE on `approve_workplan`, `reject_workplan` and `submit_workplan_for_approval` revoked from anon and authenticated | Service role only. Adds nullable columns and functions; changes no existing row. See below |
+
+### Migration 0082 (workflow integrity)
+
+- **Why the application needs it.** Every appraisal status change now goes through `transition_appraisal_status`. Without it, every workflow action (submitting, approving, recalling, sign-off, finalisation, reopening planning) answers **503 "workflow unavailable"** and changes nothing; HR supervisor reassignment answers 503 too. Reading appraisals keeps working. The new build must therefore not be deployed before 0082 is applied.
+- **What it does to existing data.** Nothing is rewritten. `management_track` is NULL for every existing appraisal, so their track keeps being resolved live from HRMIS until backfilled (below). Existing approvals have no fingerprint; an appraisal waiting in `PENDING_APPROVAL` with one approval from before 0082 will ask the parties to return the workplan and approve again (`STALE_APPROVAL`).
+- **Delegation constraint.** `appraisal_delegations_appraisal_id_key` (one row per appraisal) is replaced by `appraisal_delegations_one_active` (one **unrevoked** row per appraisal), so revoked delegations are kept as history. Existing rows satisfy the new index because the old constraint was stricter.
+- **Old builds.** The previously deployed application keeps working with 0082 applied: it writes `appraisals.status` directly and does not use the new columns. Its legacy workplan approve and reject routes call `approve_workplan`/`reject_workplan` with the service role, which keeps EXECUTE.
+- **Pre-flight.** Check A6-0082 reads "applied" afterwards. Before deploying, review:
+  - **D16**: appraisals in `HR_REVIEW` with neither both approvals nor an approved workplan. The new build refuses to finalise them (`APPROVALS_MISSING`). Investigate each before deployment; do not insert approval rows by hand without HR confirmation.
+  - **D17** (after 0082): appraisals past planning with no frozen management track.
+- **Management-track backfill (deployment requirement, not done).** Appraisals approved before 0082 have no frozen track. A one-off backfill, reviewed by HR, should set `management_track` from the live HRMIS resolution at the time of deployment, with an audit row per appraisal. Until then those appraisals behave as before (live resolution). This is a Batch 5 dependency because it affects scoring.
+- **Rollback.** Statements are in the file header. After dropping the functions, the new build answers 503 for every workflow action, so roll the application back first. Re-adding the old delegation constraint fails if any appraisal has more than one delegation row; in that case keep the partial index.
 
 ### Compatibility with the application
 
-- **The new application requires every migration to 0081.** Without 0070-0078 the mid-year, snapshot and reminder features fail. Without 0081, user administration returns 503 ("User administration is unavailable until the database is updated"), and no unaudited change is made.
+- **The new application requires every migration to 0082.** Without 0070-0078 the mid-year, snapshot and reminder features fail. Without 0081, user administration returns 503 ("User administration is unavailable until the database is updated"), and no unaudited change is made. Without 0082, every workflow action returns 503 and no status changes.
 - **The application currently deployed must keep working while migrations are applied.** The additive migrations do not affect it. **0074 and 0077 remove anon access.** An older build that reads those tables from the browser with the anon key, or whose server falls back to the anon key when `SUPABASE_SERVICE_ROLE_KEY` is missing, would lose that access. Before applying 0074 and 0077, confirm `SUPABASE_SERVICE_ROLE_KEY` is set in the production Vercel environment. Then either apply them immediately before deploying the new build, or accept that workplan evidence counts in the old build show zero until the deployment.
 - **The new application never uses the anon key.** Its server fails closed without the service key (see [Production configuration](production-configuration.md)).
 
@@ -73,13 +86,13 @@ All of them are additive: no table, column or row is removed, except that 0074 a
    - Record the backup identifier and time, and confirm it is restorable, for example by restoring it to a scratch project.
 2. **Pre-flight before.** Run `supabase/preflight/preflight.sql` and save the output with the change record.
    - Any **FAIL** stops the deployment. Resolve it and run the pre-flight again.
-   - **Expected WARNs** before deployment: A3 (0069-0081 pending), A6-0069 to A6-0081 ("not applied yet"), B1 only if `roles` is absent (not the case live), B7 (0081 absent), and C2 (the open policies that 0077 removes).
-   - **Review every other WARN**, especially D8/D9 (sign-off inconsistencies, see [Operations and recovery](operations-and-recovery.md)), D11 (HR or admin users with empty `roles`) and D13 (UAT personas and unmatched identities).
+   - **Expected WARNs** before deployment: A3 (0069-0082 pending), A6-0069 to A6-0082 ("not applied yet"), B1 only if `roles` is absent (not the case live), B7 (0081 absent), and C2 (the open policies that 0077 removes).
+   - **Review every other WARN**, especially D8/D9 (sign-off inconsistencies, see [Operations and recovery](operations-and-recovery.md)), D11 (HR or admin users with empty `roles`), D13 (UAT personas and unmatched identities) and D16 (appraisals HR could not finalise after 0082).
 3. **Specific checks.**
    - D1 must be 0, or 0079 will stop.
    - D10 must be at least 1.
    - Confirm `SUPABASE_SERVICE_ROLE_KEY` is set in Vercel production before 0074/0077.
-4. **Apply 0069 to 0081 one at a time, in order.**
+4. **Apply 0069 to 0082 one at a time, in order.**
    - After each one, confirm it succeeded and that its A6 row now reads "applied".
    - If a migration fails, stop. Its transaction has rolled back and the earlier migrations stand; do not continue to later files.
    - If the history table is maintained by hand, record each version in `supabase_migrations.schema_migrations` as it is applied.
@@ -89,6 +102,7 @@ All of them are additive: no table, column or row is removed, except that 0074 a
 6. **Deploy the application** to Vercel production. Then smoke-test:
    - sign-in;
    - opening an appraisal as employee, manager and HR;
+   - one workflow action on a test appraisal (for example submitting a test workplan), which must succeed and appear in the audit trail; a 503 "workflow unavailable" means 0082 is missing;
    - the user administration list and one role change on a test account (it must appear in the audit trail);
    - `GET /api/admin/signoff-reconciliation` as HR;
    - a manual reminder run with body `{ "dryRun": true }`, which previews without creating deliveries, emails or notifications.
@@ -102,6 +116,7 @@ All of them are additive: no table, column or row is removed, except that 0074 a
   - 0079: `drop index if exists public.appraisal_agreements_one_open_per_appraisal;`
   - 0080: nothing to roll back where `roles` pre-existed (live). On a new installation only: `alter table public.app_users drop column roles;`
   - 0081: drop the four functions listed in the file header. User administration then returns 503 until the application is rolled back too.
+  - 0082: the statements in the file header. Roll the application back first; the new build needs the functions.
   - 0074 and 0077: re-creating the removed permissive policies would re-open the data to the anon key. **Do not do this**; fix forward instead.
   - 0069-0073, 0075, 0076, 0078: drop the added table, column or function only if it holds no rows written since deployment. Otherwise restore the backup.
 - **Full restore:** restore the step 1 backup and redeploy the previous build. Writes made after the backup are lost and must be reconciled from the application audit logs.
@@ -114,14 +129,15 @@ None of these objects is removed in this release. Each removal needs its own mig
 | --- | --- | --- | --- |
 | `can_edit_workplan`, `can_edit_assessment` | functions | No caller in the application | None beyond the backup |
 | `submit_workplan_for_approval` | function | Its only caller, the retired workplan/submit route, was removed in this release | None |
-| `approve_workplan`, `reject_workplan` | functions | Still called by the workplan approve/reject routes | Workplan consolidation (Batch 4) retires those routes first |
+| `approve_workplan`, `reject_workplan` | functions | Their routes were retired in Batch 4 (410); 0082 revokes EXECUTE from anon and authenticated | Wait until no previously deployed build can call them, then drop |
 | `get_360_anonymous_report` | function | No caller; SECURITY DEFINER | Revoke execute from anon/authenticated now (C6 confirms whether exposed); drop later |
 | `appraisal_summary`, `workplan_approval_queue` | views | No reader | None |
 | `user_signatures`, `workplan_change_requests`, `workplan_item_change_proposals`, `development_profiles`, `development_skills`, `career_aspirations` | tables | No reader or writer | Archive any rows (D15) |
 | `employees.department_head_system_user_id` | column | No longer read; absent live | Drop where present |
 | `appraisal_section_scores`, `appraisal_recommendations`, `appraisal_signoffs`, `rating_bands`, `recommendation_rules`, `appraisal_summary_data`, `cycle_review_types` | tables | Read by legacy scoring and reporting code still in use | **Retain** until scoring consolidation (Batch 4) removes the readers |
 | `reporting_lines` | table | No writer remains, but about eight readers do | Retain; HRMIS work decides whether a sync repopulates it or the readers move to `employees` |
-| `appraisal_delegations` | table | Delegation is hidden until Phase 3 | Retain |
+| `appraisal_delegations` | table | Delegation is repaired but stays behind its switch (Batch 4) | **Retain**: it holds delegation history |
+| `appraisal_timeline` | table | Duplicates the status rows in `appraisal_audit`; 0082 still writes both in one transaction | Retain until the HR activity feed reads `appraisal_audit` |
 
 ## Testing the chain locally
 
@@ -129,3 +145,5 @@ None of these objects is removed in this release. Each removal needs its own mig
 - `npm test` runs the replay suites, including:
   - `tests/db/migration-replay.test.ts`: the reconciliation, roles, 0079, 0080 and 0081 behaviour on new and existing installations;
   - `tests/db/preflight.test.ts`: the pre-flight on a fully migrated database and on a 0068-era database with a migration history table.
+- `tests/static/workflow-guards.test.ts` keeps the transition table in 0082 equal to `VALID_TRANSITIONS` and fails if any application file writes `appraisals.status` directly.
+- The in-memory test database (`tests/helpers/fake-supabase.ts`) mirrors `transition_appraisal_status` and `reassign_appraisal_supervisor` for route and end-to-end tests. It is a stand-in: the real functions are exercised only by the PGlite replay.
