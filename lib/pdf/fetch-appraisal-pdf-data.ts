@@ -5,7 +5,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildSummaryInput } from "@/lib/appraisal-summary-input";
-import { resolveManagementTrack } from "@/lib/management-track";
+import { resolveAppraisalManagementTrack } from "@/lib/management-track";
 import { getReportingStructure, getReportingStructureFromDynamics } from "@/lib/reporting-structure";
 import { calcSummary, GRADE_BANDS, type SummaryCalcProps, type SummaryResult } from "@/lib/summary-calc";
 
@@ -106,7 +106,8 @@ export async function fetchAppraisalPDFData(
 ): Promise<AppraisalPDFData> {
   const { data: appraisal, error: appErr } = await supabase
     .from("appraisals")
-    .select("id, employee_id, manager_employee_id, cycle_id, is_management")
+    // "*" so the PDF still works before migration 0082 adds management_track
+    .select("*")
     .eq("id", appraisalId)
     .single();
 
@@ -118,9 +119,10 @@ export async function fetchAppraisalPDFData(
   } catch {
     structure = await getReportingStructure(appraisal.employee_id);
   }
-  const showLeadership = await resolveManagementTrack({
+  const showLeadership = await resolveAppraisalManagementTrack({
     employee_id: appraisal.employee_id,
     is_management: appraisal.is_management,
+    management_track: appraisal.management_track,
   });
 
   const [empRes, mgrRes, cycleRes, hrRes] = await Promise.all([

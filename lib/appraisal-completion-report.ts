@@ -6,29 +6,31 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { calcCompletion, type CompletionReport } from "@/lib/appraisal-completion";
-import { resolveManagementTrack } from "@/lib/management-track";
+import { resolveAppraisalManagementTrack } from "@/lib/management-track";
+import { loadCycleMidyearConfig } from "@/lib/midyear-config";
 
 /**
  * Fetches all data needed for completion and returns CompletionReport.
  * Used by GET /api/appraisals/[id]/completion and by submit APIs for validation.
+ * The management track is the appraisee's (frozen at approval); callers cannot override it.
+ * Throws ManagementTrackError when the track is not frozen and HR cannot be read.
  */
 export async function fetchCompletionReport(
   supabase: SupabaseClient,
-  appraisalId: string,
-  options?: { showLeadershipParam?: boolean }
+  appraisalId: string
 ): Promise<CompletionReport | null> {
+  // "*" so the report still works before migration 0082 adds management_track
   const { data: appraisal, error: appErr } = await supabase
     .from("appraisals")
-    .select("id, employee_id, status, is_management")
+    .select("*")
     .eq("id", appraisalId)
     .single();
 
   if (appErr || !appraisal) return null;
 
-  const showLeadershipParam = options?.showLeadershipParam ?? false;
-  const finalShowLeadership =
-    showLeadershipParam ||
-    (await resolveManagementTrack({ employee_id: appraisal.employee_id, is_management: appraisal.is_management }));
+  const finalShowLeadership = await resolveAppraisalManagementTrack(
+    appraisal as { employee_id: string; is_management?: boolean | null; management_track?: boolean | null }
+  );
 
   let workplanItems: Array<Record<string, unknown>> = [];
   const { data: wpData } = await supabase
@@ -113,6 +115,7 @@ export async function fetchCompletionReport(
       performance_standard?: string | null;
       weight?: number | null;
       actual_result?: number | null;
+      mgr_result?: number | null;
       corporate_objective?: string | null;
       division_objective?: string | null;
       individual_objective?: string | null;
@@ -124,5 +127,7 @@ export async function fetchCompletionReport(
     leadershipFactorIds,
     technicalCompetencies,
     showLeadership: finalShowLeadership,
+    requireTechnical: (await loadCycleMidyearConfig(supabase, (appraisal as { cycle_id?: string | null }).cycle_id)).config.scoringEnabled,
+    hasSupervisor: Boolean(String((appraisal as { manager_employee_id?: string | null }).manager_employee_id ?? "").trim()),
   });
 }

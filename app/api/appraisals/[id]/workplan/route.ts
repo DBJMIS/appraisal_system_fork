@@ -1,11 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getCurrentUser } from "@/lib/auth";
-import { isGmForDivision } from "@/lib/route-guards";
 import { withRetry } from "@/lib/retry-transient";
 import { parseWorkplanDateForDb } from "@/lib/workplan-excel-parse";
-import { resolveManagerAccessForAppraisal } from "@/lib/appraisal-manager-access";
-import { hasOversightReadAccess } from "@/lib/appraisal-oversight";
+import { decideAppraisalAction, isReadOnlyRelation, loadAppraisalForAction, statusLabel } from "@/lib/appraisal-access";
+import { changedPlanFields } from "@/lib/workplan-plan-fields";
 
 function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -30,34 +29,9 @@ export async function GET(req: NextRequest, context: RouteContext) {
     const supabase = getSupabaseAdmin();
 
     const result = await withRetry(async () => {
-      // Verify user can access this appraisal
-      const { data: appraisal, error: appErr } = await supabase
-        .from("appraisals")
-        .select("id, employee_id, manager_employee_id, division_id")
-        .eq("id", appraisalId)
-        .single();
-
-      if (appErr || !appraisal) {
-        return NextResponse.json({ error: "Appraisal not found" }, { status: 404 });
-      }
-
-      const managerAccess = await resolveManagerAccessForAppraisal({
-        supabase,
-        appraisalId,
-        appraisalEmployeeId: appraisal.employee_id,
-        appraisalManagerEmployeeId: appraisal.manager_employee_id,
-        currentEmployeeId: user.employee_id ?? null,
-      });
-      const canAccess =
-        user.roles?.some((r) => r === "hr" || r === "admin") ||
-        appraisal.employee_id === user.employee_id ||
-        managerAccess.hasManagerAccess ||
-        isGmForDivision(user, appraisal.division_id);
-      const oversightOnly = !canAccess && (await hasOversightReadAccess(user, appraisal));
-
-      if (!canAccess && !oversightOnly) {
-        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-      }
+      const loaded = await loadAppraisalForAction(supabase, user, appraisalId, "view");
+      if (!loaded.ok) return loaded.response;
+      const oversightOnly = isReadOnlyRelation(loaded.relation);
 
       // Get or create workplan - use select("*") for backward compatibility
       let { data: workplan, error: wpErr } = await supabase
@@ -157,9 +131,94 @@ export async function GET(req: NextRequest, context: RouteContext) {
   }
 }
 
-const WORKPLAN_LOCKED_STATUSES = new Set(["PENDING_SIGNOFF", "HOD_REVIEW", "HR_REVIEW", "COMPLETE"]);
+type SubmittedItem = {
+  id: string;
+  corporate_objective?: string;
+  division_objective?: string;
+  corporate_objective_id?: string | null;
+  divisional_objective_id?: string | null;
+  individual_objective?: string;
+  task?: string;
+  major_task?: string;
+  output?: string;
+  key_output?: string;
+  performance_standard?: string;
+  weight: number;
+  actual_result?: string | number | null;
+  points?: number | null;
+  metric_type?: "NUMBER" | "DATE" | "PERCENT" | null;
+  metric_target?: number | null;
+  metric_deadline?: string | null;
+  metric_actual_raw?: number | null;
+  metric_completion_date?: string | null;
+};
 
-// POST /api/appraisals/[id]/workplan - Save workplan items
+// Points = (actual_result / 100) * weight (1 decimal)
+function calcPoints(weight: number, actualYTD: number | null | undefined): number | null {
+  if (actualYTD == null || Number.isNaN(actualYTD)) return null;
+  const w = Number(weight) || 0;
+  return Math.round((actualYTD / 100) * w * 10) / 10;
+}
+
+function optionalDate(value: unknown): string | null {
+  return value != null && String(value).trim() !== "" ? parseWorkplanDateForDb(value) : null;
+}
+
+function planPayload(item: SubmittedItem) {
+  const metricType = item.metric_type && ["NUMBER", "DATE", "PERCENT"].includes(item.metric_type) ? item.metric_type : "PERCENT";
+  return {
+    corporate_objective: item.corporate_objective ?? "",
+    division_objective: item.division_objective ?? "",
+    corporate_objective_id: item.corporate_objective_id ?? null,
+    divisional_objective_id: item.divisional_objective_id ?? null,
+    individual_objective: item.individual_objective ?? "",
+    major_task: (item.major_task ?? item.task ?? "").trim(),
+    key_output: (item.key_output ?? item.output ?? "").trim(),
+    performance_standard: item.performance_standard ?? "",
+    weight: Number(item.weight) || 0,
+    metric_type: metricType,
+    metric_target: item.metric_target != null ? Number(item.metric_target) : null,
+    metric_deadline: optionalDate(item.metric_deadline),
+  };
+}
+
+const PLAN_FIELD_ALIASES: Record<string, string[]> = { major_task: ["major_task", "task"], key_output: ["key_output", "output"] };
+
+/** Plan fields the client actually sent, so an omitted field is never mistaken for a change. */
+function submittedPlanFields(item: SubmittedItem): Record<string, unknown> {
+  const sent = item as unknown as Record<string, unknown>;
+  return Object.fromEntries(
+    Object.entries(planPayload(item)).filter(([k]) => (PLAN_FIELD_ALIASES[k] ?? [k]).some((a) => sent[a] !== undefined))
+  );
+}
+
+function resultPayload(item: SubmittedItem, weight: number) {
+  const actualYTD =
+    typeof item.actual_result === "number"
+      ? item.actual_result
+      : item.actual_result != null && String(item.actual_result).trim() !== ""
+        ? Number(item.actual_result)
+        : null;
+  if (actualYTD != null && Number.isNaN(actualYTD)) return { error: "Actual results must be numbers." } as const;
+  const raw = item.metric_actual_raw != null && String(item.metric_actual_raw).trim() !== "" ? Number(item.metric_actual_raw) : null;
+  if (raw != null && Number.isNaN(raw)) return { error: "Actual results must be numbers." } as const;
+  return {
+    payload: {
+      actual_result: actualYTD,
+      points: calcPoints(weight, actualYTD),
+      metric_actual_raw: raw,
+      metric_completion_date: optionalDate(item.metric_completion_date),
+    },
+  } as const;
+}
+
+/**
+ * POST /api/appraisals/[id]/workplan — save workplan rows. What may be written depends on the stage
+ * (docs/workflow-control-matrix.md section 4):
+ * - DRAFT: the employee or supervisor edits the plan (objectives, targets, deadlines, weights); results are not written.
+ * - SELF_ASSESSMENT: the employee enters results on existing objectives; the plan itself is locked.
+ * - Any other stage: nothing. Supervisor results go through PATCH /api/workplan-items/[id]/manager.
+ */
 export async function POST(req: NextRequest, context: RouteContext) {
   try {
     const user = await getCurrentUser();
@@ -168,74 +227,38 @@ export async function POST(req: NextRequest, context: RouteContext) {
     }
 
     const { id: appraisalId } = await context.params;
-    const body = await req.json();
-    const { workplanId, items, idsToDelete } = body as {
+    const body = await req.json().catch(() => null);
+    const { workplanId, items, idsToDelete } = (body ?? {}) as {
       workplanId: string;
-      items: Array<{
-        id: string;
-        corporate_objective?: string;
-        division_objective?: string;
-        corporate_objective_id?: string | null;
-        divisional_objective_id?: string | null;
-        individual_objective?: string;
-        task?: string;
-        major_task?: string;
-        output?: string;
-        key_output?: string;
-        performance_standard?: string;
-        weight: number;
-        actual_result?: string | number | null;
-        points?: number | null;
-        metric_type?: "NUMBER" | "DATE" | "PERCENT" | null;
-        metric_target?: number | null;
-        metric_deadline?: string | null;
-        metric_actual_raw?: number | null;
-        metric_completion_date?: string | null;
-      }>;
+      items: SubmittedItem[];
       idsToDelete: string[];
     };
-
-    // Points = (actual_result / 100) * weight (1 decimal)
-    function calcPoints(weight: number, actualYTD: number | null | undefined): number | null {
-      if (actualYTD == null || Number.isNaN(actualYTD)) return null;
-      const w = Number(weight) || 0;
-      return Math.round((actualYTD / 100) * w * 10) / 10;
+    if (!workplanId || !Array.isArray(items ?? [])) {
+      return NextResponse.json({ error: "workplanId and items are required", code: "VALIDATION_FAILED" }, { status: 400 });
     }
 
     const supabase = getSupabaseAdmin();
 
-    // Verify user can access this appraisal
-    const { data: appraisal, error: appErr } = await supabase
-      .from("appraisals")
-      .select("id, employee_id, manager_employee_id, status")
-      .eq("id", appraisalId)
-      .single();
-
-    if (appErr || !appraisal) {
-      return NextResponse.json({ error: "Appraisal not found" }, { status: 404 });
+    const loaded = await loadAppraisalForAction(supabase, user, appraisalId, "view");
+    if (!loaded.ok) return loaded.response;
+    const { appraisal, relation } = loaded;
+    const status = String(appraisal.status ?? "").toUpperCase();
+    if (isReadOnlyRelation(relation)) {
+      return NextResponse.json({ error: "You have read-only access to this appraisal.", code: "FORBIDDEN" }, { status: 403 });
     }
-
-    const managerAccess = await resolveManagerAccessForAppraisal({
-      supabase,
-      appraisalId,
-      appraisalEmployeeId: appraisal.employee_id,
-      appraisalManagerEmployeeId: appraisal.manager_employee_id,
-      currentEmployeeId: user.employee_id ?? null,
-    });
-    const canEdit =
-      user.roles?.some((r) => r === "hr" || r === "admin") ||
-      (!!user.employee_id && appraisal.employee_id === user.employee_id) ||
-      managerAccess.hasManagerAccess;
-
-    if (!canEdit) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
-
-    if (WORKPLAN_LOCKED_STATUSES.has(String(appraisal.status ?? "").toUpperCase())) {
+    const mode = status === "DRAFT" ? "edit_plan" : status === "SELF_ASSESSMENT" ? "edit_employee_inputs" : null;
+    if (!mode) {
       return NextResponse.json(
-        { error: "The workplan can no longer be changed at this stage.", code: "WORKPLAN_LOCKED" },
+        {
+          error: `The workplan cannot be changed while the appraisal is in ${statusLabel(status)}.`,
+          code: "WORKPLAN_LOCKED",
+        },
         { status: 409 }
       );
+    }
+    const decision = decideAppraisalAction(mode, relation, status);
+    if (!decision.allowed) {
+      return NextResponse.json({ error: decision.error, code: decision.code }, { status: decision.status });
     }
 
     const { data: ownedWorkplan } = await supabase
@@ -248,7 +271,54 @@ export async function POST(req: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "Workplan not found" }, { status: 404 });
     }
 
-    // Delete removed items
+    const { data: storedRows, error: storedErr } = await supabase.from("workplan_items").select("*").eq("workplan_id", workplanId);
+    if (storedErr) return NextResponse.json({ error: "Could not read the workplan. Please try again." }, { status: 500 });
+    const stored = new Map(((storedRows ?? []) as Record<string, unknown>[]).map((r) => [String(r.id), r]));
+
+    const submitted = items ?? [];
+    const unknown = submitted.filter((i) => !String(i.id).startsWith("new-") && !stored.has(String(i.id)));
+    if (unknown.length > 0) {
+      return NextResponse.json(
+        { error: "Some objectives no longer exist. Refresh the page and try again.", code: "STALE_WORKPLAN" },
+        { status: 409 }
+      );
+    }
+
+    if (mode === "edit_employee_inputs") {
+      const added = submitted.some((i) => String(i.id).startsWith("new-"));
+      const changed = submitted.flatMap((i) => changedPlanFields(stored.get(String(i.id))!, submittedPlanFields(i)));
+      if (added || (idsToDelete?.length ?? 0) > 0 || changed.length > 0) {
+        return NextResponse.json(
+          {
+            error:
+              "The approved workplan is locked. Only your results can be entered during self-assessment; objectives, targets, deadlines and weights cannot change.",
+            code: "FIELD_LOCKED",
+            fields: [...new Set(changed)],
+          },
+          { status: 409 }
+        );
+      }
+      for (const item of submitted) {
+        const weight = Number(stored.get(String(item.id))!.weight) || 0;
+        const result = resultPayload(item, weight);
+        if ("error" in result) return NextResponse.json({ error: result.error, code: "VALIDATION_FAILED" }, { status: 422 });
+        const { error: upErr } = await supabase
+          .from("workplan_items")
+          .update(result.payload)
+          .eq("id", item.id)
+          .eq("workplan_id", workplanId);
+        if (upErr) return NextResponse.json({ error: "Could not save your results. Please try again." }, { status: 500 });
+      }
+      return NextResponse.json({ success: true });
+    }
+
+    for (const item of submitted) {
+      const weight = Number(item.weight);
+      if (Number.isNaN(weight) || weight < 0 || weight > 100) {
+        return NextResponse.json({ error: "Each objective weight must be between 0 and 100.", code: "VALIDATION_FAILED" }, { status: 422 });
+      }
+    }
+
     if (idsToDelete?.length > 0) {
       const { error: delErr } = await supabase
         .from("workplan_items")
@@ -256,59 +326,16 @@ export async function POST(req: NextRequest, context: RouteContext) {
         .eq("workplan_id", workplanId)
         .in("id", idsToDelete);
       if (delErr) {
-        return NextResponse.json({ error: delErr.message }, { status: 500 });
+        return NextResponse.json({ error: "Could not remove objectives. Please try again." }, { status: 500 });
       }
     }
 
-    // Upsert items (DBJ schema: major_task, key_output, actual_result numeric, points computed)
-    for (const item of items ?? []) {
-      const weight = Number(item.weight) || 0;
-      const actualYTD =
-        typeof item.actual_result === "number"
-          ? item.actual_result
-          : item.actual_result != null && String(item.actual_result).trim() !== ""
-            ? Number(item.actual_result)
-            : null;
-      const points = calcPoints(weight, actualYTD);
-      const majorTask =
-        item.major_task ?? item.task ?? "";
-      const keyOutput =
-        item.key_output ?? item.output ?? "";
-      const metricType = item.metric_type && ["NUMBER", "DATE", "PERCENT"].includes(item.metric_type) ? item.metric_type : "PERCENT";
-      const metricDeadline =
-        item.metric_deadline != null && String(item.metric_deadline).trim() !== ""
-          ? parseWorkplanDateForDb(item.metric_deadline)
-          : null;
-      const metricCompletionDate =
-        item.metric_completion_date != null && String(item.metric_completion_date).trim() !== ""
-          ? parseWorkplanDateForDb(item.metric_completion_date)
-          : null;
-      const payload = {
-        workplan_id: workplanId,
-        corporate_objective: item.corporate_objective ?? "",
-        division_objective: item.division_objective ?? "",
-        corporate_objective_id: item.corporate_objective_id ?? null,
-        divisional_objective_id: item.divisional_objective_id ?? null,
-        individual_objective: item.individual_objective ?? "",
-        major_task: majorTask.trim(),
-        key_output: keyOutput.trim(),
-        performance_standard: item.performance_standard ?? "",
-        weight,
-        actual_result: actualYTD,
-        points,
-        metric_type: metricType,
-        metric_target: item.metric_target != null ? Number(item.metric_target) : null,
-        metric_deadline: metricDeadline,
-        metric_actual_raw: item.metric_actual_raw != null ? Number(item.metric_actual_raw) : null,
-        metric_completion_date: metricCompletionDate,
-      };
-
-      if (item.id.startsWith("new-")) {
-        const { error: insErr } = await supabase
-          .from("workplan_items")
-          .insert(payload);
+    for (const item of submitted) {
+      const payload = { workplan_id: workplanId, ...planPayload(item) };
+      if (String(item.id).startsWith("new-")) {
+        const { error: insErr } = await supabase.from("workplan_items").insert(payload);
         if (insErr) {
-          return NextResponse.json({ error: insErr.message }, { status: 500 });
+          return NextResponse.json({ error: "Could not add an objective. Please try again." }, { status: 500 });
         }
       } else {
         const { error: upErr } = await supabase
@@ -317,7 +344,7 @@ export async function POST(req: NextRequest, context: RouteContext) {
           .eq("id", item.id)
           .eq("workplan_id", workplanId);
         if (upErr) {
-          return NextResponse.json({ error: upErr.message }, { status: 500 });
+          return NextResponse.json({ error: "Could not save the workplan. Please try again." }, { status: 500 });
         }
       }
     }
@@ -325,9 +352,6 @@ export async function POST(req: NextRequest, context: RouteContext) {
     return NextResponse.json({ success: true });
   } catch (err) {
     console.error("POST workplan error:", err);
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Server error" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Server error" }, { status: 500 });
   }
 }

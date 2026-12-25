@@ -1,14 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getCurrentUser } from "@/lib/auth";
-import { isGmForDivision } from "@/lib/route-guards";
 import { allowAppraisalTestBypass } from "@/lib/appraisal-test-bypass";
-import { resolveManagerAccessForAppraisal } from "@/lib/appraisal-manager-access";
+import { loadAppraisalForAction, type AccessUser, type AppraisalRelation } from "@/lib/appraisal-access";
 import { isFormalReviewMode } from "@/lib/midyear-config";
 import { applyCompetencyUpdates, prepareMidyearWrites, type AssessmentOwner, type MidyearWrites } from "@/lib/midyear-assessment";
 import {
   MIDYEAR_APPRAISAL_STATUS,
   MIDYEAR_LOCKED_MESSAGE,
+  MIDYEAR_NO_TECHNICAL_MESSAGE,
   calcMidyearCompleteness,
   formalActionDenied,
   isActiveFormalStatus,
@@ -44,52 +44,28 @@ function getSupabaseAdmin() {
 
 type RouteContext = { params: Promise<{ id: string; checkinId: string }> };
 
-function canAccessAppraisal(
-  user: { roles?: string[]; employee_id?: string | null; division_id?: string | null },
-  appraisal: { employee_id: string; manager_employee_id: string | null; division_id?: string | null },
-  hasManagerAccess: boolean
-) {
-  return (
-    user.roles?.some((r) => r === "hr" || r === "admin") ||
-    appraisal.employee_id === user.employee_id ||
-    hasManagerAccess ||
-    isGmForDivision(user, appraisal.division_id)
-  );
-}
-
-function isManagerOrHR(
-  user: { roles?: string[]; employee_id?: string | null },
-  hasManagerAccess: boolean
-) {
-  return (
-    user.roles?.some((r) => r === "hr" || r === "admin") ||
-    hasManagerAccess
-  );
+/** Who is acting, from lib/appraisal-access.ts. Hierarchy viewers (HOD, GM, oversight) have none of these. */
+function actorOf(relation: AppraisalRelation) {
+  const supervisor = (relation.isPrimaryManager || relation.isDelegate) && !relation.isEmployee;
+  return {
+    isEmployee: relation.isEmployee || relation.testBypass,
+    hasManagerAccess: supervisor || relation.testBypass,
+    // HR acts on other people's appraisals only
+    isHr: relation.isHr && !relation.isEmployee,
+  };
 }
 
 async function ensureAccessAndCheckIn(
   supabase: ReturnType<typeof getSupabaseAdmin>,
   appraisalId: string,
   checkinId: string,
-  user: { roles?: string[]; employee_id?: string | null; division_id?: string | null }
+  user: AccessUser
 ) {
-  const { data: appraisal, error: appErr } = await supabase
-    .from("appraisals")
-    .select("id, employee_id, manager_employee_id, division_id, status, cycle_id")
-    .eq("id", appraisalId)
-    .single();
-
-  if (appErr || !appraisal) return { error: NextResponse.json({ error: "Appraisal not found" }, { status: 404 }) };
-  const managerAccess = await resolveManagerAccessForAppraisal({
-    supabase,
-    appraisalId,
-    appraisalEmployeeId: appraisal.employee_id,
-    appraisalManagerEmployeeId: appraisal.manager_employee_id,
-    currentEmployeeId: user.employee_id ?? null,
-  });
-  if (!canAccessAppraisal(user, appraisal, managerAccess.hasManagerAccess)) {
-    return { error: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
-  }
+  const loaded = await loadAppraisalForAction(supabase, user, appraisalId, "view");
+  if (!loaded.ok) return { error: loaded.response };
+  const appraisal = loaded.appraisal as typeof loaded.appraisal & { cycle_id?: string | null };
+  const actor = actorOf(loaded.relation);
+  const managerAccess = { hasManagerAccess: actor.hasManagerAccess };
 
   const { data: checkIn, error: ciErr } = await supabase
     .from("check_ins")
@@ -99,7 +75,7 @@ async function ensureAccessAndCheckIn(
     .single();
 
   if (ciErr || !checkIn) return { error: NextResponse.json({ error: "Check-in not found" }, { status: 404 }) };
-  return { appraisal, checkIn, managerAccess };
+  return { appraisal, checkIn, managerAccess, actor };
 }
 
 // GET — single check-in with all responses + workplan item details
@@ -198,8 +174,8 @@ export async function GET(_req: NextRequest, context: RouteContext) {
       ...(original_manager_reviewed_at ? { original_manager_reviewed_at } : {}),
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Server error";
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("[checkins]", err instanceof Error ? err.message : err);
+    return NextResponse.json({ error: "Server error" }, { status: 500 });
   }
 }
 
@@ -229,7 +205,7 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
     const supabase = getSupabaseAdmin();
     const result = await ensureAccessAndCheckIn(supabase, appraisalId, checkinId, user);
     if (result.error) return result.error;
-    const { appraisal, checkIn } = result;
+    const { appraisal, checkIn, actor } = result;
 
     const now = new Date().toISOString();
     const status = checkIn.status as string;
@@ -262,9 +238,17 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
     const completenessBlock = async (stage: MidyearStage) => {
       if (!isFormal) return null;
       const blockers = midyearStageBlockers(await loadMidyearCompleteness(supabase, formalRef), stage);
-      return blockers.length > 0
-        ? NextResponse.json({ error: "The Mid-Year Review is incomplete.", blockers }, { status: 422 })
-        : null;
+      if (blockers.length === 0) return null;
+      // Captured without technical competencies: only reopening planning can fix it (MIDYEAR_NO_TECHNICAL_MESSAGE)
+      const noTechnical = blockers.some((b) => b.startsWith("Technical competencies: no competencies"));
+      return NextResponse.json(
+        {
+          error: noTechnical ? MIDYEAR_NO_TECHNICAL_MESSAGE : "The Mid-Year Review is incomplete.",
+          blockers,
+          ...(noTechnical ? { code: "MIDYEAR_TECHNICAL_MISSING" } : {}),
+        },
+        { status: 422 }
+      );
     };
 
     if (isFormal && isFormalAction(action)) {
@@ -272,16 +256,16 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
         return NextResponse.json({ error: MIDYEAR_LOCKED_MESSAGE }, { status: 409 });
       }
       const denied = formalActionDenied(action, {
-        isEmployee: appraisal.employee_id === user.employee_id,
-        hasManagerAccess: result.managerAccess.hasManagerAccess,
-        isHrAdmin: !!user.roles?.some((r) => r === "hr" || r === "admin"),
+        isEmployee: actor.isEmployee,
+        hasManagerAccess: actor.hasManagerAccess,
+        isHrAdmin: actor.isHr,
         testBypass: allowAppraisalTestBypass(),
       });
       if (denied) return NextResponse.json({ error: denied }, { status: 403 });
     }
 
     if (action === "EMPLOYEE_SUBMIT") {
-      if (appraisal.employee_id !== user.employee_id && !user.roles?.some((r) => r === "hr" || r === "admin")) {
+      if (!actor.isEmployee) {
         return NextResponse.json({ error: "Only the employee can submit" }, { status: 403 });
       }
       if (status !== "OPEN") {
@@ -348,8 +332,8 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
     }
 
     if (action === "EMPLOYEE_SAVE_DRAFT") {
-      if (appraisal.employee_id !== user.employee_id && !user.roles?.some((r) => r === "hr" || r === "admin")) {
-        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      if (!actor.isEmployee) {
+        return NextResponse.json({ error: "Only the employee can enter the employee's check-in responses" }, { status: 403 });
       }
       if (status !== "OPEN") {
         return NextResponse.json({ error: "Check-in is not open for draft" }, { status: 400 });
@@ -377,14 +361,7 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
     }
 
     if (action === "MANAGER_RESPOND") {
-      const managerAccess = await resolveManagerAccessForAppraisal({
-        supabase,
-        appraisalId,
-        appraisalEmployeeId: appraisal.employee_id,
-        appraisalManagerEmployeeId: appraisal.manager_employee_id,
-        currentEmployeeId: user.employee_id ?? null,
-      });
-      if (!isManagerOrHR(user, managerAccess.hasManagerAccess)) {
+      if (!actor.hasManagerAccess && !actor.isHr) {
         return NextResponse.json({ error: "Only the manager or HR can add a response" }, { status: 403 });
       }
       // A formal review's manager portion stays revisable after Submit manager review, until COMPLETE.
@@ -419,14 +396,7 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
     }
 
     if (action === "MANAGER_COMPLETE") {
-      const managerAccess = await resolveManagerAccessForAppraisal({
-        supabase,
-        appraisalId,
-        appraisalEmployeeId: appraisal.employee_id,
-        appraisalManagerEmployeeId: appraisal.manager_employee_id,
-        currentEmployeeId: user.employee_id ?? null,
-      });
-      if (!isManagerOrHR(user, managerAccess.hasManagerAccess) && !allowAppraisalTestBypass()) {
+      if (!actor.hasManagerAccess && !actor.isHr) {
         return NextResponse.json({ error: "Only the manager or HR can complete" }, { status: 403 });
       }
       if (status !== "EMPLOYEE_SUBMITTED") {
@@ -492,14 +462,7 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
     }
 
     if (action === "CANCEL") {
-      const managerAccess = await resolveManagerAccessForAppraisal({
-        supabase,
-        appraisalId,
-        appraisalEmployeeId: appraisal.employee_id,
-        appraisalManagerEmployeeId: appraisal.manager_employee_id,
-        currentEmployeeId: user.employee_id ?? null,
-      });
-      if (!isManagerOrHR(user, managerAccess.hasManagerAccess) && !allowAppraisalTestBypass()) {
+      if (!actor.hasManagerAccess && !actor.isHr) {
         return NextResponse.json({ error: "Only the manager or HR can cancel" }, { status: 403 });
       }
       if (isFormal && !isActiveFormalStatus(status)) {
@@ -520,6 +483,9 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
     }
 
     if (action === "COMPLETE") {
+      if (!actor.hasManagerAccess) {
+        return NextResponse.json({ error: "Only the manager or an active delegate can complete the Mid-Year Review." }, { status: 403 });
+      }
       if (!isFormal) {
         return NextResponse.json({ error: "Only a formal Mid-Year Review can be completed" }, { status: 400 });
       }
@@ -574,6 +540,9 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
     }
 
     if (action === "REOPEN") {
+      if (!actor.isHr) {
+        return NextResponse.json({ error: "Only HR can reopen a completed Mid-Year Review." }, { status: 403 });
+      }
       if (!isFormal) {
         return NextResponse.json({ error: "Only a formal Mid-Year Review can be reopened" }, { status: 400 });
       }
@@ -603,7 +572,7 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
 
     return NextResponse.json({ error: "Invalid or missing action" }, { status: 400 });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Server error";
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("[checkins]", err instanceof Error ? err.message : err);
+    return NextResponse.json({ error: "Server error" }, { status: 500 });
   }
 }

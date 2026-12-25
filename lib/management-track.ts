@@ -14,6 +14,20 @@ export class ManagementTrackError extends Error {
   }
 }
 
+/**
+ * The appraisee's track for this appraisal. Once the workplan is approved the track is frozen in
+ * appraisals.management_track (migration 0082) and later HR changes do not alter the approved structure;
+ * before approval it is resolved live. Never taken from the viewer or from a request parameter.
+ */
+export async function resolveAppraisalManagementTrack(appraisal: {
+  employee_id: string;
+  is_management?: boolean | null;
+  management_track?: boolean | null;
+}): Promise<boolean> {
+  if (typeof appraisal.management_track === "boolean") return appraisal.management_track;
+  return resolveManagementTrack(appraisal);
+}
+
 /** Never guesses: a failed or inconclusive HR lookup throws ManagementTrackError. */
 export async function resolveManagementTrack(appraisal: {
   employee_id: string;

@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { getCurrentUser } from "@/lib/auth";
 import { calcMgrResult } from "@/lib/metric-calc";
 import { parseWorkplanDateForDb } from "@/lib/workplan-excel-parse";
-import { resolveManagerAccessForAppraisal } from "@/lib/appraisal-manager-access";
+import { loadAppraisalForAction } from "@/lib/appraisal-access";
 
 function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -60,32 +60,10 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "Workplan not found" }, { status: 404 });
     }
 
-    const { data: appraisal, error: appErr } = await supabase
-      .from("appraisals")
-      .select("id, status, employee_id, manager_employee_id")
-      .eq("id", workplan.appraisal_id)
-      .single();
-
-    if (appErr || !appraisal) {
-      return NextResponse.json({ error: "Appraisal not found" }, { status: 404 });
-    }
-
-    const status = (appraisal.status as string)?.toUpperCase();
-    if (status !== "MANAGER_REVIEW") {
-      return NextResponse.json({ error: "Appraisal is not in MANAGER_REVIEW phase" }, { status: 400 });
-    }
-
-    const managerAccess = await resolveManagerAccessForAppraisal({
-      supabase,
-      appraisalId: appraisal.id,
-      appraisalEmployeeId: appraisal.employee_id ?? null,
-      appraisalManagerEmployeeId: appraisal.manager_employee_id ?? null,
-      currentEmployeeId: user.employee_id ?? null,
-    });
-    const isManager = managerAccess.hasManagerAccess;
-    const isHrOrAdmin = user.roles?.some((r) => r === "hr" || r === "admin");
-    if (!isManager && !isHrOrAdmin) {
-      return NextResponse.json({ error: "Only the manager for this appraisal can update manager ratings" }, { status: 403 });
+    const loaded = await loadAppraisalForAction(supabase, user, workplan.appraisal_id, "edit_manager_inputs");
+    if (!loaded.ok) return loaded.response;
+    if ((mgrActualRaw != null && Number.isNaN(mgrActualRaw)) || (body.mgr_completion_date && mgrCompletionDate == null)) {
+      return NextResponse.json({ error: "Enter a valid result.", code: "VALIDATION_FAILED" }, { status: 422 });
     }
 
     const nextMgrActualRaw = mgrActualRaw !== undefined ? mgrActualRaw : item.mgr_actual_raw;
@@ -112,15 +90,12 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
       .eq("id", itemId);
 
     if (updateErr) {
-      return NextResponse.json({ error: updateErr.message }, { status: 400 });
+      return NextResponse.json({ error: "Could not save the result. Please try again." }, { status: 500 });
     }
 
     return NextResponse.json({ success: true, mgr_result: mgrResult });
   } catch (err) {
     console.error("PATCH workplan-items manager error:", err);
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Server error" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Server error" }, { status: 500 });
   }
 }

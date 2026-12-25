@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getCurrentUser } from "@/lib/auth";
-import { hasOversightReadAccess } from "@/lib/appraisal-oversight";
+import { loadAppraisalForAction } from "@/lib/appraisal-access";
+import { workplanItemBelongsTo } from "@/lib/workplan-item-scope";
 import { safeEvidenceLink, validateEvidenceFile } from "@/lib/evidence-validation";
 
 const BUCKET = "workplan-evidence";
@@ -13,40 +14,19 @@ function getSupabaseAdmin() {
   return createClient(url, key);
 }
 
-function canAccessAppraisal(
-  user: { roles?: string[]; employee_id?: string | null; division_id?: string | null },
-  appraisal: { employee_id: string; manager_employee_id: string | null; division_id?: string | null }
-) {
-  return (
-    user.roles?.some((r) => r === "hr" || r === "admin") ||
-    appraisal.employee_id === user.employee_id ||
-    appraisal.manager_employee_id === user.employee_id ||
-    (user.roles?.includes("gm") && user.division_id != null && appraisal.division_id === user.division_id)
-  );
-}
-
 type Ctx = { params: Promise<{ id: string; itemId: string }> };
 
 /** GET — list all evidence for a workplan item; returns signed URLs for FILE type */
 export async function GET(_req: NextRequest, context: Ctx) {
   try {
     const user = await getCurrentUser();
-    if (!user?.employee_id && !user?.roles?.some((r) => r === "hr" || r === "admin"))
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-
     const { id: appraisalId, itemId: workplanItemId } = await context.params;
     const supabase = getSupabaseAdmin();
 
-    const { data: appraisal, error: appErr } = await supabase
-      .from("appraisals")
-      .select("id, employee_id, manager_employee_id, division_id")
-      .eq("id", appraisalId)
-      .single();
-
-    if (appErr || !appraisal)
-      return NextResponse.json({ error: "Appraisal not found" }, { status: 404 });
-    if (!canAccessAppraisal(user, appraisal) && !(await hasOversightReadAccess(user, appraisal)))
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    const loaded = await loadAppraisalForAction(supabase, user, appraisalId, "view");
+    if (!loaded.ok) return loaded.response;
+    if (!(await workplanItemBelongsTo(supabase, workplanItemId, appraisalId)))
+      return NextResponse.json({ error: "Workplan item not found" }, { status: 404 });
 
     const { data: rows, error } = await supabase
       .from("workplan_item_evidence")
@@ -55,7 +35,7 @@ export async function GET(_req: NextRequest, context: Ctx) {
       .eq("workplan_item_id", workplanItemId)
       .order("created_at", { ascending: true });
 
-    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    if (error) return NextResponse.json({ error: "Could not load evidence" }, { status: 500 });
 
     const list = (rows ?? []) as Array<{
       id: string;
@@ -79,7 +59,10 @@ export async function GET(_req: NextRequest, context: Ctx) {
       const out = {
         ...row,
         link_url: row.evidence_type === "LINK" ? safeEvidenceLink(row.link_url) : row.link_url,
-        can_delete: listWithUploadedBy[i]?.uploaded_by === user.employee_id,
+        can_delete:
+          loaded.relation.isEmployee &&
+          String(loaded.appraisal.status ?? "").toUpperCase() === "SELF_ASSESSMENT" &&
+          listWithUploadedBy[i]?.uploaded_by === user?.employee_id,
       } as Record<string, unknown>;
       if (
         row.evidence_type === "FILE" &&
@@ -96,8 +79,8 @@ export async function GET(_req: NextRequest, context: Ctx) {
 
     return NextResponse.json({ evidence: signed });
   } catch (e) {
-    const message = e instanceof Error ? e.message : "Server error";
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("[evidence]", e instanceof Error ? e.message : e);
+    return NextResponse.json({ error: "Server error" }, { status: 500 });
   }
 }
 
@@ -105,27 +88,15 @@ export async function GET(_req: NextRequest, context: Ctx) {
 export async function POST(req: NextRequest, context: Ctx) {
   try {
     const user = await getCurrentUser();
-    if (!user?.employee_id && !user?.roles?.some((r) => r === "hr" || r === "admin"))
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-
     const { id: appraisalId, itemId: workplanItemId } = await context.params;
     const supabase = getSupabaseAdmin();
 
-    const { data: appraisal, error: appErr } = await supabase
-      .from("appraisals")
-      .select("id, status, employee_id, manager_employee_id, division_id")
-      .eq("id", appraisalId)
-      .single();
-
-    if (appErr || !appraisal)
-      return NextResponse.json({ error: "Appraisal not found" }, { status: 404 });
-    if (!canAccessAppraisal(user, appraisal))
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-
-    const status = (appraisal.status as string)?.toUpperCase();
-    const isEmployee = appraisal.employee_id === user.employee_id;
-    if (status !== "SELF_ASSESSMENT" || !isEmployee)
-      return NextResponse.json({ error: "Evidence can only be added during self-assessment by the employee" }, { status: 403 });
+    // Evidence belongs to the employee's self-assessment only
+    const loaded = await loadAppraisalForAction(supabase, user, appraisalId, "edit_employee_inputs");
+    if (!loaded.ok) return loaded.response;
+    if (!user?.employee_id) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    if (!(await workplanItemBelongsTo(supabase, workplanItemId, appraisalId)))
+      return NextResponse.json({ error: "Workplan item not found" }, { status: 404 });
 
     const contentType = req.headers.get("content-type") ?? "";
     let evidenceType: "FILE" | "LINK" | "NOTE" = "NOTE";
@@ -160,7 +131,7 @@ export async function POST(req: NextRequest, context: Ctx) {
         upsert: false,
       });
 
-      if (uploadErr) return NextResponse.json({ error: uploadErr.message }, { status: 400 });
+      if (uploadErr) return NextResponse.json({ error: "Could not upload the file" }, { status: 500 });
 
       const { data: inserted, error: insertErr } = await supabase
         .from("workplan_item_evidence")
@@ -178,7 +149,7 @@ export async function POST(req: NextRequest, context: Ctx) {
         .select("id")
         .single();
 
-      if (insertErr) return NextResponse.json({ error: insertErr.message }, { status: 400 });
+      if (insertErr) return NextResponse.json({ error: "Could not save the evidence" }, { status: 500 });
       return NextResponse.json({ success: true, id: inserted?.id });
     }
 
@@ -199,7 +170,7 @@ export async function POST(req: NextRequest, context: Ctx) {
         })
         .select("id")
         .single();
-      if (insertErr) return NextResponse.json({ error: insertErr.message }, { status: 400 });
+      if (insertErr) return NextResponse.json({ error: "Could not save the evidence" }, { status: 500 });
       return NextResponse.json({ success: true, id: inserted?.id });
     }
 
@@ -217,13 +188,13 @@ export async function POST(req: NextRequest, context: Ctx) {
         })
         .select("id")
         .single();
-      if (insertErr) return NextResponse.json({ error: insertErr.message }, { status: 400 });
+      if (insertErr) return NextResponse.json({ error: "Could not save the evidence" }, { status: 500 });
       return NextResponse.json({ success: true, id: inserted?.id });
     }
 
     return NextResponse.json({ error: "Invalid evidence_type" }, { status: 400 });
   } catch (e) {
-    const message = e instanceof Error ? e.message : "Server error";
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("[evidence]", e instanceof Error ? e.message : e);
+    return NextResponse.json({ error: "Server error" }, { status: 500 });
   }
 }

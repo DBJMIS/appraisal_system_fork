@@ -1,10 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getCurrentUser } from "@/lib/auth";
-import { isGmForDivision } from "@/lib/route-guards";
 import { allowAppraisalTestBypass } from "@/lib/appraisal-test-bypass";
-import { resolveManagerAccessForAppraisal } from "@/lib/appraisal-manager-access";
-import { hasOversightReadAccess } from "@/lib/appraisal-oversight";
+import { loadAppraisalForAction, type AppraisalRelation } from "@/lib/appraisal-access";
 import {
   isFormalReviewMode,
   loadCycleMidyearConfig,
@@ -13,8 +11,13 @@ import {
   type CheckInReviewMode,
 } from "@/lib/midyear-config";
 import { buildMidyearSnapshot, type MidyearSnapshot } from "@/lib/midyear-assessment";
-import { resolveManagementTrack } from "@/lib/management-track";
-import { calcMidyearCompleteness, canInitiateFormal, recordMidyearAudit } from "@/lib/midyear-lifecycle";
+import { resolveAppraisalManagementTrack } from "@/lib/management-track";
+import {
+  MIDYEAR_NO_TECHNICAL_MESSAGE,
+  calcMidyearCompleteness,
+  canInitiateFormal,
+  recordMidyearAudit,
+} from "@/lib/midyear-lifecycle";
 import { notifyMidyearReady } from "@/lib/midyear-notifications";
 import { loadMidyearRevisions, loadOriginalManagerReviews } from "@/lib/midyear-revisions";
 
@@ -27,62 +30,28 @@ function getSupabaseAdmin() {
 
 type RouteContext = { params: Promise<{ id: string }> };
 
-function canAccessAppraisal(
-  user: { roles?: string[]; employee_id?: string | null; division_id?: string | null },
-  appraisal: { employee_id: string; manager_employee_id: string | null; division_id?: string | null },
-  hasManagerAccess: boolean
-) {
-  return (
-    user.roles?.some((r) => r === "hr" || r === "admin") ||
-    appraisal.employee_id === user.employee_id ||
-    hasManagerAccess ||
-    isGmForDivision(user, appraisal.division_id)
-  );
-}
-
-function isManagerOrHR(
-  user: { roles?: string[]; employee_id?: string | null },
-  hasManagerAccess: boolean
-) {
-  return (
-    user.roles?.some((r) => r === "hr" || r === "admin") ||
-    hasManagerAccess
-  );
+/** Who is acting, from lib/appraisal-access.ts. Hierarchy viewers (HOD, GM, oversight) have none of these. */
+function actorOf(relation: AppraisalRelation) {
+  const supervisor = (relation.isPrimaryManager || relation.isDelegate) && !relation.isEmployee;
+  return {
+    isEmployee: relation.isEmployee,
+    hasManagerAccess: supervisor,
+    isDelegate: relation.isDelegate && !relation.isEmployee,
+    isHr: relation.isHr && !relation.isEmployee,
+  };
 }
 
 // GET — list all check-ins for this appraisal
 export async function GET(_req: NextRequest, context: RouteContext) {
   try {
     const user = await getCurrentUser();
-    if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-
     const { id: appraisalId } = await context.params;
     const supabase = getSupabaseAdmin();
 
-    const { data: appraisal, error: appErr } = await supabase
-      .from("appraisals")
-      .select("id, employee_id, manager_employee_id, division_id, cycle_id, status")
-      .eq("id", appraisalId)
-      .single();
-
-    if (appErr || !appraisal) {
-      return NextResponse.json({ error: "Appraisal not found" }, { status: 404 });
-    }
-
-    const managerAccess = await resolveManagerAccessForAppraisal({
-      supabase,
-      appraisalId,
-      appraisalEmployeeId: appraisal.employee_id,
-      appraisalManagerEmployeeId: appraisal.manager_employee_id,
-      currentEmployeeId: user.employee_id ?? null,
-    });
-
-    if (
-      !canAccessAppraisal(user, appraisal, managerAccess.hasManagerAccess) &&
-      !(await hasOversightReadAccess(user, appraisal))
-    ) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
+    const loaded = await loadAppraisalForAction(supabase, user, appraisalId, "view");
+    if (!loaded.ok) return loaded.response;
+    const appraisal = loaded.appraisal as typeof loaded.appraisal & { cycle_id?: string | null };
+    const actor = actorOf(loaded.relation);
 
     const { data: checkIns, error: listErr } = await supabase
       .from("check_ins")
@@ -91,14 +60,14 @@ export async function GET(_req: NextRequest, context: RouteContext) {
       .order("created_at", { ascending: false });
 
     if (listErr) {
-      return NextResponse.json({ error: listErr.message }, { status: 500 });
+      return NextResponse.json({ error: "Could not load check-ins" }, { status: 500 });
     }
 
     const list = checkIns ?? [];
     const checkInIds = list.map((c: { id: string }) => c.id);
 
     // Load responses and workplan items for page payload
-    let responsesByCheckIn: Record<string, unknown[]> = {};
+    const responsesByCheckIn: Record<string, unknown[]> = {};
     if (checkInIds.length > 0) {
       const { data: responses } = await supabase
         .from("check_in_responses")
@@ -177,7 +146,7 @@ export async function GET(_req: NextRequest, context: RouteContext) {
     const { config: midyear } = await loadCycleMidyearConfig(supabase, cycleId);
 
     const initiatedByIds = [...new Set((list as Array<{ initiated_by?: string | null }>).map((c) => c.initiated_by).filter(Boolean))] as string[];
-    let initiatedByNames: Record<string, string> = {};
+    const initiatedByNames: Record<string, string> = {};
     if (initiatedByIds.length > 0) {
       const { data: initEmps } = await supabase
         .from("employees")
@@ -256,21 +225,21 @@ export async function GET(_req: NextRequest, context: RouteContext) {
       },
       workplanItems,
       currentUser: {
-        employee_id: user.employee_id ?? null,
-        roles: user.roles ?? [],
+        employee_id: user?.employee_id ?? null,
+        roles: user?.roles ?? [],
       },
       access: {
-        isEmployee: appraisal.employee_id === user.employee_id,
-        hasManagerAccess: managerAccess.hasManagerAccess,
-        isDelegate: managerAccess.isDelegated,
-        isHrAdmin: !!user.roles?.some((r) => r === "hr" || r === "admin"),
+        isEmployee: actor.isEmployee,
+        hasManagerAccess: actor.hasManagerAccess,
+        isDelegate: actor.isDelegate,
+        isHrAdmin: actor.isHr,
       },
       midyear,
       ...(formalIds.length > 0 ? { ratingScale } : {}),
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Server error";
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("[checkins]", err instanceof Error ? err.message : err);
+    return NextResponse.json({ error: "Server error" }, { status: 500 });
   }
 }
 
@@ -302,15 +271,14 @@ export async function POST(req: NextRequest, context: RouteContext) {
 
     const supabase = getSupabaseAdmin();
 
-    const { data: appraisal, error: appErr } = await supabase
-      .from("appraisals")
-      .select("id, employee_id, manager_employee_id, status, cycle_id, is_management")
-      .eq("id", appraisalId)
-      .single();
-
-    if (appErr || !appraisal) {
-      return NextResponse.json({ error: "Appraisal not found" }, { status: 404 });
-    }
+    const loaded = await loadAppraisalForAction(supabase, user, appraisalId, "view");
+    if (!loaded.ok) return loaded.response;
+    const appraisal = loaded.appraisal as typeof loaded.appraisal & {
+      cycle_id?: string | null;
+      is_management?: boolean | null;
+      management_track?: boolean | null;
+    };
+    const actor = actorOf(loaded.relation);
 
     const appraisalStatus = (appraisal as { status?: string }).status;
     if (appraisalStatus !== "IN_PROGRESS") {
@@ -320,15 +288,8 @@ export async function POST(req: NextRequest, context: RouteContext) {
       );
     }
 
-    const managerAccess = await resolveManagerAccessForAppraisal({
-      supabase,
-      appraisalId,
-      appraisalEmployeeId: appraisal.employee_id,
-      appraisalManagerEmployeeId: appraisal.manager_employee_id,
-      currentEmployeeId: user.employee_id ?? null,
-    });
-    const isEmployee = appraisal.employee_id === user.employee_id;
-    const canCreate = isManagerOrHR(user, managerAccess.hasManagerAccess) || isEmployee || allowAppraisalTestBypass();
+    const isEmployee = actor.isEmployee;
+    const canCreate = actor.hasManagerAccess || actor.isHr || isEmployee || allowAppraisalTestBypass();
     if (!canCreate) {
       return NextResponse.json({ error: "Only the manager, HR, or the employee can create a check-in during In progress." }, { status: 403 });
     }
@@ -348,8 +309,8 @@ export async function POST(req: NextRequest, context: RouteContext) {
       if (isFormalReviewMode(reviewMode)) {
         const mayInitiate = canInitiateFormal({
           isEmployee,
-          hasManagerAccess: managerAccess.hasManagerAccess,
-          isHrAdmin: !!user.roles?.some((r) => r === "hr" || r === "admin"),
+          hasManagerAccess: actor.hasManagerAccess,
+          isHrAdmin: actor.isHr,
           testBypass: allowAppraisalTestBypass(),
         });
         if (!mayInitiate) {
@@ -379,7 +340,7 @@ export async function POST(req: NextRequest, context: RouteContext) {
 
     // Resolve initiated_by: employees.id (UUID) from user.employee_id (text)
     let initiatedBy: string | null = null;
-    if (user.employee_id) {
+    if (user?.employee_id) {
       const { data: emp } = await supabase
         .from("employees")
         .select("id")
@@ -425,7 +386,7 @@ export async function POST(req: NextRequest, context: RouteContext) {
       .order("created_at", { ascending: true });
 
     if (itemsErr) {
-      return NextResponse.json({ error: itemsErr.message }, { status: 500 });
+      return NextResponse.json({ error: "Could not load the workplan" }, { status: 500 });
     }
 
     const workplanItems = items ?? [];
@@ -440,15 +401,17 @@ export async function POST(req: NextRequest, context: RouteContext) {
     let snapshot: MidyearSnapshot | null = null;
     if (isFormalReviewMode(reviewMode)) {
       try {
-        const isManagementTrack = await resolveManagementTrack({
-          employee_id: appraisal.employee_id,
-          is_management: (appraisal as { is_management?: boolean | null }).is_management,
-        });
+        const isManagementTrack = await resolveAppraisalManagementTrack(appraisal);
         snapshot = await buildMidyearSnapshot(supabase, { appraisalId, isManagementTrack, workplanItems });
       } catch (err) {
+        console.error("[checkins] Mid-Year snapshot failed", err instanceof Error ? err.message : err);
+        return NextResponse.json({ error: "Could not prepare the Mid-Year Review. Please try again." }, { status: 500 });
+      }
+      // A scored review needs every scored section; without technical competencies it could never be completed
+      if (reviewMode === "FORMAL_SCORED" && !snapshot.competencies.some((c) => c.section === "TECHNICAL")) {
         return NextResponse.json(
-          { error: err instanceof Error ? err.message : "Could not prepare the Mid-Year Review" },
-          { status: 500 }
+          { error: MIDYEAR_NO_TECHNICAL_MESSAGE, code: "MIDYEAR_TECHNICAL_MISSING" },
+          { status: 409 }
         );
       }
     }
@@ -476,7 +439,7 @@ export async function POST(req: NextRequest, context: RouteContext) {
       if (snapshot && duplicate) {
         return NextResponse.json({ error: "A Mid-Year Review already exists for this appraisal." }, { status: 409 });
       }
-      return NextResponse.json({ error: insertErr?.message ?? "Failed to create check-in" }, { status: 500 });
+      return NextResponse.json({ error: "Failed to create check-in" }, { status: 500 });
     }
 
     let initiatorName: string | null = null;
@@ -498,7 +461,7 @@ export async function POST(req: NextRequest, context: RouteContext) {
       await supabase.from("appraisal_audit").insert({
         appraisal_id: appraisalId,
         action_type: "check_in_created",
-        actor_id: user.id,
+        actor_id: user!.id,
         summary: auditSummary,
         detail: { check_in_id: checkIn.id, ...auditDetail },
       });
@@ -518,7 +481,7 @@ export async function POST(req: NextRequest, context: RouteContext) {
 
     if (respErr) {
       if (snapshot) await supabase.from("check_ins").delete().eq("id", checkIn.id);
-      return NextResponse.json({ error: respErr.message }, { status: 500 });
+      return NextResponse.json({ error: "Failed to create check-in" }, { status: 500 });
     }
 
     if (snapshot && snapshot.competencies.length > 0) {
@@ -528,13 +491,13 @@ export async function POST(req: NextRequest, context: RouteContext) {
       if (compErr) {
         // Removing the check-in cascades to its responses, so no partial Mid-Year Review remains.
         await supabase.from("check_ins").delete().eq("id", checkIn.id);
-        return NextResponse.json({ error: compErr.message }, { status: 500 });
+        return NextResponse.json({ error: "Failed to create the Mid-Year Review" }, { status: 500 });
       }
     }
     if (snapshot) {
       await recordMidyearAudit(supabase, {
         appraisalId,
-        actorId: user.id ?? null,
+        actorId: user?.id ?? null,
         action: "midyear_created",
         checkIn: { id: checkIn.id, title: checkIn.title, review_mode: reviewMode },
         detail: { ...auditDetail, is_management_track: snapshot.isManagementTrack, to_status: "OPEN" },
@@ -591,7 +554,7 @@ export async function POST(req: NextRequest, context: RouteContext) {
           cycle_id: (appraisal as { cycle_id?: string | null }).cycle_id ?? null,
         },
       });
-    } else if (appraisal.employee_id !== user.employee_id) {
+    } else if (!isEmployee) {
       try {
         const { createNotificationForEmployeeId } = await import("@/lib/notifications/create");
         await createNotificationForEmployeeId(appraisal.employee_id, {
@@ -627,7 +590,7 @@ export async function POST(req: NextRequest, context: RouteContext) {
       responses,
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Server error";
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("[checkins]", err instanceof Error ? err.message : err);
+    return NextResponse.json({ error: "Server error" }, { status: 500 });
   }
 }

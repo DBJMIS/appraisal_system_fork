@@ -203,6 +203,12 @@ export const canInitiateFormal = (a: MidyearActor) => a.hasManagerAccess || a.is
 
 export const MIDYEAR_LOCKED_MESSAGE = "The Mid-Year Review can only be changed while the appraisal is In progress.";
 
+/** Recovery text for a scored Mid-Year Review that cannot be completed without technical competencies. */
+export const MIDYEAR_NO_TECHNICAL_MESSAGE =
+  "This appraisal has no technical competencies, so its scored Mid-Year Review could not be completed. " +
+  "Ask HR to reopen planning: the appraisal returns to Draft, technical competencies are added and the workplan is approved again. " +
+  "Nothing already entered is lost.";
+
 // ── Audit ────────────────────────────────────────────────────────────────────
 
 export type MidyearAuditAction =

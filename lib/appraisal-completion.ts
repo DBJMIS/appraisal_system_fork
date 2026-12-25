@@ -27,6 +27,8 @@ interface WorkplanItem {
   performance_standard?: string | null;
   weight?: number | null;
   actual_result?: number | null;
+  /** Supervisor-verified result; 0 is a valid result. */
+  mgr_result?: number | null;
   corporate_objective?: string | null;
   division_objective?: string | null;
   individual_objective?: string | null;
@@ -85,6 +87,10 @@ export function calcCompletion(params: {
   leadershipFactorIds: string[];
   technicalCompetencies: TechnicalCompetency[];
   showLeadership: boolean;
+  /** The cycle scores the Mid-Year Review, which needs at least one technical competency. */
+  requireTechnical?: boolean;
+  /** False when the appraisal has no supervisor of record; nobody could approve the workplan. */
+  hasSupervisor?: boolean;
 }): CompletionReport {
   const {
     workplanItems,
@@ -95,6 +101,8 @@ export function calcCompletion(params: {
     leadershipFactorIds,
     technicalCompetencies,
     showLeadership,
+    requireTechnical = false,
+    hasSupervisor = true,
   } = params;
 
   const status = (appraisalStatus ?? "DRAFT").toUpperCase();
@@ -106,17 +114,24 @@ export function calcCompletion(params: {
     ratingsByFactor.set(r.factor_id, r);
   }
 
-  // Workplan: structure (objectives + weight) + optionally actual_result
+  const isNumber = (v: unknown) => v != null && v !== "" && !Number.isNaN(Number(v));
+
+  // Workplan: structure (objectives + weight); employee result from self-assessment on;
+  // in supervisor review every objective needs the supervisor's verified result
   const wpMinItems = 1;
   const wpTotal = Math.max(wpMinItems, workplanItems.length);
   let wpCompleted = 0;
+  let wpUnverified = 0;
   for (const item of workplanItems) {
     const hasStructure = missingWorkplanItemFields(item).length === 0;
-    const hasActual = !needsActuals || (item.actual_result != null && !Number.isNaN(Number(item.actual_result)));
-    if (hasStructure && (needsActuals ? hasActual : true)) {
+    const hasActual = !needsActuals || isNumber(item.actual_result);
+    const verified = !isManagerPhase || isNumber(item.mgr_result);
+    if (isManagerPhase && !verified) wpUnverified++;
+    if (hasStructure && hasActual && verified) {
       wpCompleted++;
     }
   }
+  const wpWeightSum = workplanItems.reduce((s, i) => s + (Number(i.weight) || 0), 0);
   if (workplanItems.length === 0 && !needsActuals) {
     wpCompleted = 0;
   }
@@ -252,14 +267,28 @@ export function calcCompletion(params: {
   if (techTotal > 0 && techCompleted < techTotal) {
     blockers.push(isDraft ? "Technical Skills: add competencies and set weights to total 100%" : `Technical Skills: ${techTotal - techCompleted} rating(s) missing`);
   }
+  if (isDraft && requireTechnical && techTotal === 0) {
+    blockers.push(
+      "Technical Skills: add at least one technical competency. This cycle scores the Mid-Year Review, which cannot be completed without one."
+    );
+  }
   if (prodTotal > 0 && prodCompleted < prodTotal) {
     blockers.push(isDraft ? "Productivity: set and save weights for all factors. Total weight must equal 100%." : `Productivity: ${prodTotal - prodCompleted} rating(s) missing`);
   }
   if (showLeadership && leadTotal > 0 && leadCompleted < leadTotal) {
     blockers.push(isDraft ? "Leadership: set and save weights for all factors. Total weight must equal 100%." : `Leadership: ${leadTotal - leadCompleted} rating(s) missing`);
   }
-  if (wpCompleted < wpTotal) {
+  if (wpUnverified > 0) {
+    blockers.push(`Workplan: ${wpUnverified} objective(s) not yet verified by the supervisor`);
+  } else if (wpCompleted < wpTotal) {
     blockers.push(`Workplan: ${wpTotal - wpCompleted} objective(s) incomplete`);
+  }
+  if (isDraft && workplanItems.length > 0 && Math.abs(wpWeightSum - 100) >= WEIGHT_TOLERANCE) {
+    blockers.push(`Workplan: objective weights total ${Math.round(wpWeightSum * 100) / 100}%; they must total 100%`);
+  }
+
+  if (isDraft && !hasSupervisor) {
+    blockers.push("Supervisor: no supervisor is assigned to this appraisal. HR must assign one before the workplan can be submitted.");
   }
 
   const canSubmit = blockers.length === 0;

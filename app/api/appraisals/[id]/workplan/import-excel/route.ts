@@ -10,7 +10,7 @@ import {
   parseWorkplanWeight,
   shouldSkipMappingTarget,
 } from "@/lib/workplan-excel-parse";
-import { resolveManagerAccessForAppraisal } from "@/lib/appraisal-manager-access";
+import { loadAppraisalForAction } from "@/lib/appraisal-access";
 
 function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -159,31 +159,8 @@ export async function POST(req: NextRequest, context: { params: Promise<{ id: st
 
     const supabase = getSupabaseAdmin();
 
-    const { data: appraisal, error: appErr } = await supabase
-      .from("appraisals")
-      .select("id, employee_id, manager_employee_id, status")
-      .eq("id", appraisalId)
-      .single();
-
-    if (appErr || !appraisal) return NextResponse.json({ error: "Appraisal not found" }, { status: 404 });
-
-    const managerAccess = await resolveManagerAccessForAppraisal({
-      supabase,
-      appraisalId,
-      appraisalEmployeeId: appraisal.employee_id,
-      appraisalManagerEmployeeId: appraisal.manager_employee_id,
-      currentEmployeeId: user.employee_id ?? null,
-    });
-    const canEdit =
-      user.roles?.some((r) => r === "hr" || r === "admin") ||
-      appraisal.employee_id === user.employee_id ||
-      managerAccess.hasManagerAccess;
-    if (!canEdit) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-
-    const appStatus = (appraisal.status ?? "").toUpperCase();
-    if (appStatus !== "DRAFT") {
-      return NextResponse.json({ error: "Appraisal must be in DRAFT to import workplan" }, { status: 422 });
-    }
+    const loaded = await loadAppraisalForAction(supabase, user, appraisalId, "edit_plan");
+    if (!loaded.ok) return loaded.response;
 
     const { data: workplan, error: wpErr } = await supabase
       .from("workplans")
@@ -226,10 +203,10 @@ export async function POST(req: NextRequest, context: { params: Promise<{ id: st
       );
     }
 
-    const { error: delErr } = await supabase.from("workplan_items").delete().eq("workplan_id", workplanId);
-
-    if (delErr) {
-      return NextResponse.json({ error: delErr.message }, { status: 500 });
+    // New rows first, then the old ones: a failure part-way never leaves the workplan empty
+    const { data: previous, error: prevErr } = await supabase.from("workplan_items").select("id").eq("workplan_id", workplanId);
+    if (prevErr) {
+      return NextResponse.json({ error: "Could not read the current workplan" }, { status: 500 });
     }
 
     const insertPayload = itemsWithWeights.map((item) => ({
@@ -240,7 +217,17 @@ export async function POST(req: NextRequest, context: { params: Promise<{ id: st
     const { data: inserted, error: insErr } = await supabase.from("workplan_items").insert(insertPayload).select();
 
     if (insErr) {
-      return NextResponse.json({ error: insErr.message }, { status: 500 });
+      return NextResponse.json({ error: "Could not import the workplan. Nothing was changed." }, { status: 500 });
+    }
+
+    const previousIds = ((previous ?? []) as { id: string }[]).map((r) => r.id);
+    if (previousIds.length > 0) {
+      const { error: delErr } = await supabase.from("workplan_items").delete().in("id", previousIds);
+      if (delErr) {
+        const newIds = ((inserted ?? []) as { id: string }[]).map((r) => r.id);
+        if (newIds.length > 0) await supabase.from("workplan_items").delete().in("id", newIds);
+        return NextResponse.json({ error: "Could not import the workplan. Nothing was changed." }, { status: 500 });
+      }
     }
 
     await supabase
@@ -259,9 +246,6 @@ export async function POST(req: NextRequest, context: { params: Promise<{ id: st
     });
   } catch (err) {
     console.error("[workplan/import-excel]", err);
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Server error" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Server error" }, { status: 500 });
   }
 }

@@ -1,31 +1,13 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getCurrentUser } from "@/lib/auth";
-import { resolveManagerAccessForAppraisal } from "@/lib/appraisal-manager-access";
-import { hasOversightReadAccess } from "@/lib/appraisal-oversight";
-import { allowAppraisalTestBypass } from "@/lib/appraisal-test-bypass";
+import { decideAppraisalAction, loadAppraisalForAction, type AppraisalAction } from "@/lib/appraisal-access";
 
 function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) throw new Error("Missing Supabase config");
   return createClient(url, key);
-}
-
-function canAccessAppraisal(
-  user: { roles?: string[]; employee_id?: string | null; division_id?: string | null },
-  appraisal: { employee_id: string; manager_employee_id: string | null; division_id?: string | null }
-): boolean {
-  const roles = user.roles ?? [];
-  const empId = user.employee_id ?? null;
-  const divId = user.division_id ?? null;
-  return (
-    roles.includes("hr") ||
-    roles.includes("admin") ||
-    appraisal.employee_id === empId ||
-    appraisal.manager_employee_id === empId ||
-    (roles.includes("gm") && divId != null && appraisal.division_id === divId)
-  );
 }
 
 /**
@@ -38,31 +20,18 @@ export async function GET(
 ) {
   try {
     const user = await getCurrentUser();
-    if (!user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-
     const { id: appraisalId } = await params;
     const supabase = getSupabaseAdmin();
 
-    const { data: appraisal, error: appErr } = await supabase
-      .from("appraisals")
-      .select("id, employee_id, manager_employee_id, division_id")
-      .eq("id", appraisalId)
-      .single();
-
-    if (appErr || !appraisal) {
-      return NextResponse.json({ error: "Appraisal not found" }, { status: 404 });
-    }
-
-    if (!canAccessAppraisal(user, appraisal) && !(await hasOversightReadAccess(user, appraisal))) {
-      return NextResponse.json({ error: "You do not have access to this appraisal" }, { status: 403 });
-    }
+    const loaded = await loadAppraisalForAction(supabase, user, appraisalId, "view");
+    if (!loaded.ok) return loaded.response;
 
     const { data: ratingData, error: rateErr } = await supabase
       .from("appraisal_factor_ratings")
       .select("factor_id, self_rating_code, manager_rating_code, self_comments, manager_comments, weight")
       .eq("appraisal_id", appraisalId);
 
-    if (rateErr) return NextResponse.json({ error: rateErr.message }, { status: 400 });
+    if (rateErr) return NextResponse.json({ error: "Could not load ratings" }, { status: 500 });
 
     const { data: categories } = await supabase
       .from("evaluation_categories")
@@ -119,8 +88,8 @@ export async function GET(
       ratingScale: ratingScale ?? [],
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("[factor-ratings]", err instanceof Error ? err.message : err);
+    return NextResponse.json({ error: "Could not process ratings" }, { status: 500 });
   }
 }
 
@@ -134,11 +103,11 @@ const OWNED_FIELDS: { field: OwnedField; owner: FieldOwner; label: string }[] = 
   { field: "manager_comments", owner: "manager", label: "manager comments" },
 ];
 
-/** The only status in which each kind of field may change. All other statuses are read-only for it. */
-const EDITABLE_STATUS: Record<FieldOwner | "weight", string> = {
-  employee: "SELF_ASSESSMENT",
-  manager: "MANAGER_REVIEW",
-  weight: "DRAFT",
+/** Who may change each kind of field, and when, is decided by lib/appraisal-access.ts. */
+const FIELD_ACTION: Record<FieldOwner | "weight", AppraisalAction> = {
+  employee: "edit_employee_inputs",
+  manager: "edit_manager_inputs",
+  weight: "edit_plan",
 };
 
 type StoredRating = {
@@ -172,36 +141,12 @@ export async function POST(
 ) {
   try {
     const user = await getCurrentUser();
-    if (!user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-
     const { id: appraisalId } = await params;
     const supabase = getSupabaseAdmin();
 
-    const { data: appraisal, error: appErr } = await supabase
-      .from("appraisals")
-      .select("id, status, employee_id, manager_employee_id, division_id")
-      .eq("id", appraisalId)
-      .single();
-
-    if (appErr || !appraisal) {
-      return NextResponse.json({ error: "Appraisal not found" }, { status: 404 });
-    }
-
-    const roles = user.roles ?? [];
-    const currentEmployeeId = user.employee_id ?? null;
-    const isEmployee = currentEmployeeId != null && appraisal.employee_id === currentEmployeeId;
-    const isHrOrAdmin = roles.includes("hr") || roles.includes("admin");
-    const managerAccess = await resolveManagerAccessForAppraisal({
-      supabase,
-      appraisalId,
-      appraisalEmployeeId: appraisal.employee_id,
-      appraisalManagerEmployeeId: appraisal.manager_employee_id,
-      currentEmployeeId,
-    });
-
-    if (!canAccessAppraisal(user, appraisal) && !managerAccess.hasManagerAccess) {
-      return NextResponse.json({ error: "You do not have access to this appraisal" }, { status: 403 });
-    }
+    const loaded = await loadAppraisalForAction(supabase, user, appraisalId, "view");
+    if (!loaded.ok) return loaded.response;
+    const { appraisal, relation } = loaded;
 
     const body = await req.json();
     const ratings = Array.isArray(body?.ratings) ? body.ratings : [];
@@ -209,20 +154,31 @@ export async function POST(
       return NextResponse.json({ success: true });
     }
 
-    const status = (appraisal.status as string)?.toUpperCase();
-
-    const ownsField: Record<FieldOwner | "weight", boolean> = {
-      employee: isEmployee,
-      manager: managerAccess.hasManagerAccess || (allowAppraisalTestBypass() && status === "MANAGER_REVIEW"),
-      weight: isEmployee || managerAccess.hasManagerAccess || isHrOrAdmin,
+    const status = String(appraisal.status ?? "").toUpperCase();
+    const decision = (kind: FieldOwner | "weight") => decideAppraisalAction(FIELD_ACTION[kind], relation, status);
+    const mayWrite = (kind: FieldOwner | "weight") => decision(kind).allowed;
+    const refuse = (kind: FieldOwner | "weight", what: string) => {
+      const d = decision(kind);
+      if (d.allowed) return null;
+      const error =
+        d.code === "FORBIDDEN"
+          ? `You are not allowed to change the ${what}.`
+          : `The ${what} cannot be changed at this stage. ${d.error}`;
+      return NextResponse.json({ error, code: d.code === "FORBIDDEN" ? "FORBIDDEN" : "FIELD_LOCKED" }, { status: d.status });
     };
-    const mayWrite = (kind: FieldOwner | "weight") => ownsField[kind] && EDITABLE_STATUS[kind] === status;
+
+    const ratingCodes = new Set<string>();
+    {
+      const { data: scale, error: scaleErr } = await supabase.from("rating_scale").select("code");
+      if (scaleErr) return NextResponse.json({ error: "Could not load the rating scale" }, { status: 500 });
+      for (const row of (scale ?? []) as { code: unknown }[]) ratingCodes.add(String(row.code));
+    }
 
     const { data: storedRows, error: storedErr } = await supabase
       .from("appraisal_factor_ratings")
       .select("id, factor_id, self_rating_code, manager_rating_code, self_comments, manager_comments, weight")
       .eq("appraisal_id", appraisalId);
-    if (storedErr) return NextResponse.json({ error: storedErr.message }, { status: 400 });
+    if (storedErr) return NextResponse.json({ error: "Could not load ratings" }, { status: 500 });
     const storedByFactor = new Map<string, StoredRating>(
       ((storedRows ?? []) as StoredRating[]).map((row) => [row.factor_id, row])
     );
@@ -253,32 +209,25 @@ export async function POST(
       for (const { field, owner, label } of OWNED_FIELDS) {
         if (!(field in r)) continue;
         if (normalizeText(r[field]) === normalizeText(stored?.[field])) continue;
-        if (!ownsField[owner]) {
-          return NextResponse.json({ error: `You are not allowed to change the ${label}.` }, { status: 403 });
+        const refused = refuse(owner, label);
+        if (refused) return refused;
+        const value = normalizeText(r[field]);
+        if (field.endsWith("_rating_code") && value !== null && ratingCodes.size > 0 && !ratingCodes.has(value)) {
+          return NextResponse.json({ error: `"${value}" is not a valid rating.`, code: "VALIDATION_FAILED" }, { status: 422 });
         }
-        if (EDITABLE_STATUS[owner] !== status) {
-          return NextResponse.json(
-            { error: `The ${label} cannot be changed while the appraisal is in ${status}.` },
-            { status: 409 }
-          );
-        }
-        values[field] = r[field] ?? null;
+        values[field] = value;
       }
 
       if (r.weight !== undefined && r.weight !== null) {
         const submittedWeight = Number(r.weight);
+        if (!Number.isFinite(submittedWeight) || submittedWeight < 0 || submittedWeight > 100) {
+          return NextResponse.json({ error: "Weights must be between 0 and 100.", code: "VALIDATION_FAILED" }, { status: 422 });
+        }
         // Matches the sections' display: the row weight, else the master weight, with a missing weight shown as 0.
         const displayedWeight = stored?.weight ?? masterWeightByFactor.get(factorId) ?? 0;
         if (!sameWeight(submittedWeight, displayedWeight)) {
-          if (!ownsField.weight) {
-            return NextResponse.json({ error: "You are not allowed to change factor weights." }, { status: 403 });
-          }
-          if (EDITABLE_STATUS.weight !== status) {
-            return NextResponse.json(
-              { error: `Factor weights cannot be changed while the appraisal is in ${status}.` },
-              { status: 409 }
-            );
-          }
+          const refused = refuse("weight", "factor weights");
+          if (refused) return refused;
           values.weight = submittedWeight;
         } else if (!stored || (stored.weight == null && mayWrite("weight"))) {
           // The displayed (master) weight is still stored on the row because completion checks read row weights.
@@ -378,18 +327,18 @@ export async function POST(
           .from("appraisal_factor_ratings")
           .update(write.values)
           .eq("id", write.existingId);
-        if (upErr) return NextResponse.json({ error: upErr.message }, { status: 400 });
+        if (upErr) return NextResponse.json({ error: "Could not save ratings" }, { status: 500 });
       } else {
         const { error: insErr } = await supabase
           .from("appraisal_factor_ratings")
           .insert({ appraisal_id: appraisalId, factor_id: write.factorId, ...write.values });
-        if (insErr) return NextResponse.json({ error: insErr.message }, { status: 400 });
+        if (insErr) return NextResponse.json({ error: "Could not save ratings" }, { status: 500 });
       }
     }
 
     return NextResponse.json({ success: true });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("[factor-ratings]", err instanceof Error ? err.message : err);
+    return NextResponse.json({ error: "Could not process ratings" }, { status: 500 });
   }
 }

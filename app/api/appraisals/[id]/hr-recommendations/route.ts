@@ -1,18 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getCurrentUser } from "@/lib/auth";
-import { resolveManagerAccessForAppraisal } from "@/lib/appraisal-manager-access";
+import { loadAppraisalForAction } from "@/lib/appraisal-access";
 
 function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) throw new Error("Missing Supabase config");
   return createClient(url, key);
-}
-
-function isHR(user: { roles?: string[] } | null): boolean {
-  const roles = user?.roles ?? [];
-  return roles.includes("hr") || roles.includes("admin");
 }
 
 const DEFAULT_RECOMMENDATIONS: Record<string, boolean> = {
@@ -50,25 +45,8 @@ export async function GET(
     const { id: appraisalId } = await params;
     const supabase = getSupabaseAdmin();
 
-    const hrAllowed = isHR(user);
-    if (!hrAllowed) {
-      const { data: appraisal } = await supabase
-        .from("appraisals")
-        .select("id, employee_id, manager_employee_id")
-        .eq("id", appraisalId)
-        .single();
-      const managerAccess = appraisal
-        ? await resolveManagerAccessForAppraisal({
-            supabase,
-            appraisalId,
-            appraisalEmployeeId: appraisal.employee_id,
-            appraisalManagerEmployeeId: appraisal.manager_employee_id,
-            currentEmployeeId: user.employee_id ?? null,
-          })
-        : { hasManagerAccess: false };
-      const isManager = managerAccess.hasManagerAccess;
-      if (!isManager) return NextResponse.json({ error: "HR or manager access required" }, { status: 403 });
-    }
+    const loaded = await loadAppraisalForAction(supabase, user, appraisalId, "view_hr_recommendations");
+    if (!loaded.ok) return loaded.response;
 
     const { data: row, error } = await supabase
       .from("appraisal_hr_recommendations")
@@ -105,33 +83,9 @@ export async function POST(
     const { id: appraisalId } = await params;
     const supabase = getSupabaseAdmin();
 
-    const { data: appraisal, error: appErr } = await supabase
-      .from("appraisals")
-      .select("id, status, employee_id, manager_employee_id")
-      .eq("id", appraisalId)
-      .single();
-
-    if (appErr || !appraisal) {
-      return NextResponse.json({ error: "Appraisal not found" }, { status: 404 });
-    }
-
-    const appStatus = (appraisal.status as string) ?? "";
-    const isManagerReviewPhase = appStatus === "MANAGER_REVIEW" || appStatus === "SUBMITTED";
-    const hrAllowed = isHR(user) && (appStatus === "HR_REVIEW" || isManagerReviewPhase);
-    const managerAccess = await resolveManagerAccessForAppraisal({
-      supabase,
-      appraisalId,
-      appraisalEmployeeId: appraisal.employee_id ?? null,
-      appraisalManagerEmployeeId: appraisal.manager_employee_id ?? null,
-      currentEmployeeId: user.employee_id ?? null,
-    });
-    const managerAllowed = managerAccess.hasManagerAccess && isManagerReviewPhase;
-    if (!hrAllowed && !managerAllowed) {
-      return NextResponse.json(
-        { error: "Appraisal must be in HR Review (for HR) or Manager Review (for manager) to save recommendations" },
-        { status: 403 }
-      );
-    }
+    const loaded = await loadAppraisalForAction(supabase, user, appraisalId, "edit_hr_recommendations");
+    if (!loaded.ok) return loaded.response;
+    const { appraisal } = loaded;
 
     const { error: upsertErr } = await supabase
       .from("appraisal_hr_recommendations")
@@ -146,13 +100,14 @@ export async function POST(
         { onConflict: "appraisal_id" }
       );
 
-    if (upsertErr) return NextResponse.json({ error: upsertErr.message }, { status: 500 });
+    if (upsertErr) return NextResponse.json({ error: "Could not save the recommendations. Please try again." }, { status: 500 });
 
     await supabase.from("appraisal_audit").insert({
       appraisal_id: appraisalId,
       action_type: "hr_recommendations_saved",
       actor_id: user.id,
       summary: "Saved HR recommendations",
+      detail: { status: appraisal.status, actor_employee_id: user.employee_id ?? null },
     });
 
     return NextResponse.json({ success: true });
