@@ -6,8 +6,6 @@ import { join } from "node:path";
 const mocks = vi.hoisted(() => ({
   getCurrentUser: vi.fn(),
   generateAppraisalsForCycle: vi.fn(),
-  calculateAppraisalScore: vi.fn(),
-  generateRecommendation: vi.fn(),
   createClient: vi.fn(),
 }));
 
@@ -17,12 +15,6 @@ vi.mock("@/lib/auth", () => ({
 }));
 vi.mock("@/lib/appraisal-generator", () => ({
   generateAppraisalsForCycle: mocks.generateAppraisalsForCycle,
-}));
-vi.mock("@/lib/score-engine", () => ({
-  calculateAppraisalScore: mocks.calculateAppraisalScore,
-}));
-vi.mock("@/lib/recommendation-engine", () => ({
-  generateRecommendation: mocks.generateRecommendation,
 }));
 vi.mock("@supabase/supabase-js", () => ({
   createClient: mocks.createClient,
@@ -121,92 +113,31 @@ describe("POST /api/cycles/[cycleId]/generate-appraisals", () => {
   });
 });
 
-/** Scoring tools are HR's: the admin role alone has no appraisal content, and nobody runs them on their own appraisal. */
-const SCORING_DENIED: [UserKey, number][] = [
-  ["unauthenticated", 401],
-  ["placeholder", 403],
-  ["employee", 403],
-  ["manager", 403],
-  ["gm", 403],
-  ["admin", 403],
-];
-const SCORING_ALLOWED: UserKey[] = ["hr"];
-
-function seedScoringAppraisal(employeeId = "emp-1") {
-  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://supabase.test");
-  vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "service-key");
-  mocks.createClient.mockReturnValue(
-    new FakeSupabase({
-      appraisals: [{ id: "a-1", employee_id: employeeId, manager_employee_id: "mgr-1", division_id: null, status: "HR_REVIEW" }],
-      appraisal_delegations: [],
-    })
-  );
-}
-
-describe("POST /api/appraisals/[id]/calculate-score", () => {
-  beforeEach(() => seedScoringAppraisal());
-  const call = () =>
-    calculateScorePOST(post("http://localhost/api/appraisals/a-1/calculate-score"), {
-      params: Promise.resolve({ id: "a-1" }),
+describe.each([
+  ["calculate-score", () => calculateScorePOST()],
+  ["recommendation", () => recommendationPOST()],
+] as const)("POST /api/appraisals/[id]/%s (retired second scoring engine)", (_name, call) => {
+  let db: FakeSupabase;
+  beforeEach(() => {
+    db = new FakeSupabase({
+      appraisals: [{ id: "a-1", employee_id: "emp-9", manager_employee_id: "mgr-1", division_id: null, status: "HR_REVIEW" }],
+      appraisal_section_scores: [{ appraisal_id: "a-1", total_score: 71 }],
     });
+    mocks.createClient.mockReturnValue(db);
+  });
 
-  it.each(SCORING_DENIED)("rejects %s with %i", async (key, status) => {
+  it("requires sign-in", async () => {
+    asUser("unauthenticated");
+    expect((await call()).status).toBe(401);
+  });
+
+  it.each(["employee", "manager", "hr", "admin"] as const)("returns 410 to %s and computes or writes nothing", async (key) => {
     asUser(key);
     const res = await call();
-    expect(res.status).toBe(status);
-    expect(mocks.calculateAppraisalScore).not.toHaveBeenCalled();
-  });
-
-  it.each(SCORING_ALLOWED)("allows %s", async (key) => {
-    asUser(key);
-    mocks.calculateAppraisalScore.mockResolvedValue({ total: 80 });
-    const res = await call();
-    expect(res.status).toBe(200);
-    expect(mocks.calculateAppraisalScore).toHaveBeenCalledWith("a-1");
-  });
-
-  it("refuses HR on their own appraisal", async () => {
-    seedScoringAppraisal("hr-emp");
-    asUser("hr");
-    expect((await call()).status).toBe(403);
-    expect(mocks.calculateAppraisalScore).not.toHaveBeenCalled();
-  });
-
-  it("returns a generic error without engine details", async () => {
-    asUser("hr");
-    mocks.calculateAppraisalScore.mockRejectedValue(new Error("relation appraisal_section_scores does not exist"));
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    const res = await call();
-    expect(res.status).toBe(500);
-    expect(await res.json()).toEqual({ error: "Calculate score failed" });
-  });
-});
-
-describe("POST /api/appraisals/[id]/recommendation", () => {
-  beforeEach(() => seedScoringAppraisal());
-  const call = () =>
-    recommendationPOST(post("http://localhost/api/appraisals/a-1/recommendation"), {
-      params: Promise.resolve({ id: "a-1" }),
-    });
-
-  it.each(SCORING_DENIED)("rejects %s with %i", async (key, status) => {
-    asUser(key);
-    const res = await call();
-    expect(res.status).toBe(status);
-    expect(mocks.generateRecommendation).not.toHaveBeenCalled();
-  });
-
-  it.each(SCORING_ALLOWED)("allows %s", async (key) => {
-    asUser(key);
-    mocks.generateRecommendation.mockResolvedValue({
-      appraisalId: "a-1",
-      recommendation: "Retain",
-      status: "generated",
-    });
-    const res = await call();
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ appraisalId: "a-1", recommendation: "Retain", status: "generated" });
-    expect(mocks.generateRecommendation).toHaveBeenCalledWith("a-1");
+    expect(res.status).toBe(410);
+    expect(await res.json()).toMatchObject({ code: "SCORING_ENGINE_RETIRED" });
+    expect(db.writes).toEqual([]);
+    expect(db.tables.appraisal_section_scores).toEqual([{ appraisal_id: "a-1", total_score: 71 }]);
   });
 });
 

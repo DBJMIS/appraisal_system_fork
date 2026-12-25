@@ -98,7 +98,7 @@ const base = (): Scenario => ({
   isManagement: false,
   workplan: [
     { weight: 60, employee: 80, mgr: 70 },
-    { weight: 40, employee: 100, mgr: null },
+    { weight: 40, employee: 100, mgr: 90 },
   ],
   core: [
     { weight: 60, self: "8", mgr: "7" },
@@ -113,7 +113,7 @@ const base = (): Scenario => ({
 
 async function expectEquivalent(s: Scenario) {
   const db = seed(s);
-  const annual = await buildSummaryInput(APPRAISAL_ID, asClient(db));
+  const annual = await buildSummaryInput(APPRAISAL_ID, asClient(db), { showLeadership: s.isManagement });
   const midyear = await midyearInput(db);
   expect(midyear).toEqual(annual);
   expect(calcSummary(midyear)).toEqual(calcSummary(annual));
@@ -139,8 +139,15 @@ describe("equivalence with the annual input for identical normalized values", ()
     expect(result.components.map((c) => c.key)).toEqual(["cc", "prod", "technical", "leadership", "workplan"]);
   });
 
-  it("uses the employee result when there is no manager result, as annual uses actual_result", async () => {
-    await expectEquivalent({ ...base(), workplan: [{ weight: 100, employee: 64, mgr: null }] });
+  it("without a manager result, Mid-Year uses the employee result (HR question Q5) but the annual score stays incomplete", async () => {
+    const s = { ...base(), workplan: [{ weight: 100, employee: 64, mgr: null }] };
+    const db = seed(s);
+    const midyear = calcSummary(await midyearInput(db));
+    const annual = calcSummary(await buildSummaryInput(APPRAISAL_ID, asClient(db), { showLeadership: false }));
+    expect(midyear.components.find((c) => c.key === "workplan")!.actual).toBe(64);
+    expect(annual.components.find((c) => c.key === "workplan")!.actual).toBeNull();
+    expect(annual.totalPoints).toBeNull();
+    expect(annual.missing).toEqual(["Workplan: 1 of 1 objective(s) without a supervisor-verified result"]);
   });
 
   it("uses the manager result over the employee result", async () => {
@@ -153,7 +160,7 @@ describe("equivalence with the annual input for identical normalized values", ()
     await expectEquivalent({
       isManagement: true,
       workplan: [
-        { weight: 33.3, employee: 83.5, mgr: null },
+        { weight: 33.3, employee: 83.5, mgr: 80 },
         { weight: 66.7, employee: 91.25, mgr: 72.4 },
         { weight: 0, employee: null, mgr: null },
       ],
@@ -192,7 +199,8 @@ describe("equivalence with the annual input for identical normalized values", ()
         isManagement,
         workplan: Array.from({ length: int(1, 6) }, () => {
           const employee = Math.round(rand() * 12000) / 100;
-          return { weight: int(1, 60), employee: Math.min(100, employee), mgr: rand() < 0.5 ? int(0, 100) : null };
+          // Every objective has a supervisor result: without one the two rules differ by design (Q5, tested above)
+          return { weight: int(1, 60), employee: Math.min(100, employee), mgr: int(0, 100) };
         }),
         core: comps(int(1, 5)),
         productivity: comps(int(1, 4)),

@@ -110,7 +110,9 @@ describe("compact rating control", () => {
     await renderCore(EMPLOYEE);
     const scales = container.querySelectorAll("[data-rating-scale]");
     expect(scales).toHaveLength(1);
-    expect(scales[0].textContent).toBe("1–2 Far below · 3–4 Below · 5–6 Meets · 7–8 Exceeds · 9–10 Highly exceeds");
+    expect(scales[0].textContent).toBe(
+      "1–2 Far below · 3–4 Below · 5 Approaching · 6 Meets · 7 Meets well · 8 Exceeds · 9 Highly exceeds · 10 Exceptional"
+    );
     expect(container.querySelector("[data-competency-header]")!.contains(scales[0])).toBe(true);
     expect(container.querySelector("[data-competency-header] p")!.textContent).toBe("Value-based and soft skill competencies");
   });

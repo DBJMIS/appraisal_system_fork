@@ -6,6 +6,22 @@ type Filter = (row: Row) => boolean;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+const FINAL_HOLDING_STATUSES = new Set(["PENDING_SIGNOFF", "HOD_REVIEW", "HR_REVIEW", "COMPLETE"]);
+
+/** Same behaviour as trigger supersede_final_score_on_reopen (migration 0083). */
+function supersedeFinalOnReopen(db: FakeSupabase, appraisalId: string, from: string, to: string, now: string): void {
+  if (from === to || FINAL_HOLDING_STATUSES.has(to)) return;
+  for (const s of db.tables.appraisal_score_snapshots ?? []) {
+    if (s.appraisal_id === appraisalId && s.score_type === "FINAL" && s.superseded_at == null) {
+      Object.assign(s, {
+        superseded_at: now,
+        superseded_by: "system:workflow",
+        superseded_reason: from === "PENDING_SIGNOFF" ? "SIGNOFF_WITHDRAWN" : "APPRAISAL_REOPENED",
+      });
+    }
+  }
+}
+
 /** Same behaviour as public.transition_appraisal_status (migration 0082), on the in-memory tables. */
 function fakeTransition(args: Record<string, unknown>, db: FakeSupabase): Result {
   const actor = String(args.p_actor ?? "").trim();
@@ -32,6 +48,7 @@ function fakeTransition(args: Record<string, unknown>, db: FakeSupabase): Result
   }
   Object.assign(row, update);
   db.writes.push({ table: "appraisals", op: "update", payload: update });
+  supersedeFinalOnReopen(db, row.id as string, from, to, now);
   const note = typeof args.p_note === "string" && args.p_note.trim() ? args.p_note.trim() : null;
   (db.tables.appraisal_timeline ??= []).push({
     id: db.newId(), appraisal_id: row.id, from_status: from, to_status: to, changed_by: actor, changed_at: now, note,

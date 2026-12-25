@@ -175,9 +175,10 @@ describe("Final result summary", () => {
     expect(container.innerHTML).not.toContain("text-[22px]");
   });
 
-  it("falls back to zero scores and — when the status request fails, as before", async () => {
+  it("shows — rather than a zero score when the status request fails", async () => {
     await renderTab({ status: 500 });
-    expect(q('[data-result-metric="overall"] dd')!.textContent).toBe("0.0");
+    expect(q('[data-result-metric="overall"] dd')!.textContent).toBe("—");
+    expect(q('[data-result-metric="workplan"] dd')!.textContent).toBe("—");
     expect(q('[data-result-metric="rating"] dd')!.textContent).toBe("—");
   });
 });

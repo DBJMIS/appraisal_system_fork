@@ -11,12 +11,13 @@ import type { AppraisalData } from "@/components/appraisal/AppraisalTabs";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const thresholds = (w: number) => ({ A: w, B: w * 0.8, C: w * 0.6, D: w * 0.4, E: w * 0.2 });
+const done = { complete: true, required: 2, assessed: 2 };
 const RESULT: SummaryResult = {
   components: [
-    { key: "workplan", name: "Workplan", sub: "Objectives", weight: 50, actual: 92, points: 46, grade: "B", gradeThresholds: thresholds(50) },
-    { key: "core", name: "Core Competencies", sub: "Values", weight: 20, actual: 80, points: 16, grade: "C", gradeThresholds: thresholds(20) },
-    { key: "technical", name: "Technical", sub: "Functional", weight: 15, actual: 70, points: 10.5, grade: "D", gradeThresholds: thresholds(15) },
-    { key: "productivity", name: "Productivity", sub: "Output", weight: 15, actual: 60, points: 9, grade: "E", gradeThresholds: thresholds(15) },
+    { key: "workplan", name: "Workplan", sub: "Objectives", weight: 50, actual: 92, points: 46, grade: "B", gradeThresholds: thresholds(50), ...done },
+    { key: "core", name: "Core Competencies", sub: "Values", weight: 20, actual: 80, points: 16, grade: "C", gradeThresholds: thresholds(20), ...done },
+    { key: "technical", name: "Technical", sub: "Functional", weight: 15, actual: 70, points: 10.5, grade: "D", gradeThresholds: thresholds(15), ...done },
+    { key: "productivity", name: "Productivity", sub: "Output", weight: 15, actual: 60, points: 9, grade: "E", gradeThresholds: thresholds(15), ...done },
   ],
   totalWeight: 100,
   totalPoints: 81.5,
@@ -24,6 +25,24 @@ const RESULT: SummaryResult = {
   overallGrade: "C",
   gradeBand: "Meets Expectations",
   isManagementTrack: false,
+  perspective: "supervisor",
+  complete: true,
+  missing: [],
+  warnings: [],
+};
+
+/** Technical not yet rated by the supervisor: no section score, no total, no grade. */
+const INCOMPLETE: SummaryResult = {
+  ...RESULT,
+  components: RESULT.components.map((c) =>
+    c.key === "technical" ? { ...c, actual: null, points: null, grade: null, complete: false, assessed: 1 } : c
+  ),
+  totalPoints: null,
+  overallPct: null,
+  overallGrade: null,
+  gradeBand: null,
+  complete: false,
+  missing: ["Technical Competency: 1 of 2 supervisor rating(s) missing"],
 };
 const APPRAISAL = { id: "a-1", employee_id: "E1", manager_employee_id: null, cycle_id: "c-1", status: "MANAGER_REVIEW", is_management: false, employeeName: "Pat", cycleName: "FY26" } as AppraisalData;
 const EMPLOYEE = { full_name: "Pat Example", employee_id: "E1", division_name: "Finance" };
@@ -77,6 +96,38 @@ describe("Summary tab", () => {
     expect(container.querySelector("[data-summary-total]")).toBeNull();
     const foot = [...container.querySelectorAll("tfoot td")].map((td) => td.textContent);
     expect(foot.slice(0, 4)).toEqual(["Total", "100", "—", "—"]);
+  });
+
+  it("an incomplete assessment shows no total or grade, which sections are unassessed, and what is missing", async () => {
+    await renderSummary({ summaryResult: INCOMPLETE, standing: "PROVISIONAL" });
+    expect(container.querySelector("[data-summary-total]")).toBeNull();
+    expect(container.querySelector("[data-summary-incomplete]")?.textContent).toBe("No overall score until every section is assessed");
+    expect(container.querySelector("[data-summary-grade]")).toBeNull();
+    expect(container.querySelector('[data-section-incomplete="technical"]')?.textContent).toBe("1 of 2 assessed");
+    const rows = [...container.querySelectorAll("tbody tr")];
+    expect([...rows[2].querySelectorAll("td")].slice(2, 5).map((td) => td.textContent)).toEqual(["1 of 2 assessed", "—", "—"]);
+    expect([...rows[0].querySelectorAll("td")].slice(2, 4).map((td) => td.textContent)).toEqual(["92%", "46.0"]);
+    const foot = [...container.querySelectorAll("tfoot td")].map((td) => td.textContent);
+    expect(foot.slice(0, 5)).toEqual(["Total", "100", "—", "—", "—"]);
+    expect(container.querySelector("[data-summary-missing]")?.textContent).toBe("Technical Competency: 1 of 2 supervisor rating(s) missing");
+    expect(container.querySelector('li[aria-current="true"]')).toBeNull();
+  });
+
+  it.each([
+    ["OFFICIAL", "Official"],
+    ["SIGNOFF", "Sent for signature"],
+    ["PROVISIONAL", "Provisional"],
+    ["UNVERIFIED", "Recalculated"],
+  ] as const)("labels a %s score as %s", async (standing, label) => {
+    await renderSummary({ standing });
+    expect(container.querySelector(`[data-summary-standing="${standing}"]`)?.textContent).toContain(label);
+  });
+
+  it("shows the employee's self-assessed total separately from the supervisor's", async () => {
+    await renderSummary({ employeeView: { totalPoints: 88.25, overallGrade: "C", complete: true } });
+    expect(container.querySelector("[data-summary-total]")?.textContent).toBe("81.5");
+    expect(container.textContent).toContain("Employee self-assessment");
+    expect(container.textContent).toContain("88.3 (C)");
   });
 
   it("uses no gradients, decorative icons or statistic tiles", () => {

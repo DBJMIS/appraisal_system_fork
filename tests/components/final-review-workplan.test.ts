@@ -336,7 +336,7 @@ describe("Final Review workplan: Save Assessment action", () => {
     expect(container.querySelector("[data-midyear-last-saved]")).toBeNull();
   });
 
-  it("manager save PATCHes only the objectives the supervisor verified, with the verified figure", async () => {
+  it("manager save PATCHes only the objectives the supervisor verified, as an explicit acceptance", async () => {
     stubFetch(CONTEXT, (url, init) => (url.includes("/api/workplan-items/") && init?.method === "PATCH" ? jsonResponse({ ok: true }) : undefined));
     await renderWorkplan("MANAGER_REVIEW", "manager");
     expect(saveButton()!.textContent).toContain("Save Assessment");
@@ -349,8 +349,29 @@ describe("Final Review workplan: Save Assessment action", () => {
     await flush();
     const patches = fetchMock.mock.calls.filter(([, i]) => i?.method === "PATCH");
     expect(patches.map(([u]) => String(u))).toEqual(["/api/workplan-items/i-1/manager", "/api/workplan-items/i-2/manager"]);
-    expect(patches.map(([, i]) => JSON.parse(String(i!.body)).mgr_actual_raw)).toEqual([40, 90]);
+    // The server copies the employee's stored figure and records ACCEPTED; the client never sends the figure
+    expect(patches.map(([, i]) => JSON.parse(String(i!.body)))).toEqual([{ accept: true }, { accept: true }]);
     expect(saveButton()!.textContent).toContain("Saved ✓");
+  });
+
+  it("a figure typed after Accept is saved as the supervisor's own result, not an acceptance", async () => {
+    stubFetch(CONTEXT, (url, init) => (url.includes("/api/workplan-items/") && init?.method === "PATCH" ? jsonResponse({ ok: true }) : undefined));
+    await renderWorkplan("MANAGER_REVIEW", "manager");
+    const accept = container.querySelector<HTMLButtonElement>("[data-mgr-accept]")!;
+    const cell = accept.closest("td")!;
+    await act(async () => accept.click());
+    const input = cell.querySelector<HTMLInputElement>("[data-mgr-actual]")!;
+    await act(async () => input.dispatchEvent(new FocusEvent("focus", { bubbles: true })));
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+      setter.call(input, "35");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => input.dispatchEvent(new FocusEvent("blur", { bubbles: true })));
+    await act(async () => saveButton()!.click());
+    await flush();
+    const bodies = fetchMock.mock.calls.filter(([, i]) => i?.method === "PATCH").map(([, i]) => JSON.parse(String(i!.body)));
+    expect(bodies).toEqual([{ mgr_actual_raw: 35, mgr_completion_date: null }]);
   });
 
   it.each([

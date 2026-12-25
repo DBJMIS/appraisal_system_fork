@@ -16,7 +16,7 @@ vi.mock("@/lib/dynamics-org-service", async (orig) => ({ ...(await orig<object>(
 import { fakeHr } from "../helpers/fake-dynamics-org";
 import { fetchAppraisalPDFData } from "@/lib/pdf/fetch-appraisal-pdf-data";
 import { buildScoreSnapshotRow } from "@/lib/appraisal-score-snapshot";
-import { calcSummary, GRADE_BANDS } from "@/lib/summary-calc";
+import { calcSummary, formatScore, GRADE_BANDS } from "@/lib/summary-calc";
 import { buildSummaryInput } from "@/lib/appraisal-summary-input";
 
 const APPRAISAL_ID = "a-1";
@@ -35,7 +35,7 @@ function seed(isManagement: boolean): FakeSupabase {
     workplans: [{ id: "wp-1", appraisal_id: APPRAISAL_ID }],
     workplan_items: [
       { workplan_id: "wp-1", weight: 60, actual_result: 80, mgr_result: 90, points: 48, created_at: 1 },
-      { workplan_id: "wp-1", weight: 40, actual_result: 70, mgr_result: null, points: 28, created_at: 2 },
+      { workplan_id: "wp-1", weight: 40, actual_result: 70, mgr_result: 75, points: 28, created_at: 2 },
     ],
     evaluation_categories: [
       { id: "cat-core", category_type: "core", active: true },
@@ -49,7 +49,7 @@ function seed(isManagement: boolean): FakeSupabase {
     ],
     appraisal_factor_ratings: [
       { appraisal_id: APPRAISAL_ID, factor_id: "f-core", self_rating_code: "7", manager_rating_code: "9", weight: 100 },
-      { appraisal_id: APPRAISAL_ID, factor_id: "f-prod", self_rating_code: "6", manager_rating_code: null, weight: 100 },
+      { appraisal_id: APPRAISAL_ID, factor_id: "f-prod", self_rating_code: "6", manager_rating_code: "8", weight: 100 },
       { appraisal_id: APPRAISAL_ID, factor_id: "f-lead", self_rating_code: "8", manager_rating_code: "5", weight: 100 },
     ],
     appraisal_technical_competencies: [
@@ -87,10 +87,26 @@ describe("PDF score source", () => {
     expect(source.isManagementTrack).toBe(expectedTrack);
     expect(source.isManagementTrack).toBe(data.appraisal.showLeadership);
 
-    expect(data.scores.overall).toBe(source.result.totalPoints);
-    expect(data.scores.ratingLabel).toBe(GRADE_BANDS[source.result.overallGrade].label);
+    // Hand calculation. Supervisor: core 9 → 90% (9.0 pts), prod 8 → 80% (8.0), technical 8 → 80% (8.0),
+    // workplan (60×90 + 40×75)/100 = 84%. Non-management: 70×0.84 = 58.8, total 83.8 (C).
+    // Management: leadership 5 → 50% (5.0), workplan 60×0.84 = 50.4, total 80.4 (C).
+    // Employee: workplan (60×80 + 40×70)/100 = 76%, core 70%, prod 60%, technical 70%.
+    expect(data.scores.overall).toBe(expectedTrack ? "80.4" : "83.8");
+    expect(data.scores.ratingLabel).toBe("Meets Expectations");
+    expect(data.scores.workplan).toBe(expectedTrack ? "50.4" : "58.8");
+    expect(data.scores.competency).toBe(expectedTrack ? "30.0" : "25.0");
+    expect([data.scores.workplanTotal, data.scores.selfWorkplanTotal]).toEqual(["84%", "76%"]);
+    expect([data.scores.coreMgrScore, data.scores.coreSelfScore]).toEqual(["90%", "70%"]);
+    expect([data.scores.productivityMgrScore, data.scores.productivitySelfScore]).toEqual(["80%", "60%"]);
+    expect([data.scores.technicalMgrScore, data.scores.technicalSelfScore]).toEqual(["80%", "70%"]);
+    expect(data.technicalRatings.map((r) => r.weight)).toEqual([100]);
+    expect(data.workplanItems.map((i) => [i.employee_actual_result, i.actual_result])).toEqual([
+      ["80%", "90%"],
+      ["70%", "75%"],
+    ]);
+    expect(data.scores.ratingLabel).toBe(GRADE_BANDS[source.result.overallGrade!].label);
     expect(data.summaryComponents).toEqual(
-      source.result.components.map((c) => ({ key: c.key, name: c.name, weight: c.weight, points: c.points }))
+      source.result.components.map((c) => ({ key: c.key, name: c.name, weight: c.weight, points: formatScore(c.points) }))
     );
 
     const expectedInput = await buildSummaryInput(APPRAISAL_ID, db as unknown as SupabaseClient, {
@@ -107,14 +123,15 @@ describe("PDF score source", () => {
       result: source.result,
       actor: "u-mgr",
     });
-    expect(row.total_points).toBe(data.scores.overall);
+    expect(formatScore(row.total_points)).toBe(data.scores.overall);
     expect(row.grade_label).toBe(data.scores.ratingLabel);
     const printed = Object.fromEntries(data.summaryComponents.map((c) => [c.key, c.points]));
-    expect(row.cc_points).toBe(printed.cc);
-    expect(row.prod_points).toBe(printed.prod);
-    expect(row.technical_points).toBe(printed.technical);
-    expect(row.workplan_points).toBe(printed.workplan);
-    expect(row.leadership_points).toBe(printed.leadership ?? null);
+    expect(formatScore(row.cc_points)).toBe(printed.cc);
+    expect(formatScore(row.prod_points)).toBe(printed.prod);
+    expect(formatScore(row.technical_points)).toBe(printed.technical);
+    expect(formatScore(row.workplan_points)).toBe(printed.workplan);
+    expect(row.leadership_points == null ? undefined : formatScore(row.leadership_points)).toBe(printed.leadership);
+    expect(data.scores.reference).toBe(`summary-calc/v2 · ${row.inputs_sha256.slice(0, 12)}`);
   });
 });
 

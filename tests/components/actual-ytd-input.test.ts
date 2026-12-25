@@ -176,7 +176,7 @@ describe("Actual YTD (percent) input — employee Self Assessment", () => {
     await focus(input);
     await keystrokes(input, ["4", "40"]);
     expect(input.value).toBe("40");
-    expect(pointsCell("Task one")).toBe("16");
+    expect(pointsCell("Task one")).toBe("16.0");
   });
 
   it("extends a saved value with another digit instead of snapping back", async () => {
@@ -186,7 +186,7 @@ describe("Actual YTD (percent) input — employee Self Assessment", () => {
     await focus(input);
     await keystrokes(input, ["40"]);
     expect(input.value).toBe("40");
-    expect(pointsCell("Task one")).toBe("16");
+    expect(pointsCell("Task one")).toBe("16.0");
     await blur(input);
     expect(input.value).toBe("40");
   });
@@ -197,7 +197,7 @@ describe("Actual YTD (percent) input — employee Self Assessment", () => {
     await focus(input);
     await keystrokes(input, ["1", "10", "100"]);
     expect(input.value).toBe("100");
-    expect(pointsCell("Task one")).toBe("40");
+    expect(pointsCell("Task one")).toBe("40.0");
   });
 
   it("Backspace/Delete can clear the field completely — it stays empty, not 0 or the old value", async () => {
@@ -219,7 +219,7 @@ describe("Actual YTD (percent) input — employee Self Assessment", () => {
     input.select();
     await keystrokes(input, ["7", "75"]);
     expect(input.value).toBe("75");
-    expect(pointsCell("Task one")).toBe("30");
+    expect(pointsCell("Task one")).toBe("30.0");
   });
 
   it("pasting a multi-digit value", async () => {
@@ -228,7 +228,7 @@ describe("Actual YTD (percent) input — employee Self Assessment", () => {
     await focus(input);
     await typeValue(input, "85");
     expect(input.value).toBe("85");
-    expect(pointsCell("Task one")).toBe("34");
+    expect(pointsCell("Task one")).toBe("34.0");
   });
 
   it("keeps the existing 0–100 range: lets the user finish typing, hints, then shows the clamped value on blur", async () => {
@@ -241,7 +241,7 @@ describe("Actual YTD (percent) input — employee Self Assessment", () => {
     const hint = rowOf("Task one").querySelector("[data-numeric-range-hint]")!;
     expect(hint.textContent).toBe("Enter a value from 0 to 100");
     expect(input.getAttribute("aria-describedby")).toBe(hint.id);
-    expect(pointsCell("Task one")).toBe("40");
+    expect(pointsCell("Task one")).toBe("40.0");
 
     await blur(input);
     expect(input.value).toBe("100");
@@ -304,13 +304,13 @@ describe("Actual YTD (number) input", () => {
     await keystrokes(input, ["1", "15", "150"]);
     expect(input.value).toBe("150");
     // round(150 / 200 * 100) = 75 → 75% of weight 40 = 30
-    expect(pointsCell("Task one")).toBe("30");
+    expect(pointsCell("Task one")).toBe("30.0");
   });
 
   it("clearing the raw value clears the result instead of keeping the stale one", async () => {
     await renderWorkplan([numberItem({ metric_actual_raw: 100, actual_result: 50 })]);
     const input = ytdInput("Task one");
-    expect(pointsCell("Task one")).toBe("20");
+    expect(pointsCell("Task one")).toBe("20.0");
     await focus(input);
     await keystrokes(input, ["10", "1", ""]);
     expect(input.value).toBe("");
@@ -445,10 +445,11 @@ describe("static guards", () => {
     expect(src).not.toMatch(/Math\.min\(100,\s*Math\.max\(0,\s*Number\(e\.target\.value\)\)\)/);
   });
 
-  it("does not change the shared metric formulas", () => {
+  it("uses the single KPI rule and the engine's weighted contribution, with no local copies", () => {
     const calc = fs.readFileSync(path.join(process.cwd(), "lib/metric-calc.ts"), "utf8");
-    expect(calc).toContain("return Math.min(100, Math.round((item.metric_actual_raw / item.metric_target) * 100));");
-    expect(calc).toContain("return Math.min(100, Math.max(0, item.metric_actual_raw));");
-    expect(src).toContain("return Math.round((actualYTD / 100) * weight * 10) / 10;");
+    expect(calc).toContain("return Math.min(100, Math.round((input.raw / input.target) * 100));");
+    expect(calc).toContain("return Math.min(100, input.raw);");
+    expect(src).toContain("return weightedContribution(weight, actualYTD);");
+    expect(src).not.toMatch(/Math\.round\(\(actualYTD \/ 100\) \* weight/);
   });
 });

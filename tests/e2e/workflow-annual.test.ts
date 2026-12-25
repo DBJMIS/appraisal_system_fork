@@ -28,6 +28,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/auth", () => ({ getCurrentUser: mocks.getCurrentUser, isPlaceholderUser: () => false }));
 vi.mock("@supabase/supabase-js", () => ({ createClient: mocks.createClient }));
 vi.mock("@/lib/appraisal-pdf", () => ({ generateAppraisalPDFWithScore: mocks.generateAppraisalPDFWithScore }));
+import { buildSummaryInput } from "@/lib/appraisal-summary-input";
+import { calcSummary } from "@/lib/summary-calc";
 vi.mock("@/lib/adobe-sign", async (orig) => ({
   ...(await orig<typeof import("@/lib/adobe-sign")>()),
   uploadTransientDocument: mocks.uploadTransientDocument,
@@ -193,13 +195,22 @@ function seed(status = "DRAFT", overrides: Record<string, unknown> = {}) {
       ],
       workplans: [{ id: "wp-1", appraisal_id: "a-1", status: "draft" }],
       workplan_items: [item("it-1", 60), item("it-2", 40)],
-      evaluation_categories: [{ id: "cat-core", category_type: "core", active: true, name: "Core", display_order: 1 }],
-      evaluation_factors: [{ id: "f-core", category_id: "cat-core", name: "Integrity", weight: 100, display_order: 1, active: true }],
+      evaluation_categories: [
+        { id: "cat-core", category_type: "core", active: true, name: "Core", display_order: 1 },
+        { id: "cat-prod", category_type: "productivity", active: true, name: "Productivity", display_order: 2 },
+      ],
+      evaluation_factors: [
+        { id: "f-core", category_id: "cat-core", name: "Integrity", weight: 100, display_order: 1, active: true },
+        { id: "f-prod", category_id: "cat-prod", name: "Output", weight: 100, display_order: 1, active: true },
+      ],
       appraisal_factor_ratings: [
         { id: "r-1", appraisal_id: "a-1", factor_id: "f-core", weight: 100, self_rating_code: null, manager_rating_code: null, self_comments: null, manager_comments: null },
+        { id: "r-2", appraisal_id: "a-1", factor_id: "f-prod", weight: 100, self_rating_code: null, manager_rating_code: null, self_comments: null, manager_comments: null },
       ],
       rating_scale: Array.from({ length: 10 }, (_, i) => ({ id: `rs-${i + 1}`, code: String(i + 1), factor: (i + 1) / 10, label: `L${i + 1}` })),
-      appraisal_technical_competencies: [],
+      appraisal_technical_competencies: [
+        { id: "tc-1", appraisal_id: "a-1", name: "Spreadsheets", required_level: "2", weight: 100, display_order: 0, self_rating: null, self_comments: null, manager_rating: null, manager_comments: null },
+      ],
       appraisal_approvals: [],
       appraisal_delegations: [],
       appraisal_agreements: [],
@@ -215,7 +226,7 @@ function seed(status = "DRAFT", overrides: Record<string, unknown> = {}) {
     },
     {
       appraisal_approvals: [["appraisal_id", "role"]],
-      appraisal_score_snapshots: [["appraisal_id", "score_type"]],
+      appraisal_score_snapshots: [["appraisal_id", "score_type", "revision"]],
     }
   );
   Object.assign(db, {
@@ -258,6 +269,18 @@ async function run(u: AnyUser, fn: () => Promise<Response>) {
 const saveResults = (u: AnyUser, items: Record<string, unknown>[]) =>
   run(u, () => workplan.POST(req({ workplanId: "wp-1", items, idsToDelete: [] }), ctx()));
 const rate = (u: AnyUser, ratings: Record<string, unknown>[]) => run(u, () => factorRatings.POST(req({ ratings }), ctx()));
+const rateTechnical = (u: AnyUser, values: Record<string, unknown>) =>
+  run(u, () => technical.PUT(req({ competencies: [{ id: "tc-1", ...values }] }, "PUT"), ctx()));
+/** The supervisor's competency ratings (core 8, productivity 7, technical 7). */
+async function supervisorRatings() {
+  expect((await rate(U.manager, [{ factor_id: "f-core", manager_rating_code: "8" }, { factor_id: "f-prod", manager_rating_code: "7" }])).status).toBe(200);
+  expect((await rateTechnical(U.manager, { manager_rating: "7" })).status).toBe(200);
+}
+/** The employee's competency ratings (core 7, productivity 6, technical 6). */
+async function employeeRatings() {
+  expect((await rate(U.employee, [{ factor_id: "f-core", self_rating_code: "7" }, { factor_id: "f-prod", self_rating_code: "6" }])).status).toBe(200);
+  expect((await rateTechnical(U.employee, { self_rating: "6" })).status).toBe(200);
+}
 const verify = (u: AnyUser, itemId: string, value: number | null) =>
   run(u, () => managerResult(req({ mgr_actual_raw: value }, "PATCH"), { params: Promise.resolve({ id: itemId }) }));
 
@@ -288,7 +311,7 @@ async function approvedPlan() {
 async function submittedSelfAssessment() {
   expect((await run(U.employee, () => startSelfAssessment(req(), ctx()))).status).toBe(200);
   expect((await saveResults(U.employee, [{ id: "it-1", actual_result: 80 }, { id: "it-2", actual_result: 50 }])).status).toBe(200);
-  expect((await rate(U.employee, [{ factor_id: "f-core", self_rating_code: "7" }])).status).toBe(200);
+  await employeeRatings();
   expect((await run(U.employee, () => submitSelfAssessment(req(), ctx()))).status).toBe(200);
   expect(statusOf()).toBe("MANAGER_REVIEW");
 }
@@ -297,7 +320,7 @@ async function submittedSelfAssessment() {
 async function supervisorAssessed() {
   expect((await verify(U.manager, "it-1", 70)).status).toBe(200);
   expect((await verify(U.manager, "it-2", 50)).status).toBe(200);
-  expect((await rate(U.manager, [{ factor_id: "f-core", manager_rating_code: "8" }])).status).toBe(200);
+  await supervisorRatings();
 }
 
 async function sentForSignature() {
@@ -317,7 +340,11 @@ beforeEach(() => {
   mocks.email.mockResolvedValue(undefined);
   mocks.hodOf.mockResolvedValue(HOD);
   mocks.oversight.mockResolvedValue(false);
-  mocks.generateAppraisalPDFWithScore.mockResolvedValue({ pdf: Buffer.from("%PDF"), scoreSource: null });
+  mocks.generateAppraisalPDFWithScore.mockImplementation(async (appraisalId: string) => {
+    const isManagementTrack = db.tables.appraisals.find((a) => a.id === appraisalId)?.management_track === true;
+    const input = await buildSummaryInput(appraisalId, client(), { showLeadership: isManagementTrack });
+    return { pdf: Buffer.from("%PDF"), scoreSource: { isManagementTrack, input, result: calcSummary(input) } };
+  });
   mocks.uploadTransientDocument.mockResolvedValue("transient-1");
   mocks.createAgreement.mockResolvedValueOnce("adobe-1").mockResolvedValueOnce("adobe-2").mockResolvedValue("adobe-n");
   mocks.cancelAgreement.mockResolvedValue(undefined);
@@ -430,7 +457,7 @@ describe("E2E-03 self-assessment", () => {
     expect(statusOf()).toBe("SELF_ASSESSMENT");
 
     await saveResults(U.employee, [{ id: "it-1", actual_result: 80 }, { id: "it-2", actual_result: 50 }]);
-    await rate(U.employee, [{ factor_id: "f-core", self_rating_code: "7" }]);
+    await employeeRatings();
     expect((await run(U.employee, () => submitSelfAssessment(req(), ctx()))).status).toBe(200);
     expect(statusOf()).toBe("MANAGER_REVIEW");
     expect(row("it-1")).toMatchObject({ actual_result: 80, employee_actual_result: 80 });
@@ -484,7 +511,7 @@ describe("E2E-05 supervisor assessment with explicit KPI verification", () => {
   });
 
   it("sign-off is refused until every objective is verified; zero is a valid verified result", async () => {
-    await rate(U.manager, [{ factor_id: "f-core", manager_rating_code: "8" }]);
+    await supervisorRatings();
     const refused = await run(U.manager, () => submitSignoff(req({}), ctx()));
     expect(refused.status).toBe(422);
     expect(refused.body.blockers).toContain("Workplan: 2 objective(s) not yet verified by the supervisor");
@@ -498,6 +525,10 @@ describe("E2E-05 supervisor assessment with explicit KPI verification", () => {
     await sentForSignature();
     // the employee's and the supervisor's figures stay distinguishable
     expect(row("it-1")).toMatchObject({ employee_actual_result: 80, mgr_result: 0 });
+    // Hand-calculated: workplan (60×0 + 40×50)/100 = 20% → 70 × 20% = 14.0 (the 20% floor is reached, not exceeded);
+    // core 8 → 8.0, productivity 7 → 7.0, technical 7 → 7.0. Total 36.0, grade E.
+    const final = db.tables.appraisal_score_snapshots.find((r) => r.score_type === "FINAL")!;
+    expect(final).toMatchObject({ workplan_actual: 20, workplan_points: 14, total_points: 36, overall_grade: "E" });
   });
 
   it("the employee cannot enter supervisor results", async () => {
@@ -869,6 +900,23 @@ describe("E2E-16 HR finalisation", () => {
     expect(done.status).toBe(200);
     expect(statusOf()).toBe("COMPLETE");
     expect(transitions().slice(-2)).toEqual(["PENDING_SIGNOFF>HR_REVIEW", "HR_REVIEW>COMPLETE"]);
+    // Hand-calculated: core 8.0 + productivity 7.0 + technical 7.0 + workplan 70 × 62% = 43.4 → 65.4, grade E
+    const finals = db.tables.appraisal_score_snapshots.filter((r) => r.score_type === "FINAL");
+    expect(finals).toHaveLength(1);
+    expect(finals[0]).toMatchObject({ total_points: 65.4, overall_grade: "E" });
+    expect(finals[0].superseded_at ?? null).toBeNull();
+    expect(db.tables.appraisal_agreements[0].score_snapshot_id).toBe(finals[0].id);
+  });
+
+  it("refuses to complete when the agreement was sent with a different score snapshot", async () => {
+    mocks.getAgreementState.mockResolvedValue(ALL_SIGNED);
+    await run(U.manager, () => reconcile(req({}), ctx()));
+    expect(statusOf()).toBe("HR_REVIEW");
+    db.tables.appraisal_agreements[0].score_snapshot_id = "some-other-snapshot";
+    const res = await run(U.hr, () => complete(req({}), ctx()));
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe("SCORE_SNAPSHOT_MISMATCH");
+    expect(statusOf()).toBe("HR_REVIEW");
   });
 
   it("refuses to complete when the stored agreement is not signed, even in HR Review", async () => {
@@ -896,8 +944,9 @@ describe("E2E-16 HR finalisation", () => {
   });
 
   it("a workplan approved through the retired database function still counts as approved", async () => {
-    appraisal().status = "HR_REVIEW";
-    db.tables.appraisal_agreements[0].status = "SIGNED";
+    mocks.getAgreementState.mockResolvedValue(ALL_SIGNED);
+    expect((await run(U.manager, () => reconcile(req({}), ctx()))).status).toBe(200);
+    expect(statusOf()).toBe("HR_REVIEW");
     db.tables.appraisal_approvals = [];
     db.tables.workplans[0].status = "approved";
     expect((await run(U.hr, () => complete(req({}), ctx()))).status).toBe(200);
@@ -1031,7 +1080,7 @@ describe("E2E-19 concurrent actions", () => {
     seed("IN_PROGRESS");
     await run(U.employee, () => startSelfAssessment(req(), ctx()));
     await saveResults(U.employee, [{ id: "it-1", actual_result: 80 }, { id: "it-2", actual_result: 50 }]);
-    await rate(U.employee, [{ factor_id: "f-core", self_rating_code: "7" }]);
+    await employeeRatings();
     as(U.employee);
     const [a, b] = await Promise.all([submitSelfAssessment(req(), ctx()), submitSelfAssessment(req(), ctx())]);
     expect([a.status, b.status].sort()).toEqual([200, 409]);

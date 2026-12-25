@@ -10,7 +10,7 @@ vi.mock("@/lib/dynamics-org-service", () => ({
   getDirectReports: vi.fn(async () => ["emp-1", "emp-2", "emp-3", "emp-4"].map((id) => ({ _xrm1_employee_user_id_value: id, xrm1_fullname: id }))),
 }));
 
-import { loadOfficialScores } from "@/lib/official-scores";
+import { loadOfficialScores, loadScoreStandings } from "@/lib/official-scores";
 import { getHRAnalyticsData } from "@/lib/hr-analytics-data";
 import { getHRTrendsData } from "@/lib/hr-trends-data";
 import { fetchHrDashboardStats } from "@/lib/dashboard-hr-stats";
@@ -36,7 +36,7 @@ const snap = (appraisal_id: string, score_type: "MIDYEAR" | "FINAL", total_point
  * a-3: MIDYEAR 50 only → no official score
  * a-4: FINAL 92, no legacy
  */
-function seed(status = "closed") {
+function seed(status = "COMPLETE") {
   const db = new FakeSupabase({
     appraisals: ["a-1", "a-2", "a-3", "a-4"].map((id, i) => ({
       id,
@@ -91,10 +91,32 @@ describe("loadOfficialScores", () => {
     const scores = await loadOfficialScores(db as never, ["a-1", "a-2", "a-3", "a-4", "a-1"]);
     expect([...scores.values()]).toEqual([
       { appraisalId: "a-1", total: 85, source: "FINAL_SNAPSHOT" },
-      { appraisalId: "a-4", total: 92, source: "FINAL_SNAPSHOT" },
       { appraisalId: "a-2", total: 65, source: "LEGACY_SECTION_SCORES" },
+      { appraisalId: "a-4", total: 92, source: "FINAL_SNAPSHOT" },
     ]);
     expect(scores.has("a-3")).toBe(false);
+  });
+
+  it("only COMPLETE appraisals have an official score; a FINAL awaiting finalisation is reported separately", async () => {
+    const db = seed();
+    db.tables.appraisals[0].status = "HR_REVIEW"; // a-1: FINAL 85, signed, not yet completed by HR
+    db.tables.appraisals[3].status = "MANAGER_REVIEW"; // a-4: FINAL 92 left over from a withdrawn sign-off
+    const official = await loadOfficialScores(db as never, ["a-1", "a-2", "a-3", "a-4"]);
+    expect([...official.keys()]).toEqual(["a-2"]);
+    const standings = await loadScoreStandings(db as never, ["a-1", "a-2", "a-3", "a-4"]);
+    expect(Object.fromEntries([...standings].map(([id, st]) => [id, [st.standing, st.total, st.source]]))).toEqual({
+      "a-1": ["AWAITING_FINALISATION", 85, "FINAL_SNAPSHOT"],
+      "a-2": ["OFFICIAL", 65, "LEGACY_SECTION_SCORES"],
+      "a-3": ["OFFICIAL", null, null],
+      "a-4": ["IN_PROGRESS", null, null],
+    });
+  });
+
+  it("a superseded FINAL is never official, even on a COMPLETE appraisal", async () => {
+    const db = seed();
+    db.tables.appraisal_score_snapshots.find((r) => r.appraisal_id === "a-4")!.superseded_at = "2026-08-01T00:00:00Z";
+    const official = await loadOfficialScores(db as never, ["a-4"]);
+    expect(official.size).toBe(0);
   });
 
   it("a duplicated legacy row still yields one score", async () => {

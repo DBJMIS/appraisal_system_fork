@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 
 const ROOT = join(__dirname, "..", "..");
@@ -23,9 +23,22 @@ const files = sourceFiles();
 const find = (path: string) => files.find((f) => f.path === path)!;
 
 describe("score snapshot guards", () => {
-  it("the legacy score-engine is imported only by its existing calculate-score route", () => {
-    const importers = files.filter((f) => /from ["']@\/lib\/score-engine["']/.test(f.text)).map((f) => f.path);
-    expect(importers).toEqual(["app/api/appraisals/[id]/calculate-score/route.ts"]);
+  it("the second scoring engine is retired: no engine module, no importer, and its routes compute and write nothing", () => {
+    expect(existsSync(join(ROOT, "lib", "score-engine.ts"))).toBe(false);
+    expect(existsSync(join(ROOT, "lib", "recommendation-engine.ts"))).toBe(false);
+    expect(files.filter((f) => /@\/lib\/(score|recommendation)-engine/.test(f.text)).map((f) => f.path)).toEqual([]);
+    for (const route of ["app/api/appraisals/[id]/calculate-score/route.ts", "app/api/appraisals/[id]/recommendation/route.ts"]) {
+      const text = find(route).text;
+      expect(text).toMatch(/status: 410/);
+      expect(text).not.toMatch(/supabase|\.from\(|calcSummary/);
+    }
+  });
+
+  it("calcSummary is the only score calculation: no other module derives points from rating factors", () => {
+    const engines = files
+      .filter((f) => f.path !== "lib/summary-calc.ts" && /RATING_FACTORS|weightTimesFactor|function sectionScore|function calcPoints|\* 0\.8 \* 10\) \/ 10/.test(f.text))
+      .map((f) => f.path);
+    expect(engines).toEqual([]);
   });
 
   it.each([
@@ -53,15 +66,38 @@ describe("score snapshot guards", () => {
       "app/api/appraisals/[id]/score-snapshots/route.ts",
       "lib/midyear-final-review-context.ts",
     ]);
-    expect(readersOf("listScoreSnapshotsByType")).toEqual(["lib/midyear-report-data.ts", "lib/official-scores.ts"]);
+    expect(readersOf("listScoreSnapshotsByType")).toEqual([
+      "lib/management-track-backfill.ts",
+      "lib/midyear-report-data.ts",
+      "lib/official-scores.ts",
+    ]);
     expect(readersOf("findScoreSnapshot")).toEqual(["lib/midyear-score.ts"]);
     expect(readersOf("listMidyearScoreRevisions")).toEqual(["app/api/appraisals/[id]/score-snapshots/route.ts"]);
+    expect(readersOf("loadCurrentFinalScore")).toEqual([
+      "app/api/appraisals/[id]/complete/route.ts",
+      "lib/appraisal-score-view.ts",
+      "lib/history-data.ts",
+    ]);
+    expect(readersOf("loadAppraisalScoreView").filter((p) => p !== "lib/appraisal-score-view.ts")).toEqual([
+      "app/api/appraisals/[id]/signoff/status/route.ts",
+      "app/api/appraisals/[id]/summary/route.ts",
+    ]);
   });
 
   it("official reporting reads only FINAL snapshots", () => {
     const text = find("lib/official-scores.ts").text;
-    expect(text.match(/listScoreSnapshotsByType\([^)]*\)/g)).toEqual(['listScoreSnapshotsByType(supabase, "FINAL", ids)']);
+    expect(text.match(/listScoreSnapshotsByType\([^)]*\)/g)).toEqual(['listScoreSnapshotsByType(supabase, "FINAL", scored)']);
+    expect(text).toMatch(/status === "COMPLETE"/);
     expect(text).not.toMatch(/MIDYEAR"/);
+  });
+
+  it("the management track backfill preview reads each type's current snapshot once, and writes nothing", () => {
+    const text = find("lib/management-track-backfill.ts").text;
+    expect(text.match(/listScoreSnapshotsByType\([^)]*\)/g)).toEqual([
+      'listScoreSnapshotsByType(supabase, "FINAL", ids)',
+      'listScoreSnapshotsByType(supabase, "MIDYEAR", ids)',
+    ]);
+    expect(text).not.toMatch(/\.(insert|update|upsert|delete)\(|\.rpc\(/);
   });
 
   it("Mid-Year reporting reads MIDYEAR and FINAL separately, once each", () => {
@@ -80,19 +116,19 @@ describe("score snapshot guards", () => {
     expect(text).not.toMatch(/appraisal_section_scores|appraisal_score_snapshots|MIDYEAR/);
   });
 
-  it("the legacy appraisal_section_scores table keeps its existing readers only (none repurposed silently)", () => {
-    const users = files.filter((f) => f.text.includes("appraisal_section_scores")).map((f) => f.path).sort();
-    expect(users).toEqual([
-      "app/api/appraisals/[id]/calculate-score/route.ts",
-      "app/appraisals/[id]/summary/page.tsx",
-      "lib/dashboard-employee-strip.ts",
-      "lib/history-data.ts",
-      "lib/hr-review-data.ts",
-      "lib/official-scores.ts",
-      "lib/recommendation-engine.ts",
-      "lib/score-engine.ts",
-    ]);
+  it("the historical appraisal_section_scores table is read only as the fallback for appraisals completed before snapshots", () => {
+    const users = files.filter((f) => /\.from\(\s*"appraisal_section_scores"\s*\)/.test(f.text)).map((f) => f.path).sort();
+    expect(users).toEqual(["lib/history-data.ts", "lib/official-scores.ts"]);
+    const writes = files.filter((f) => /from\("appraisal_section_scores"\)\s*\.(insert|update|upsert|delete)/.test(f.text));
+    expect(writes).toEqual([]);
   });
+
+  it.each(["lib/dashboard-employee-strip.ts", "lib/hr-review-data.ts", "lib/history-data.ts"])(
+    "%s takes scores from the official-score reader",
+    (path) => {
+      expect(find(path).text).toMatch(/loadScoreStandings/);
+    }
+  );
 
   it("only sign-off submit (FINAL) and the Mid-Year score recorder (MIDYEAR) persist snapshots; only sign-off uses the score-returning PDF generator", () => {
     const persisters = files
@@ -133,10 +169,30 @@ describe("0070_appraisal_score_snapshots.sql", () => {
   });
 });
 
+describe("0083_score_integrity.sql", () => {
+  const sql = readFileSync(join(ROOT, "supabase", "migrations", "0083_score_integrity.sql"), "utf8").replace(/--[^\n]*/g, "");
+
+  it("allows FINAL revisions (drops the single-revision rule from 0075) and keeps one current row per type", () => {
+    expect(sql).toMatch(/DROP CONSTRAINT IF EXISTS appraisal_score_snapshots_final_single_revision/);
+    expect(sql).not.toMatch(/DROP INDEX/i);
+  });
+
+  it("FINAL rows are immutable apart from being superseded, and reopening supersedes the current FINAL", () => {
+    expect(sql).toMatch(/CREATE TRIGGER trg_guard_final_score_snapshot/);
+    expect(sql).toMatch(/CREATE TRIGGER trg_supersede_final_score_on_reopen/);
+    expect(sql).toMatch(/NOT IN \('PENDING_SIGNOFF', 'HOD_REVIEW', 'HR_REVIEW', 'COMPLETE'\)/);
+  });
+
+  it("changes no existing row and deletes nothing", () => {
+    const outsideFunctions = sql.replace(/\$\$[\s\S]*?\$\$/g, "");
+    expect(outsideFunctions).not.toMatch(/\b(insert\s+into|update\s+public|delete\s+from|truncate|drop\s+table|drop\s+column)/i);
+  });
+});
+
 describe("0075_midyear_review_revisions.sql", () => {
   const sql = readFileSync(join(ROOT, "supabase", "migrations", "0075_midyear_review_revisions.sql"), "utf8").replace(/--[^\n]*/g, "");
 
-  it("keeps FINAL a single, never-superseded revision", () => {
+  it("kept FINAL a single, never-superseded revision (relaxed by 0083 so each sign-off attempt is a revision)", () => {
     expect(sql).toMatch(/score_type <> 'FINAL' OR \(revision = 1 AND superseded_at IS NULL\)/);
     expect(sql).toMatch(/UNIQUE \(appraisal_id, score_type, revision\)/);
     expect(sql).toMatch(/ON public\.appraisal_score_snapshots \(appraisal_id, score_type\)\s+WHERE superseded_at IS NULL/);

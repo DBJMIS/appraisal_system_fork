@@ -20,7 +20,7 @@ const inputs = (overrides: Partial<ExceptionInputs>): ExceptionInputs => ({
   appraisals: [],
   inactiveEmployeeIds: new Set(),
   scoredMidyearAppraisalIds: new Set(),
-  withTechnical: new Set(),
+  withTechnical: new Set((overrides.appraisals ?? []).map((a) => a.id)),
   activeScoredCheckins: [],
   openAgreements: [],
   hrmisSupervisor: null,
@@ -36,6 +36,7 @@ describe("classifyWorkflowExceptions", () => {
       "SUPERVISOR_DIFFERS_FROM_HRMIS",
       "INACTIVE_EMPLOYEE_OPEN_APPRAISAL",
       "NO_TECHNICAL_COMPETENCIES",
+      "ANNUAL_SCORE_NO_TECHNICAL",
       "MIDYEAR_WITHOUT_TECHNICAL",
       "AGREEMENT_OPEN_OUTSIDE_SIGNOFF",
       "AGREEMENT_OPEN_TOO_LONG",
@@ -76,13 +77,25 @@ describe("classifyWorkflowExceptions", () => {
   it("reports missing technical competencies in a scored Mid-Year cycle only before self-assessment", () => {
     const appraisals = ["DRAFT", "PENDING_APPROVAL", "IN_PROGRESS", "SELF_ASSESSMENT", "MANAGER_REVIEW"].map((s, n) => appraisal(`a${n}`, s));
     const scored = new Set(appraisals.map((a) => a.id));
-    expect(kinds(inputs({ appraisals, scoredMidyearAppraisalIds: scored }))).toEqual([
+    const none = new Set<string>();
+    expect(kinds(inputs({ appraisals, scoredMidyearAppraisalIds: scored, withTechnical: none }))).toEqual([
       "NO_TECHNICAL_COMPETENCIES:a0",
       "NO_TECHNICAL_COMPETENCIES:a1",
       "NO_TECHNICAL_COMPETENCIES:a2",
+      "ANNUAL_SCORE_NO_TECHNICAL:a3",
+      "ANNUAL_SCORE_NO_TECHNICAL:a4",
     ]);
     expect(kinds(inputs({ appraisals, scoredMidyearAppraisalIds: scored, withTechnical: scored }))).toEqual([]);
     expect(kinds(inputs({ appraisals }))).toEqual([]);
+  });
+
+  it("reports an appraisal whose annual score cannot be calculated for lack of a technical competency, from approval to HR review", () => {
+    const statuses = ["DRAFT", "PENDING_APPROVAL", "IN_PROGRESS", "SELF_ASSESSMENT", "MANAGER_REVIEW", "PENDING_SIGNOFF", "HR_REVIEW", "COMPLETE", "CANCELLED"];
+    const appraisals = statuses.map((s, n) => appraisal(`a${n}`, s));
+    expect(kinds(inputs({ appraisals, withTechnical: new Set() }))).toEqual(
+      ["a1", "a2", "a3", "a4", "a5", "a6"].map((id) => `ANNUAL_SCORE_NO_TECHNICAL:${id}`)
+    );
+    expect(WORKFLOW_EXCEPTION_RECOVERY.ANNUAL_SCORE_NO_TECHNICAL).toContain("reopen planning");
   });
 
   it("reports an active scored Mid-Year without a technical section; finished or cancelled ones are ignored", () => {
@@ -120,6 +133,7 @@ describe("classifyWorkflowExceptions", () => {
       appraisals: [appraisal("a1", "IN_PROGRESS", { manager_employee_id: null })],
       inactiveEmployeeIds: new Set(["emp-a1"]),
       scoredMidyearAppraisalIds: new Set(["a1"]),
+      withTechnical: new Set(),
     });
     expect(kinds(i)).toEqual(["NO_SUPERVISOR:a1", "INACTIVE_EMPLOYEE_OPEN_APPRAISAL:a1", "NO_TECHNICAL_COMPETENCIES:a1"]);
   });

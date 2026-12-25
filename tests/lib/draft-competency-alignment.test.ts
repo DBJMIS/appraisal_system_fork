@@ -76,3 +76,46 @@ describe("DRAFT competency blocker wording", () => {
     expect(report.blockers).toContain("Core Competencies: 2 rating(s) missing");
   });
 });
+
+describe("sections with nothing to rate (scoring specification: no floor points for a missing assessment)", () => {
+  const rated = (ids: string[]) => ids.map((factor_id) => ({ factor_id, weight: 100, self_rating_code: "7", manager_rating_code: "7" }));
+  const base = {
+    workplanItems: [{ id: "w", major_task: "t", key_output: "o", performance_standard: "p", weight: 100, actual_result: 80, mgr_result: 80 }],
+    coreFactorIds: ["c1"],
+    productivityFactorIds: ["p1"],
+    leadershipFactorIds: [],
+    showLeadership: false,
+  };
+
+  it("blocks supervisor sign-off when a scored section is empty, naming the section", () => {
+    const report = calcCompletion({ ...base, appraisalStatus: "MANAGER_REVIEW", factorRatings: rated(["c1", "p1"]), technicalCompetencies: [] });
+    expect(report.blockers).toEqual(["Technical Skills: nothing to rate, so the overall score cannot be calculated. Contact HR."]);
+    expect(report.canSubmit).toBe(false);
+  });
+
+  it("includes Leadership only on the management track", () => {
+    const report = calcCompletion({
+      ...base,
+      showLeadership: true,
+      appraisalStatus: "MANAGER_REVIEW",
+      factorRatings: rated(["c1", "p1"]),
+      technicalCompetencies: [{ id: "t", self_rating: "7", manager_rating: "7", weight: 100 }],
+    });
+    expect(report.blockers).toEqual(["Leadership: nothing to rate, so the overall score cannot be calculated. Contact HR."]);
+  });
+
+  it("clears when every section has rated items", () => {
+    const report = calcCompletion({
+      ...base,
+      appraisalStatus: "MANAGER_REVIEW",
+      factorRatings: rated(["c1", "p1"]),
+      technicalCompetencies: [{ id: "t", self_rating: "7", manager_rating: "7", weight: 100 }],
+    });
+    expect(report.blockers).toEqual([]);
+  });
+
+  it("does not block the employee's self-assessment (the employee cannot add items)", () => {
+    const report = calcCompletion({ ...base, appraisalStatus: "SELF_ASSESSMENT", factorRatings: rated(["c1", "p1"]), technicalCompetencies: [] });
+    expect(report.blockers.join(" ")).not.toMatch(/nothing to rate/);
+  });
+});

@@ -160,7 +160,7 @@ describe("MIDYEAR snapshot on COMPLETE", () => {
       appraisal_id: APPRAISAL_ID,
       score_type: "MIDYEAR",
       is_management_track: false,
-      engine_version: "summary-calc/v1",
+      engine_version: "summary-calc/v2",
       calculated_by: "u-mgr",
       leadership_actual: null,
       leadership_points: null,

@@ -78,7 +78,7 @@ describe("pre-flight against a database with every migration applied", () => {
   });
 
   it("reports every migration from 0069 onwards as applied", () => {
-    for (const v of ["0069", "0070", "0071", "0072", "0073", "0074", "0075", "0076", "0077", "0078", "0079", "0080", "0081", "0082"]) {
+    for (const v of ["0069", "0070", "0071", "0072", "0073", "0074", "0075", "0076", "0077", "0078", "0079", "0080", "0081", "0082", "0083"]) {
       expect(byId(rows, `A6-${v}`)).toMatchObject({ result: "PASS", detail: `${v}: applied` });
     }
   });
@@ -113,6 +113,37 @@ describe("pre-flight against a database with every migration applied", () => {
     const after = (await db.query<{ n: number }>("select count(*)::int as n from public.app_users")).rows[0].n;
     expect(after).toBe(before);
   });
+
+  it("reports scoring data that would block or weaken sign-off (D14, D18-D21) and counts only current FINAL rows", async () => {
+    for (const id of ["D14", "D18", "D19", "D20", "D21"]) {
+      expect(byId(rows, id), id).toMatchObject({ result: "PASS", detail: expect.stringMatching(/^0 /) });
+    }
+    await db.exec(`
+      insert into employees (employee_id, full_name) values ('PF-EMP', 'Preflight Employee'), ('PF-MGR', 'Preflight Manager');
+      insert into appraisal_cycles (name, cycle_type, fiscal_year, start_date, end_date, status)
+        values ('Preflight cycle', 'annual', '2040', '2040-01-01', '2040-12-31', 'open');
+      insert into appraisals (cycle_id, employee_id, manager_employee_id, review_type, management_track)
+        select id, 'PF-EMP', 'PF-MGR', 'annual', false from appraisal_cycles where name = 'Preflight cycle';
+    `);
+    const id = (await db.query<{ id: string }>("select id from appraisals where employee_id = 'PF-EMP'")).rows[0].id;
+    await db.query("update appraisals set status = 'MANAGER_REVIEW' where id = $1", [id]);
+    const wp = (await db.query<{ id: string }>("insert into workplans (appraisal_id) values ($1) returning id", [id])).rows[0].id;
+    await db.query("insert into workplan_items (workplan_id, major_task, weight, mgr_result) values ($1, 'Objective', 50, 120)", [wp]);
+    await db.query("insert into appraisal_agreements (appraisal_id, adobe_agreement_id) values ($1, 'pf-1')", [id]);
+    const snapshot = (revision: number, superseded: boolean) =>
+      db.query(
+        `insert into appraisal_score_snapshots (appraisal_id, score_type, revision, superseded_at, is_management_track, total_points, components, inputs, engine_version)
+         values ($1, 'FINAL', $2, ${superseded ? "now()" : "null"}, false, 80, '[]'::jsonb, '{}'::jsonb, 'v')`,
+        [id, revision]
+      );
+    await snapshot(1, true);
+    await snapshot(2, false);
+
+    const after = await runPreflight(db);
+    for (const check of ["D14", "D18", "D19", "D20", "D21"]) {
+      expect(byId(after, check), check).toMatchObject({ result: "WARN", detail: expect.stringMatching(/^1 /) });
+    }
+  });
 });
 
 describe("pre-flight against a database at 0068 with Supabase migration history", () => {
@@ -139,7 +170,7 @@ describe("pre-flight against a database at 0068 with Supabase migration history"
     await db?.close();
   });
 
-  it("passes the baseline and lists 0069-0082 as pending, not failed", () => {
+  it("passes the baseline and lists 0069-0083 as pending, not failed", () => {
     expect(byId(rows, "A1").result).toBe("PASS");
     expect(byId(rows, "A2").result).toBe("PASS");
     expect(byId(rows, "A3").result).toBe("WARN");
@@ -150,6 +181,9 @@ describe("pre-flight against a database at 0068 with Supabase migration history"
     expect(byId(rows, "A6-0081")).toMatchObject({ result: "WARN", detail: "0081: not applied yet" });
     expect(byId(rows, "A3").detail).toContain("0082");
     expect(byId(rows, "A6-0082")).toMatchObject({ result: "WARN", detail: "0082: not applied yet" });
+    expect(byId(rows, "A3").detail).toContain("0083");
+    expect(byId(rows, "A6-0083")).toMatchObject({ result: "WARN", detail: "0083: not applied yet" });
+    expect(byId(rows, "D21")).toMatchObject({ result: "PASS", detail: expect.stringContaining("0083 not applied") });
     expect(byId(rows, "D16").result).toBe("PASS");
     expect(byId(rows, "D17").detail).toContain("0082 not applied");
   });
@@ -159,6 +193,7 @@ describe("pre-flight against a database at 0068 with Supabase migration history"
     expect(byId(rows, "B1").detail).toContain("0080");
     expect(byId(rows, "B7")).toMatchObject({ result: "WARN" });
     expect(byId(rows, "D14").result).toBe("PASS");
+    for (const id of ["D18", "D19", "D20"]) expect(byId(rows, id).result, id).toBe("PASS");
   });
 
   it("fails when a recorded migration's object is missing", async () => {

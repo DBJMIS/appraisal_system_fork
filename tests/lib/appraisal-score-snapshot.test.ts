@@ -19,7 +19,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 const APPRAISAL_ID = "a-1";
 
-describe("calcSummary is unchanged", () => {
+describe("calcSummary golden values (hand-calculated in tests/helpers/score-fixtures.ts)", () => {
   it("non-management golden values", () => {
     const r = calcSummary(NON_MGMT_INPUT);
     expect(r.components.map((c) => [c.key, c.weight, c.actual, c.points])).toEqual([
@@ -54,13 +54,13 @@ describe("calcSummary is unchanged", () => {
       .replace(/export const GRADE_STYLES[\s\S]*?\n};\n/, "");
     const hash = createHash("sha256").update(src).digest("hex");
     expect({ version: SUMMARY_ENGINE_VERSION, hash }).toEqual({
-      version: "summary-calc/v1",
+      version: "summary-calc/v2",
       hash: EXPECTED_SUMMARY_CALC_HASH,
     });
   });
 });
 
-const EXPECTED_SUMMARY_CALC_HASH = "3cca1e303aa71713f7dc049481c4b627f778f48db35de0da7ac4b65009afab8f";
+const EXPECTED_SUMMARY_CALC_HASH = "870d2e6b380e1230d7983caeeb0b414635ce22072010fabab9e884cb27a42aad";
 
 describe("buildScoreSnapshotRow", () => {
   it("stores section actuals/points, grade and track for the non-management track", () => {
@@ -192,13 +192,19 @@ describe("persistScoreSnapshot", () => {
     expect(db.tables.appraisal_score_snapshots[0]).toMatchObject({ score_type: "FINAL", total_points: 80.6 });
   });
 
-  it("upserts FINAL on repeat instead of adding a second row", async () => {
+  it("a repeat FINAL adds a revision and keeps the previous one, superseded as RESUBMITTED", async () => {
     seed("MANAGER_REVIEW");
     await persist(NON_MGMT_INPUT);
+    const first = { ...db.tables.appraisal_score_snapshots[0] };
     await persist(MGMT_INPUT);
     const rows = db.tables.appraisal_score_snapshots;
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ score_type: "FINAL", total_points: 77.4, is_management_track: true });
+    expect(rows.map((r) => [r.revision, r.total_points, r.superseded_reason ?? null])).toEqual([
+      [1, 80.6, "RESUBMITTED"],
+      [2, 77.4, null],
+    ]);
+    const { superseded_at: _a, superseded_by: _b, superseded_reason: _c, ...kept } = rows[0];
+    expect(kept).toEqual(first);
+    expect(rows[1]).toMatchObject({ score_type: "FINAL", is_management_track: true });
   });
 
   it("keeps MIDYEAR and FINAL as separate rows for the same appraisal", async () => {
@@ -216,7 +222,7 @@ describe("persistScoreSnapshot", () => {
     expect(out).toEqual({ written: false, reason: "appraisal_complete" });
     expect(db.tables.appraisal_score_snapshots).toHaveLength(1);
     expect(db.tables.appraisal_score_snapshots[0]).toMatchObject({ total_points: 80.6, is_management_track: false });
-    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining("not overwritten: appraisal is COMPLETE"));
+    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining("not written: appraisal is COMPLETE"));
   });
 
   it("throws when the appraisal does not exist", async () => {
@@ -284,16 +290,18 @@ describe("MIDYEAR score revisions", () => {
     ]);
   });
 
-  it("FINAL stays a single revision-1 row and is never mixed with MIDYEAR revisions", async () => {
+  it("FINAL revisions are numbered separately and never mixed with MIDYEAR revisions", async () => {
     seed();
     await persist(NON_MGMT_INPUT);
     await persist(MGMT_INPUT);
     await persist(NON_MGMT_INPUT, "FINAL");
     await persist(MGMT_INPUT, "FINAL");
     const finals = db.tables.appraisal_score_snapshots.filter((r) => r.score_type === "FINAL");
-    expect(finals).toHaveLength(1);
-    expect(finals[0]).toMatchObject({ revision: 1, total_points: 77.4 });
-    expect(finals[0].superseded_at ?? null).toBeNull();
+    expect(finals.map((r) => [r.revision, r.superseded_at == null])).toEqual([
+      [1, false],
+      [2, true],
+    ]);
+    expect(finals[1]).toMatchObject({ revision: 2, total_points: 77.4 });
     const finalByType = await listScoreSnapshotsByType(client(), "FINAL", [APPRAISAL_ID]);
     expect(finalByType.get(APPRAISAL_ID)).toMatchObject({ score_type: "FINAL", total_points: 77.4 });
   });

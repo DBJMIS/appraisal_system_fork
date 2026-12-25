@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { NON_MGMT_INPUT } from "../helpers/score-fixtures";
 import type { NextRequest } from "next/server";
 import { FakeSupabase } from "../helpers/fake-supabase";
 
@@ -309,7 +310,7 @@ describe("audit", () => {
     ]);
     const scoreAudit = db.tables.appraisal_audit.find((a) => a.action_type === "score_snapshot_recorded")!;
     expect(scoreAudit).toMatchObject({ appraisal_id: APPRAISAL_ID, actor_id: "u-mgr", summary: "Mid-Year score recorded" });
-    expect(scoreAudit.detail).toMatchObject({ score_type: "MIDYEAR", check_in_id: id, engine_version: "summary-calc/v1" });
+    expect(scoreAudit.detail).toMatchObject({ score_type: "MIDYEAR", check_in_id: id, engine_version: "summary-calc/v2" });
     expect(JSON.stringify(scoreAudit.detail)).not.toMatch(/total|grade|points/);
   });
 
@@ -322,7 +323,7 @@ describe("audit", () => {
   });
 
   it("FINAL snapshot persistence is audited too", async () => {
-    const input = { workplanItems: [{ weight: 100, actual_result: 80 }], competencies: [], technical: [], productivity: [], leadership: [], isManagementTrack: false };
+    const input = NON_MGMT_INPUT;
     const result = calcSummary(input as never);
     await persistScoreSnapshot({ supabase: db as never, appraisalId: APPRAISAL_ID, scoreType: "FINAL", isManagementTrack: false, input: input as never, result, actor: "u-mgr" });
     expect(db.tables.appraisal_audit).toEqual([
@@ -337,7 +338,7 @@ describe("audit", () => {
       return realFrom(table);
     });
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
-    const input = { workplanItems: [{ weight: 100, actual_result: 80 }], competencies: [], technical: [], productivity: [], leadership: [], isManagementTrack: false };
+    const input = NON_MGMT_INPUT;
     const outcome = await persistScoreSnapshot({
       supabase: db as never,
       appraisalId: APPRAISAL_ID,

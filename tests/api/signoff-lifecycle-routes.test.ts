@@ -2,6 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NextRequest } from "next/server";
 import { FakeSupabase } from "../helpers/fake-supabase";
 import type { ProviderAgreementState } from "@/lib/adobe-sign";
+import { NON_MGMT_INPUT } from "../helpers/score-fixtures";
+import { seedScoringTables } from "../helpers/scoring-seed";
+import { calcSummary } from "@/lib/summary-calc";
 
 const mocks = vi.hoisted(() => ({
   getCurrentUser: vi.fn(),
@@ -79,6 +82,7 @@ function seed(appraisalStatus: string, agreements: Record<string, unknown>[] = [
       }),
     },
   });
+  seedScoringTables(db.tables, "a-1", NON_MGMT_INPUT);
   mocks.createClient.mockReturnValue(db);
 }
 
@@ -114,7 +118,10 @@ beforeEach(() => {
   vi.spyOn(console, "warn").mockImplementation(() => {});
   mocks.getCurrentUser.mockResolvedValue(MANAGER);
   mocks.hasManagerAccess.mockReturnValue(true);
-  mocks.generateAppraisalPDFWithScore.mockResolvedValue({ pdf: Buffer.from("%PDF"), scoreSource: null });
+  mocks.generateAppraisalPDFWithScore.mockResolvedValue({
+    pdf: Buffer.from("%PDF"),
+    scoreSource: { isManagementTrack: false, input: NON_MGMT_INPUT, result: calcSummary(NON_MGMT_INPUT) },
+  });
   mocks.uploadTransientDocument.mockResolvedValue("transient-1");
   mocks.createAgreement.mockResolvedValue("adobe-new");
   mocks.cancelAgreement.mockResolvedValue(undefined);

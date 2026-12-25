@@ -239,7 +239,7 @@ describe("appraisal_score_snapshots on synthetic rows", () => {
     await expect(insertSnapshot(scoreType)).rejects.toThrow(/appraisal_score_snapshots_score_type_check/);
   });
 
-  it("allows only one FINAL per appraisal; upsert replaces it", async () => {
+  it("allows only one current FINAL per appraisal; an existing FINAL cannot be overwritten (0083)", async () => {
     await expect(
       live.db.query(
         `insert into appraisal_score_snapshots (appraisal_id, score_type, is_management_track, total_points, components, inputs, engine_version)
@@ -248,12 +248,12 @@ describe("appraisal_score_snapshots on synthetic rows", () => {
       )
     ).rejects.toThrow(/appraisal_score_snapshots_revision_key|idx_appraisal_score_snapshots_one_current/);
 
-    await insertSnapshot("FINAL", 81.6);
+    await expect(insertSnapshot("FINAL", 81.6)).rejects.toThrow(/final_score_snapshot_immutable/);
     const finals = await live.db.query<{ total_points: string }>(
       `select total_points from appraisal_score_snapshots where appraisal_id = $1 and score_type = 'FINAL'`,
       [appraisalId]
     );
-    expect(finals.rows.map((r) => Number(r.total_points))).toEqual([81.6]);
+    expect(finals.rows.map((r) => Number(r.total_points))).toEqual([80.6]);
   });
 
   it("stores section values and JSON exactly", async () => {
@@ -811,16 +811,16 @@ describe("Mid-Year review revisions (0075)", () => {
     ]);
   });
 
-  it("FINAL stays a single revision that is never superseded", async () => {
+  it("FINAL keeps revisions too (0083): one current revision, superseded ones kept", async () => {
     const final = (revision: number, superseded: boolean) =>
       live.db.query(
         `insert into appraisal_score_snapshots (appraisal_id, score_type, revision, superseded_at, is_management_track, total_points, components, inputs, engine_version)
          values ($1, 'FINAL', $2, ${superseded ? "now()" : "null"}, false, 80, '[]'::jsonb, '{}'::jsonb, 'v')`,
         [appraisalId, revision]
       );
-    await expect(final(2, false)).rejects.toThrow(/appraisal_score_snapshots_final_single_revision/);
-    await expect(final(1, true)).rejects.toThrow(/appraisal_score_snapshots_final_single_revision/);
     await final(1, false);
+    await expect(final(2, false)).rejects.toThrow(/idx_appraisal_score_snapshots_one_current/);
+    await final(2, true);
   });
 
   it("rejects a blank reason written directly", async () => {
@@ -1409,6 +1409,158 @@ describe("workflow integrity (0082) on synthetic rows", () => {
     for (const to of ["DRAFT", "HR_REVIEW", "CANCELLED", "MANAGER_REVIEW"]) {
       expect(await transition("COMPLETE", to)).toMatchObject({ ok: false, code: "INVALID_TRANSITION" });
     }
+  });
+});
+
+describe("score integrity (0083) on synthetic rows", () => {
+  let appraisalId: string;
+  const insertFinal = (revision: number, total: number) =>
+    live.db
+      .query<{ id: string }>(
+        `insert into appraisal_score_snapshots
+           (appraisal_id, score_type, revision, is_management_track, total_points, overall_grade, components, inputs, engine_version,
+            calculation_rules, inputs_sha256, document_path, document_sha256)
+         values ($1, 'FINAL', $2, false, $3, 'C', '[]'::jsonb, '{}'::jsonb, 'summary-calc/v2',
+                 '{"engine":"summary-calc/v2"}'::jsonb, repeat('a', 64), 'a/draft.pdf', repeat('b', 64))
+         returning id`,
+        [appraisalId, revision, total]
+      )
+      .then((r) => r.rows[0].id);
+  const finals = () =>
+    live.db
+      .query<{ revision: number; total: string; current: boolean; reason: string | null; by: string | null }>(
+        `select revision, total_points as total, superseded_at is null as current, superseded_reason as reason, superseded_by as by
+         from appraisal_score_snapshots where appraisal_id = $1 and score_type = 'FINAL' order by revision`,
+        [appraisalId]
+      )
+      .then((r) => r.rows.map((x) => [x.revision, Number(x.total), x.current, x.reason, x.by]));
+  const setStatus = (status: string) => live.db.query(`update appraisals set status = $2 where id = $1`, [appraisalId, status]);
+
+  beforeAll(async () => {
+    await live.db.exec(`
+      insert into employees (employee_id, full_name) values ('SI-EMP', 'Integrity Employee'), ('SI-MGR', 'Integrity Manager');
+      insert into appraisal_cycles (name, cycle_type, fiscal_year, start_date, end_date, status)
+        values ('Integrity cycle', 'annual', '2034', '2034-01-01', '2034-12-31', 'open');
+    `);
+    const appraisal = await live.db.query<{ id: string }>(`
+      insert into appraisals (cycle_id, employee_id, manager_employee_id, review_type, status)
+      select id, 'SI-EMP', 'SI-MGR', 'annual', 'MANAGER_REVIEW' from appraisal_cycles where name = 'Integrity cycle' returning id`);
+    appraisalId = appraisal.rows[0].id;
+  });
+
+  it("a FINAL row cannot be edited: totals, inputs, the document hash or the engine", async () => {
+    await insertFinal(1, 80.6);
+    for (const change of ["total_points = 99", "inputs = '{\"x\":1}'::jsonb", "document_sha256 = repeat('c', 64)", "engine_version = 'x'", "revision = 7"]) {
+      await expect(
+        live.db.query(`update appraisal_score_snapshots set ${change} where appraisal_id = $1 and score_type = 'FINAL'`, [appraisalId])
+      ).rejects.toThrow(/final_score_snapshot_immutable/);
+    }
+    await expect(
+      live.db.query(`update appraisal_score_snapshots set superseded_reason = 'RESUBMITTED' where appraisal_id = $1`, [appraisalId])
+    ).rejects.toThrow(/final_score_snapshot_immutable|superseded_reason_check/);
+    expect(await finals()).toEqual([[1, 80.6, true, null, null]]);
+  });
+
+  it("forward moves into and through the sign-off stages keep the FINAL current", async () => {
+    for (const status of ["PENDING_SIGNOFF", "HR_REVIEW"]) {
+      await setStatus(status);
+      expect(await finals()).toEqual([[1, 80.6, true, null, null]]);
+    }
+    await setStatus("PENDING_SIGNOFF");
+  });
+
+  it("returning from PENDING_SIGNOFF (dispute, cancel, decline, expiry) supersedes it as SIGNOFF_WITHDRAWN, once", async () => {
+    await setStatus("MANAGER_REVIEW");
+    expect(await finals()).toEqual([[1, 80.6, false, "SIGNOFF_WITHDRAWN", "system:workflow"]]);
+    await expect(
+      live.db.query(`update appraisal_score_snapshots set superseded_reason = 'RESUBMITTED' where appraisal_id = $1`, [appraisalId])
+    ).rejects.toThrow(/final_score_snapshot_immutable/);
+  });
+
+  it("a resubmission adds revision 2; revision 1 stays as history", async () => {
+    await insertFinal(2, 77.4);
+    expect(await finals()).toEqual([
+      [1, 80.6, false, "SIGNOFF_WITHDRAWN", "system:workflow"],
+      [2, 77.4, true, null, null],
+    ]);
+  });
+
+  it("an agreement records the snapshot it was sent with; an unknown snapshot id is refused", async () => {
+    const current = await live.db.query<{ id: string }>(
+      `select id from appraisal_score_snapshots where appraisal_id = $1 and score_type = 'FINAL' and superseded_at is null`,
+      [appraisalId]
+    );
+    await live.db.query(
+      `insert into appraisal_agreements (appraisal_id, adobe_agreement_id, status, score_snapshot_id) values ($1, 'si-1', 'CANCELLED', $2)`,
+      [appraisalId, current.rows[0].id]
+    );
+    await expect(
+      live.db.query(
+        `insert into appraisal_agreements (appraisal_id, adobe_agreement_id, status, score_snapshot_id) values ($1, 'si-2', 'CANCELLED', gen_random_uuid())`,
+        [appraisalId]
+      )
+    ).rejects.toThrow(/foreign key/);
+  });
+
+  it("any other backwards move (here HR reopening to planning) supersedes as APPRAISAL_REOPENED", async () => {
+    await setStatus("PENDING_SIGNOFF");
+    await setStatus("HR_REVIEW");
+    await setStatus("IN_PROGRESS");
+    expect((await finals()).at(-1)).toEqual([2, 77.4, false, "APPRAISAL_REOPENED", "system:workflow"]);
+  });
+
+  it("a MIDYEAR row and other appraisals are untouched by the trigger", async () => {
+    const other = await live.db.query<{ id: string }>(`
+      insert into appraisals (cycle_id, employee_id, manager_employee_id, review_type, status)
+      select id, 'SI-MGR', 'SI-EMP', 'annual', 'PENDING_SIGNOFF' from appraisal_cycles where name = 'Integrity cycle' returning id`);
+    const otherId = other.rows[0].id;
+    await live.db.query(
+      `insert into appraisal_score_snapshots (appraisal_id, score_type, is_management_track, total_points, components, inputs, engine_version)
+       values ($1, 'FINAL', false, 70, '[]'::jsonb, '{}'::jsonb, 'v'), ($1, 'MIDYEAR', false, 60, '[]'::jsonb, '{}'::jsonb, 'v')`,
+      [otherId]
+    );
+    await setStatus("SELF_ASSESSMENT");
+    const rows = await live.db.query<{ score_type: string; current: boolean }>(
+      `select score_type, superseded_at is null as current from appraisal_score_snapshots where appraisal_id = $1 order by score_type`,
+      [otherId]
+    );
+    expect(rows.rows).toEqual([
+      { score_type: "FINAL", current: true },
+      { score_type: "MIDYEAR", current: true },
+    ]);
+    await live.db.query(`update appraisals set status = 'MANAGER_REVIEW' where id = $1`, [otherId]);
+    const after = await live.db.query<{ score_type: string; current: boolean }>(
+      `select score_type, superseded_at is null as current from appraisal_score_snapshots where appraisal_id = $1 order by score_type`,
+      [otherId]
+    );
+    expect(after.rows).toEqual([
+      { score_type: "FINAL", current: false },
+      { score_type: "MIDYEAR", current: true },
+    ]);
+  });
+
+  it("supersede_final_score_on_reopen cannot be called by anon or authenticated", async () => {
+    const privs = await live.db.query<{ grantee: string; allowed: boolean }>(
+      `select r as grantee, has_function_privilege(r, 'public.supersede_final_score_on_reopen()', 'execute') as allowed
+       from unnest(array['anon', 'authenticated']) as r order by r`
+    );
+    expect(privs.rows).toEqual([
+      { grantee: "anon", allowed: false },
+      { grantee: "authenticated", allowed: false },
+    ]);
+  });
+
+  it("workplan_items.mgr_assessment accepts only ACCEPTED, OVERRIDDEN or NULL", async () => {
+    const wp = await live.db.query<{ id: string }>(`insert into workplans (appraisal_id) values ($1) returning id`, [appraisalId]);
+    const item = (assessment: string | null) =>
+      live.db.query(
+        `insert into workplan_items (workplan_id, major_task, weight, mgr_assessment) values ($1, 'Objective', 100, $2)`,
+        [wp.rows[0].id, assessment]
+      );
+    await item("ACCEPTED");
+    await item("OVERRIDDEN");
+    await item(null);
+    await expect(item("accepted")).rejects.toThrow(/workplan_items_mgr_assessment_check/);
   });
 });
 
