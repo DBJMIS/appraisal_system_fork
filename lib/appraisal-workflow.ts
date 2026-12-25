@@ -1,24 +1,34 @@
 /**
- * Appraisal workflow: transition rules.
- * PENDING_APPROVAL → IN_PROGRESS on workplan approval; IN_PROGRESS → SELF_ASSESSMENT when employee starts self-assessment.
+ * Appraisal workflow: transition rules and the single status writer.
+ * The authoritative specification is docs/workflow-control-matrix.md.
  */
 
 import type { AppraisalStatus } from "@/types/appraisal";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { statusConfig } from "@/lib/appraisal-status-display";
 
+const label = (status: string | null | undefined) => statusConfig[String(status ?? "")]?.label ?? String(status ?? "");
+
+/** Must equal public.appraisal_transition_allowed() in migration 0082 (tests/static/workflow-guards.test.ts). */
 export const VALID_TRANSITIONS: Record<AppraisalStatus, AppraisalStatus[]> = {
-  DRAFT: ["PENDING_APPROVAL"],
-  PENDING_APPROVAL: ["IN_PROGRESS", "DRAFT"],
-  IN_PROGRESS: ["SELF_ASSESSMENT"],
-  SELF_ASSESSMENT: ["MANAGER_REVIEW"],
+  DRAFT: ["PENDING_APPROVAL", "CANCELLED"],
+  PENDING_APPROVAL: ["IN_PROGRESS", "DRAFT", "CANCELLED"],
+  IN_PROGRESS: ["SELF_ASSESSMENT", "DRAFT", "CANCELLED"],
+  SELF_ASSESSMENT: ["MANAGER_REVIEW", "CANCELLED"],
   SUBMITTED: ["MANAGER_REVIEW"],
-  MANAGER_REVIEW: ["SELF_ASSESSMENT", "PENDING_SIGNOFF"],
+  MANAGER_REVIEW: ["SELF_ASSESSMENT", "PENDING_SIGNOFF", "CANCELLED"],
   PENDING_SIGNOFF: ["HR_REVIEW", "MANAGER_REVIEW"],
-  // deprecated - retained for legacy records only
+  // legacy records only: nothing moves an appraisal into HOD_REVIEW
   HOD_REVIEW: ["HR_REVIEW"],
   HR_REVIEW: ["COMPLETE"],
   COMPLETE: [],
+  CANCELLED: [],
 };
+
+/** Off until the business confirms when an appraisal may be cancelled (docs/workflow-control-matrix.md, policy 2). */
+export function isAppraisalCancellationEnabled(): boolean {
+  return process.env.APPRAISAL_CANCELLATION_ENABLED === "true";
+}
 
 export class InvalidAppraisalTransitionError extends Error {
   readonly code = "INVALID_APPRAISAL_TRANSITION";
@@ -33,104 +43,116 @@ export class InvalidAppraisalTransitionError extends Error {
   }
 }
 
-export function assertTransition(
-  current: AppraisalStatus,
-  next: AppraisalStatus
-): void {
-  const allowed = VALID_TRANSITIONS[current];
-  if (!allowed?.includes(next)) {
-    throw new InvalidAppraisalTransitionError(current, next);
+export function isValidTransition(current: AppraisalStatus | string, next: AppraisalStatus | string): boolean {
+  return (VALID_TRANSITIONS[current as AppraisalStatus] ?? []).includes(next as AppraisalStatus);
+}
+
+export function assertTransition(current: AppraisalStatus, next: AppraisalStatus): void {
+  if (!isValidTransition(current, next)) throw new InvalidAppraisalTransitionError(current, next);
+}
+
+export interface TransitionOptions {
+  /**
+   * The status the caller validated against. The database refuses the change if the appraisal has moved since,
+   * so a stale page or a repeated request can never apply a transition twice.
+   */
+  expectedFrom: AppraisalStatus;
+  /** Extra context stored in appraisal_audit.detail. */
+  detail?: Record<string, unknown>;
+  /** Only on entering IN_PROGRESS: the management track to freeze for the rest of the cycle. */
+  managementTrack?: boolean;
+}
+
+export type TransitionErrorCode =
+  | "NOT_FOUND"
+  | "STATUS_MISMATCH"
+  | "CONFLICT"
+  | "INVALID_TRANSITION"
+  | "WORKFLOW_UNAVAILABLE"
+  | "DB_ERROR";
+
+export type TransitionResult = { error: string | null; code?: TransitionErrorCode; current?: string | null };
+
+/** HTTP status for a refused transition. */
+export function transitionHttpStatus(code: TransitionErrorCode | undefined): number {
+  switch (code) {
+    case "NOT_FOUND":
+      return 404;
+    case "WORKFLOW_UNAVAILABLE":
+      return 503;
+    case "DB_ERROR":
+      return 500;
+    default:
+      return 409;
   }
 }
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-export interface TransitionOptions {
-  /** Only transition from this status; any other current status returns STATUS_MISMATCH instead of throwing. */
-  expectedFrom?: AppraisalStatus;
-  /** Extra context stored in appraisal_audit.detail. */
-  detail?: Record<string, unknown>;
-}
-
-export type TransitionErrorCode = "NOT_FOUND" | "STATUS_MISMATCH" | "CONFLICT" | "DB_ERROR";
+const MISSING_FUNCTION_CODES = new Set(["PGRST202", "42883"]);
 
 /**
- * `userId` is a user/employee id, or a non-UUID system actor such as "system:e-signature".
- * appraisal_audit.actor_id is a UUID column, so system actors are stored in detail.actor instead.
+ * The only code that changes appraisals.status. Runs public.transition_appraisal_status (migration 0082), which
+ * changes the status and writes the timeline and audit rows in one transaction.
+ *
+ * `actor` is a user/employee id, or a non-UUID system actor such as "system:e-signature" (kept in detail.actor).
+ * Authorisation is the caller's job; this function only enforces that the move is legal and current.
  */
 export async function transitionStatus(
   supabase: SupabaseClient,
   appraisalId: string,
   toStatus: AppraisalStatus,
-  userId: string,
-  note?: string,
-  options: TransitionOptions = {}
-): Promise<{ error: string | null; code?: TransitionErrorCode }> {
-  const { data: row, error: fetchErr } = await supabase
-    .from("appraisals")
-    .select("status")
-    .eq("id", appraisalId)
-    .single();
-
-  if (fetchErr || !row) {
-    return { error: "Appraisal not found", code: "NOT_FOUND" };
+  actor: string,
+  note: string | undefined,
+  options: TransitionOptions
+): Promise<TransitionResult> {
+  const { expectedFrom } = options;
+  if (!isValidTransition(expectedFrom, toStatus)) {
+    return {
+      error: `An appraisal cannot move from ${label(expectedFrom)} to ${label(toStatus)}.`,
+      code: "INVALID_TRANSITION",
+      current: expectedFrom,
+    };
   }
 
-  const fromStatus = (row.status as string) as AppraisalStatus;
-  if (options.expectedFrom && fromStatus !== options.expectedFrom) {
-    return { error: `Appraisal is ${fromStatus}, not ${options.expectedFrom}.`, code: "STATUS_MISMATCH" };
-  }
-  assertTransition(fromStatus, toStatus);
+  const { data, error } = await supabase.rpc("transition_appraisal_status", {
+    p_appraisal_id: appraisalId,
+    p_expected_from: expectedFrom,
+    p_to_status: toStatus,
+    p_actor: actor,
+    p_note: note?.trim() ? note.trim() : null,
+    p_detail: options.detail ?? null,
+    p_management_track: options.managementTrack ?? null,
+  });
 
-  const updatePayload: Record<string, unknown> = { status: toStatus };
-  if (toStatus === "SUBMITTED" || toStatus === "MANAGER_REVIEW") updatePayload.submitted_at = new Date().toISOString();
-  if (toStatus === "PENDING_SIGNOFF") updatePayload.manager_completed_at = new Date().toISOString();
-  if (toStatus === "COMPLETE") updatePayload.hr_closed_at = new Date().toISOString();
-
-  // Conditional on the status just read, so a concurrent or repeated request cannot apply the same transition twice.
-  const { data: updated, error: updateErr } = await supabase
-    .from("appraisals")
-    .update(updatePayload)
-    .eq("id", appraisalId)
-    .eq("status", fromStatus)
-    .select("id");
-
-  if (updateErr) {
-    console.error("[appraisal-workflow] status update failed", { appraisalId, toStatus, code: updateErr.code });
+  if (error) {
+    if (MISSING_FUNCTION_CODES.has(String(error.code ?? ""))) {
+      console.error("[appraisal-workflow] transition_appraisal_status is missing; apply migration 0082");
+      return {
+        error: "Workflow changes are unavailable until the database update (migration 0082) is applied. Contact the system administrator.",
+        code: "WORKFLOW_UNAVAILABLE",
+      };
+    }
+    console.error("[appraisal-workflow] status transition failed", { appraisalId, toStatus, code: error.code });
     return { error: "Could not update the appraisal status. Please try again.", code: "DB_ERROR" };
   }
-  if (!updated || updated.length === 0) {
-    return { error: "This appraisal was updated by someone else. Refresh the page and try again.", code: "CONFLICT" };
-  }
 
-  const { error: timelineErr } = await supabase.from("appraisal_timeline").insert({
-    appraisal_id: appraisalId,
-    from_status: fromStatus,
-    to_status: toStatus,
-    changed_by: userId,
-    note: note ?? null,
-  });
-  if (timelineErr) {
-    console.error("[appraisal-workflow] timeline insert failed", { appraisalId, toStatus, code: timelineErr.code });
+  const result = (data ?? {}) as { ok?: boolean; code?: string; current?: string | null };
+  if (result.ok) return { error: null };
+  switch (result.code) {
+    case "NOT_FOUND":
+      return { error: "Appraisal not found", code: "NOT_FOUND" };
+    case "INVALID_TRANSITION":
+      return {
+        error: `An appraisal cannot move from ${label(result.current ?? expectedFrom)} to ${label(toStatus)}.`,
+        code: "INVALID_TRANSITION",
+        current: result.current,
+      };
+    default:
+      return {
+        error: `This appraisal was updated by someone else${result.current ? ` and is now in ${label(result.current)}` : ""}. Refresh the page and try again.`,
+        code: "STATUS_MISMATCH",
+        current: result.current ?? null,
+      };
   }
-
-  const auditSummary = (note && note.trim()) ? note.trim() : `${fromStatus} → ${toStatus}`;
-  const isUserActor = UUID_PATTERN.test(userId);
-  const auditRow: Record<string, unknown> = {
-    appraisal_id: appraisalId,
-    action_type: "status_change",
-    actor_id: isUserActor ? userId : null,
-    summary: auditSummary,
-  };
-  if (!isUserActor || options.detail) {
-    auditRow.detail = { actor: userId, from_status: fromStatus, to_status: toStatus, ...options.detail };
-  }
-  const { error: auditErr } = await supabase.from("appraisal_audit").insert(auditRow);
-  if (auditErr) {
-    console.error("[appraisal-workflow] audit insert failed", { appraisalId, toStatus, code: auditErr.code });
-  }
-
-  return { error: null };
 }
 
 export type WorkflowRole = "EMPLOYEE" | "MANAGER" | "HOD" | "HR";
@@ -143,6 +165,7 @@ export type EditableField =
   | "manager_rating"
   | "manager_comments";
 
+/** Client-side mirror of the field locks in lib/appraisal-access.ts, used only to enable controls. */
 export function canEditField(
   field: EditableField,
   status: AppraisalStatus,

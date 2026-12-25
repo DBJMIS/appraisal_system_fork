@@ -1,6 +1,95 @@
+import { isValidTransition } from "@/lib/appraisal-workflow";
+
 type Row = Record<string, unknown>;
 type Result = { data: unknown; error: { message: string; code?: string } | null; count?: number | null };
 type Filter = (row: Row) => boolean;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Same behaviour as public.transition_appraisal_status (migration 0082), on the in-memory tables. */
+function fakeTransition(args: Record<string, unknown>, db: FakeSupabase): Result {
+  const actor = String(args.p_actor ?? "").trim();
+  if (!actor) return { data: null, error: { code: "P0001", message: "TRANSITION_ACTOR_REQUIRED" } };
+  const row = (db.tables.appraisals ?? []).find((r) => r.id === args.p_appraisal_id);
+  if (!row) return { data: { ok: false, code: "NOT_FOUND" }, error: null };
+  const from = row.status as string;
+  const to = String(args.p_to_status);
+  if (from !== args.p_expected_from) return { data: { ok: false, code: "STATUS_MISMATCH", current: from }, error: null };
+  if (!isValidTransition(from, to)) return { data: { ok: false, code: "INVALID_TRANSITION", current: from }, error: null };
+  const now = new Date().toISOString();
+  const update: Row = { status: to, updated_at: now };
+  if (to === "SUBMITTED" || to === "MANAGER_REVIEW") update.submitted_at = now;
+  if (to === "PENDING_SIGNOFF") update.manager_completed_at = now;
+  if (to === "COMPLETE") update.hr_closed_at = now;
+  if (to === "IN_PROGRESS" && args.p_management_track != null) {
+    update.management_track = args.p_management_track;
+    update.management_track_frozen_at = now;
+  }
+  if (to === "DRAFT") {
+    update.management_track = null;
+    update.management_track_frozen_at = null;
+    db.tables.appraisal_approvals = (db.tables.appraisal_approvals ?? []).filter((a) => a.appraisal_id !== row.id);
+  }
+  Object.assign(row, update);
+  db.writes.push({ table: "appraisals", op: "update", payload: update });
+  const note = typeof args.p_note === "string" && args.p_note.trim() ? args.p_note.trim() : null;
+  (db.tables.appraisal_timeline ??= []).push({
+    id: db.newId(), appraisal_id: row.id, from_status: from, to_status: to, changed_by: actor, changed_at: now, note,
+  });
+  (db.tables.appraisal_audit ??= []).push({
+    id: db.newId(),
+    appraisal_id: row.id,
+    action_type: "status_change",
+    actor_id: UUID.test(actor) ? actor : null,
+    acted_at: now,
+    summary: note ?? `${from} → ${to}`,
+    detail: { actor, from_status: from, to_status: to, ...((args.p_detail as Row | null) ?? {}) },
+  });
+  return { data: { ok: true, from, to }, error: null };
+}
+
+/** Same behaviour as public.reassign_appraisal_supervisor (migration 0082). */
+function fakeReassign(args: Record<string, unknown>, db: FakeSupabase): Result {
+  const actor = String(args.p_actor ?? "").trim();
+  const reason = String(args.p_reason ?? "").trim();
+  if (!actor) return { data: null, error: { code: "P0001", message: "REASSIGN_ACTOR_REQUIRED" } };
+  if (!reason) return { data: null, error: { code: "P0001", message: "REASSIGN_REASON_REQUIRED" } };
+  const row = (db.tables.appraisals ?? []).find((r) => r.id === args.p_appraisal_id);
+  if (!row) return { data: { ok: false, code: "NOT_FOUND" }, error: null };
+  const current = (row.manager_employee_id as string | null) ?? null;
+  if (current !== ((args.p_expected_manager as string | null) ?? null)) {
+    return { data: { ok: false, code: "STATUS_MISMATCH", current_manager: current }, error: null };
+  }
+  if (["PENDING_SIGNOFF", "COMPLETE", "CANCELLED"].includes(row.status as string)) {
+    return { data: { ok: false, code: "INVALID_STAGE", status: row.status }, error: null };
+  }
+  if ((db.tables.appraisal_agreements ?? []).some((a) => a.appraisal_id === row.id && a.status === "OUT_FOR_SIGNATURE")) {
+    return { data: { ok: false, code: "AGREEMENT_OPEN" }, error: null };
+  }
+  const next = (args.p_new_manager as string | null) ?? null;
+  if (!next || next === row.employee_id || next === current) return { data: { ok: false, code: "INVALID_SUPERVISOR" }, error: null };
+  if (!(db.tables.employees ?? []).some((e) => e.employee_id === next)) return { data: { ok: false, code: "UNKNOWN_EMPLOYEE" }, error: null };
+  const now = new Date().toISOString();
+  row.manager_employee_id = next;
+  db.writes.push({ table: "appraisals", op: "update", payload: { manager_employee_id: next } });
+  let revoked = 0;
+  for (const d of db.tables.appraisal_delegations ?? []) {
+    if (d.appraisal_id === row.id && d.revoked_at == null) {
+      Object.assign(d, { revoked_at: now, revoked_by: actor, revoke_reason: "Supervisor reassigned" });
+      revoked++;
+    }
+  }
+  (db.tables.appraisal_audit ??= []).push({
+    id: db.newId(),
+    appraisal_id: row.id,
+    action_type: "supervisor_reassigned",
+    actor_id: UUID.test(actor) ? actor : null,
+    acted_at: now,
+    summary: `Supervisor reassigned by HR: ${reason}`,
+    detail: { actor, from_manager: current, to_manager: next, reason, status: row.status, revoked_delegations: revoked },
+  });
+  return { data: { ok: true, from_manager: current, to_manager: next, revoked_delegations: revoked }, error: null };
+}
 
 /**
  * Minimal in-memory stand-in for the supabase-js query builder, covering the calls
@@ -11,7 +100,10 @@ export class FakeSupabase {
   /** Every insert/update/upsert/delete issued, in order. */
   writes: { table: string; op: "insert" | "update" | "upsert" | "delete"; payload: unknown }[] = [];
   /** Stand-ins for database functions called through supabase.rpc(). */
-  rpcHandlers: Record<string, (args: Record<string, unknown>, db: FakeSupabase) => Result> = {};
+  rpcHandlers: Record<string, (args: Record<string, unknown>, db: FakeSupabase) => Result> = {
+    transition_appraisal_status: fakeTransition,
+    reassign_appraisal_supervisor: fakeReassign,
+  };
   rpcCalls: { name: string; args: Record<string, unknown> }[] = [];
   private uniques: Record<string, string[][]>;
   private nextId = 1;
@@ -191,7 +283,7 @@ class FakeQuery implements PromiseLike<Result> {
       for (const p of list) {
         const row = { id: this.db.newId(), ...p };
         const clash = this.db.violatesUnique(this.table, row);
-        if (clash) return { data: null, error: { message: clash } };
+        if (clash) return { data: null, error: { code: "23505", message: clash } };
         this.db.tables[this.table].push(row);
         this.inserted.push(row);
       }
@@ -207,7 +299,7 @@ class FakeQuery implements PromiseLike<Result> {
         }
         const row = { id: this.db.newId(), ...p };
         const clash = this.db.violatesUnique(this.table, row);
-        if (clash) return { data: null, error: { message: clash } };
+        if (clash) return { data: null, error: { code: "23505", message: clash } };
         this.db.tables[this.table].push(row);
       }
       return { data: null, error: null };
@@ -217,7 +309,7 @@ class FakeQuery implements PromiseLike<Result> {
       for (const row of matched) {
         const next = { ...row, ...(this.payload as Row) };
         const clash = this.db.violatesUnique(this.table, next, row);
-        if (clash) return { data: null, error: { message: clash } };
+        if (clash) return { data: null, error: { code: "23505", message: clash } };
         Object.assign(row, this.payload);
       }
       return { data: this.returning ? matched.map((r) => this.project(r)) : null, error: null };

@@ -50,11 +50,11 @@ describe("fresh replay of the migration chain", () => {
 });
 
 describe("core schema produced by the chain", () => {
-  it("appraisals.status CHECK allows exactly the application statuses plus CANCELLED", () => {
+  it("appraisals.status CHECK allows exactly the application statuses (CANCELLED included)", () => {
     const check = liveSchema.constraints.find((c) => c.table_name === "appraisals" && c.name === "appraisals_status_check");
     expect(check).toBeDefined();
     const allowed = [...String(check!.definition).matchAll(/'([A-Z_]+)'::text/g)].map((m) => m[1]).sort();
-    expect(allowed).toEqual([...APPRAISAL_STATUS, "CANCELLED"].sort());
+    expect(allowed).toEqual([...APPRAISAL_STATUS].sort());
   });
 
   it.each([
@@ -115,7 +115,7 @@ describe("core schema produced by the chain", () => {
     ["appraisals", /UNIQUE INDEX idx_appraisals_one_per_employee_per_cycle .*\(employee_id, cycle_id\) WHERE \(status <> 'CANCELLED'::text\)/],
     ["appraisal_approvals", /UNIQUE INDEX .*\(appraisal_id, role\)/],
     ["appraisal_agreements", /UNIQUE INDEX .*\(adobe_agreement_id\)/],
-    ["appraisal_delegations", /UNIQUE INDEX .*\(appraisal_id\)/],
+    ["appraisal_delegations", /UNIQUE INDEX appraisal_delegations_one_active .*\(appraisal_id\) WHERE \(revoked_at IS NULL\)/],
     ["workplans", /UNIQUE INDEX .*\(appraisal_id\)/],
     ["appraisal_factor_ratings", /UNIQUE INDEX .*\(appraisal_id, factor_id\)/],
     ["employees", /UNIQUE INDEX .*\(employee_id\)/],
@@ -1220,6 +1220,195 @@ describe("atomic user administration (0081)", () => {
       { grantee: "authenticated", allowed: false },
       { grantee: "service_role", allowed: true },
     ]);
+  });
+});
+
+describe("workflow integrity (0082) on synthetic rows", () => {
+  const ACTOR = "00000000-0000-4000-8000-0000000000c1";
+  let appraisalId: string;
+  const transition = (from: string, to: string, actor = ACTOR, track: boolean | null = null) =>
+    live.db
+      .query<{ r: { ok: boolean; code?: string; current?: string } }>(
+        `select transition_appraisal_status($1, $2, $3, $4, 'synthetic', '{"source":"test"}'::jsonb, $5) as r`,
+        [appraisalId, from, to, actor, track]
+      )
+      .then((res) => res.rows[0].r);
+  const row = () =>
+    live.db
+      .query<{ status: string; management_track: boolean | null; submitted_at: string | null; manager_employee_id: string | null }>(
+        `select status, management_track, submitted_at, manager_employee_id from appraisals where id = $1`,
+        [appraisalId]
+      )
+      .then((r) => r.rows[0]);
+  const count = (table: string) =>
+    live.db.query<{ n: number }>(`select count(*)::int as n from ${table} where appraisal_id = $1`, [appraisalId]).then((r) => r.rows[0].n);
+  const reassign = (expected: string | null, next: string | null, reason = "Supervisor left the division") =>
+    live.db
+      .query<{ r: { ok: boolean; code?: string; revoked_delegations?: number } }>(
+        `select reassign_appraisal_supervisor($1, $2, $3, $4, $5) as r`,
+        [appraisalId, expected, next, ACTOR, reason]
+      )
+      .then((res) => res.rows[0].r);
+
+  beforeAll(async () => {
+    await live.db.exec(`
+      insert into employees (employee_id, full_name) values ('WF-EMP', 'Workflow Employee'), ('WF-MGR', 'Workflow Manager'), ('WF-MGR2', 'New Manager');
+      insert into appraisal_cycles (name, cycle_type, fiscal_year, start_date, end_date, status)
+        values ('Workflow cycle', 'annual', '2033', '2033-01-01', '2033-12-31', 'open');
+    `);
+    const appraisal = await live.db.query<{ id: string }>(`
+      insert into appraisals (cycle_id, employee_id, manager_employee_id, review_type)
+      select id, 'WF-EMP', 'WF-MGR', 'annual' from appraisal_cycles where name = 'Workflow cycle' returning id`);
+    appraisalId = appraisal.rows[0].id;
+  });
+
+  it.each([
+    "transition_appraisal_status(uuid, text, text, text, text, jsonb, boolean)",
+    "reassign_appraisal_supervisor(uuid, text, text, text, text)",
+    "appraisal_transition_allowed(text, text)",
+  ])("%s is executable by the service role only", async (signature) => {
+    const privs = await live.db.query<{ grantee: string; allowed: boolean }>(
+      `select r as grantee, has_function_privilege(r, $1, 'execute') as allowed
+       from unnest(array['anon', 'authenticated', 'service_role']) as r order by r`,
+      [`public.${signature}`]
+    );
+    expect(privs.rows).toEqual([
+      { grantee: "anon", allowed: false },
+      { grantee: "authenticated", allowed: false },
+      { grantee: "service_role", allowed: true },
+    ]);
+  });
+
+  it("the legacy workplan functions can no longer be called by anon or authenticated", async () => {
+    for (const fn of ["approve_workplan(uuid, text)", "reject_workplan(uuid, text, text)", "submit_workplan_for_approval(uuid, text)"]) {
+      const exists = await live.db.query<{ p: string | null }>(`select to_regprocedure($1)::text as p`, [`public.${fn}`]);
+      if (!exists.rows[0].p) continue;
+      const privs = await live.db.query<{ anon: boolean; auth: boolean }>(
+        `select has_function_privilege('anon', $1, 'execute') as anon, has_function_privilege('authenticated', $1, 'execute') as auth`,
+        [`public.${fn}`]
+      );
+      expect(privs.rows[0]).toEqual({ anon: false, auth: false });
+    }
+  });
+
+  it("refuses a stale expected status and changes nothing", async () => {
+    const before = await count("appraisal_timeline");
+    expect(await transition("PENDING_APPROVAL", "IN_PROGRESS")).toMatchObject({ ok: false, code: "STATUS_MISMATCH", current: "DRAFT" });
+    expect((await row()).status).toBe("DRAFT");
+    expect(await count("appraisal_timeline")).toBe(before);
+  });
+
+  it("refuses a pair outside the transition table", async () => {
+    expect(await transition("DRAFT", "COMPLETE")).toMatchObject({ ok: false, code: "INVALID_TRANSITION" });
+    expect((await row()).status).toBe("DRAFT");
+  });
+
+  it("requires an actor", async () => {
+    await expect(transition("DRAFT", "PENDING_APPROVAL", " ")).rejects.toThrow(/TRANSITION_ACTOR_REQUIRED/);
+  });
+
+  it("changes the status and writes the timeline and audit rows together", async () => {
+    const [t, a] = [await count("appraisal_timeline"), await count("appraisal_audit")];
+    expect(await transition("DRAFT", "PENDING_APPROVAL")).toMatchObject({ ok: true });
+    expect((await row()).status).toBe("PENDING_APPROVAL");
+    expect(await count("appraisal_timeline")).toBe(t + 1);
+    expect(await count("appraisal_audit")).toBe(a + 1);
+    const audit = await live.db.query<{ actor_id: string; detail: Record<string, unknown> }>(
+      `select actor_id, detail from appraisal_audit where appraisal_id = $1 order by acted_at desc limit 1`,
+      [appraisalId]
+    );
+    expect(audit.rows[0]).toMatchObject({
+      actor_id: ACTOR,
+      detail: { actor: ACTOR, from_status: "DRAFT", to_status: "PENDING_APPROVAL", source: "test" },
+    });
+  });
+
+  it("a second identical request is refused rather than applied twice", async () => {
+    const t = await count("appraisal_timeline");
+    expect(await transition("DRAFT", "PENDING_APPROVAL")).toMatchObject({ ok: false, code: "STATUS_MISMATCH" });
+    expect(await count("appraisal_timeline")).toBe(t);
+  });
+
+  it("rolls the status back when the audit row cannot be written", async () => {
+    await live.db.exec(`
+      create or replace function test_block_audit() returns trigger language plpgsql as $$ begin raise exception 'audit unavailable'; end $$;
+      create trigger test_block_audit before insert on appraisal_audit for each row execute function test_block_audit();
+    `);
+    try {
+      const t = await count("appraisal_timeline");
+      await expect(transition("PENDING_APPROVAL", "IN_PROGRESS", ACTOR, true)).rejects.toThrow(/audit unavailable/);
+      expect((await row()).status).toBe("PENDING_APPROVAL");
+      expect(await count("appraisal_timeline")).toBe(t);
+    } finally {
+      await live.db.exec(`drop trigger test_block_audit on appraisal_audit; drop function test_block_audit();`);
+    }
+  });
+
+  it("freezes the management track on approval and clears it with the approvals on return to Draft", async () => {
+    await live.db.query(
+      `insert into appraisal_approvals (appraisal_id, approved_by, role) values ($1, gen_random_uuid(), 'EMPLOYEE'), ($1, gen_random_uuid(), 'MANAGER')`,
+      [appraisalId]
+    );
+    expect(await transition("PENDING_APPROVAL", "IN_PROGRESS", ACTOR, true)).toMatchObject({ ok: true });
+    expect((await row()).management_track).toBe(true);
+    expect(await count("appraisal_approvals")).toBe(2);
+    expect(await transition("IN_PROGRESS", "DRAFT")).toMatchObject({ ok: true });
+    expect(await row()).toMatchObject({ status: "DRAFT", management_track: null });
+    expect(await count("appraisal_approvals")).toBe(0);
+  });
+
+  it("keeps revoked delegations as history and allows one active delegation", async () => {
+    const add = () =>
+      live.db.query(
+        `insert into appraisal_delegations (appraisal_id, delegated_by, delegated_to, delegated_to_name) values ($1, gen_random_uuid(), gen_random_uuid(), 'Delegate')`,
+        [appraisalId]
+      );
+    await add();
+    await expect(add()).rejects.toThrow(/appraisal_delegations_one_active/);
+    await live.db.query(`update appraisal_delegations set revoked_at = now(), revoked_by = 'test' where appraisal_id = $1`, [appraisalId]);
+    await add();
+    expect(await count("appraisal_delegations")).toBe(2);
+  });
+
+  it("reassignment refuses a stale supervisor, self-supervision and unknown employees", async () => {
+    expect(await reassign("SOMEONE-ELSE", "WF-MGR2")).toMatchObject({ ok: false, code: "STATUS_MISMATCH" });
+    expect(await reassign("WF-MGR", "WF-EMP")).toMatchObject({ ok: false, code: "INVALID_SUPERVISOR" });
+    expect(await reassign("WF-MGR", "WF-MGR")).toMatchObject({ ok: false, code: "INVALID_SUPERVISOR" });
+    expect(await reassign("WF-MGR", "NOBODY")).toMatchObject({ ok: false, code: "UNKNOWN_EMPLOYEE" });
+    await expect(reassign("WF-MGR", "WF-MGR2", "  ")).rejects.toThrow(/REASSIGN_REASON_REQUIRED/);
+    expect((await row()).manager_employee_id).toBe("WF-MGR");
+  });
+
+  it("reassignment is refused while an agreement is open", async () => {
+    await live.db.query(`insert into appraisal_agreements (appraisal_id, adobe_agreement_id) values ($1, 'wf-open')`, [appraisalId]);
+    expect(await reassign("WF-MGR", "WF-MGR2")).toMatchObject({ ok: false, code: "AGREEMENT_OPEN" });
+    await live.db.query(`update appraisal_agreements set status = 'CANCELLED' where adobe_agreement_id = 'wf-open'`);
+  });
+
+  it("reassigns, revokes the active delegation and audits in one step", async () => {
+    const audits = await count("appraisal_audit");
+    expect(await reassign("WF-MGR", "WF-MGR2")).toMatchObject({ ok: true, revoked_delegations: 1 });
+    expect((await row()).manager_employee_id).toBe("WF-MGR2");
+    const active = await live.db.query<{ n: number }>(
+      `select count(*)::int as n from appraisal_delegations where appraisal_id = $1 and revoked_at is null`,
+      [appraisalId]
+    );
+    expect(active.rows[0].n).toBe(0);
+    expect(await count("appraisal_audit")).toBe(audits + 1);
+  });
+
+  it("assigns a supervisor to a managerless appraisal (expected NULL)", async () => {
+    await live.db.query(`update appraisals set manager_employee_id = null where id = $1`, [appraisalId]);
+    expect(await reassign(null, "WF-MGR")).toMatchObject({ ok: true });
+    expect((await row()).manager_employee_id).toBe("WF-MGR");
+  });
+
+  it("a completed appraisal cannot be reassigned and nothing leaves COMPLETE", async () => {
+    await live.db.query(`update appraisals set status = 'COMPLETE' where id = $1`, [appraisalId]);
+    expect(await reassign("WF-MGR", "WF-MGR2")).toMatchObject({ ok: false, code: "INVALID_STAGE" });
+    for (const to of ["DRAFT", "HR_REVIEW", "CANCELLED", "MANAGER_REVIEW"]) {
+      expect(await transition("COMPLETE", to)).toMatchObject({ ok: false, code: "INVALID_TRANSITION" });
+    }
   });
 });
 

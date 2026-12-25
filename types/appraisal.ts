@@ -12,10 +12,12 @@ export const APPRAISAL_STATUS = [
   "SUBMITTED",
   "MANAGER_REVIEW",
   "PENDING_SIGNOFF",
-  // deprecated - skipped in workflow
+  // legacy records only: nothing moves an appraisal into HOD_REVIEW
   "HOD_REVIEW",
   "HR_REVIEW",
   "COMPLETE",
+  // HR cancellation; off until the business confirms the rules (APPRAISAL_CANCELLATION_ENABLED)
+  "CANCELLED",
 ] as const;
 
 export type AppraisalStatus = (typeof APPRAISAL_STATUS)[number];

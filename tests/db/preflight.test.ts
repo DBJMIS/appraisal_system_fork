@@ -78,7 +78,7 @@ describe("pre-flight against a database with every migration applied", () => {
   });
 
   it("reports every migration from 0069 onwards as applied", () => {
-    for (const v of ["0069", "0070", "0071", "0072", "0073", "0074", "0075", "0076", "0077", "0078", "0079", "0080", "0081"]) {
+    for (const v of ["0069", "0070", "0071", "0072", "0073", "0074", "0075", "0076", "0077", "0078", "0079", "0080", "0081", "0082"]) {
       expect(byId(rows, `A6-${v}`)).toMatchObject({ result: "PASS", detail: `${v}: applied` });
     }
   });
@@ -100,6 +100,11 @@ describe("pre-flight against a database with every migration applied", () => {
     const failures = rows.filter((r) => r.area === "data" && r.result === "FAIL").map((r) => r.check_id);
     const admins = byId(rows, "D10");
     expect(failures).toEqual(admins.result === "FAIL" ? ["D10"] : []);
+  });
+
+  it("counts appraisals HR could not finalise and unfrozen management tracks", async () => {
+    expect(byId(rows, "D16")).toMatchObject({ result: "PASS", detail: expect.stringMatching(/^0 appraisal/) });
+    expect(byId(rows, "D17")).toMatchObject({ result: "PASS", detail: expect.stringMatching(/^0 appraisal/) });
   });
 
   it("leaves the database unchanged", async () => {
@@ -134,7 +139,7 @@ describe("pre-flight against a database at 0068 with Supabase migration history"
     await db?.close();
   });
 
-  it("passes the baseline and lists 0069-0081 as pending, not failed", () => {
+  it("passes the baseline and lists 0069-0082 as pending, not failed", () => {
     expect(byId(rows, "A1").result).toBe("PASS");
     expect(byId(rows, "A2").result).toBe("PASS");
     expect(byId(rows, "A3").result).toBe("WARN");
@@ -143,6 +148,10 @@ describe("pre-flight against a database at 0068 with Supabase migration history"
     expect(byId(rows, "A4").result).toBe("PASS");
     expect(byId(rows, "A6-0070")).toMatchObject({ result: "WARN", detail: "0070: not applied yet" });
     expect(byId(rows, "A6-0081")).toMatchObject({ result: "WARN", detail: "0081: not applied yet" });
+    expect(byId(rows, "A3").detail).toContain("0082");
+    expect(byId(rows, "A6-0082")).toMatchObject({ result: "WARN", detail: "0082: not applied yet" });
+    expect(byId(rows, "D16").result).toBe("PASS");
+    expect(byId(rows, "D17").detail).toContain("0082 not applied");
   });
 
   it("explains the absent pre-0080 and pre-0081 objects instead of failing", () => {

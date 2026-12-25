@@ -24,7 +24,7 @@ begin transaction isolation level repeatable read read only;
 with
 -- ---------- migration history ----------
 expected as (
-  select lpad(n::text, 4, '0') as version, n from generate_series(1, 81) n
+  select lpad(n::text, 4, '0') as version, n from generate_series(1, 82) n
 ),
 mig as (
   select to_regclass('supabase_migrations.schema_migrations') is not null as present
@@ -58,7 +58,8 @@ markers(version, kind, tbl, obj) as (
     ('0078', 'column',   'appraisal_cycles',          'reminder_days_before'),
     ('0079', 'index',    'appraisal_agreements',      'appraisal_agreements_one_open_per_appraisal'),
     ('0080', 'column',   'app_users',                 'roles'),
-    ('0081', 'function', null,                        'admin_update_app_user')
+    ('0081', 'function', null,                        'admin_update_app_user'),
+    ('0082', 'function', null,                        'transition_appraisal_status')
 ),
 marker_state as (
   select m.version,
@@ -99,10 +100,10 @@ checks(check_id, area, result, detail) as (
   select 'A3', 'migrations',
     case when not (select present from mig) then 'WARN'
          when exists (select 1 from missing where n > 68) then 'WARN' else 'PASS' end,
-    case when not (select present from mig) then 'Versions 0069-0081 cannot be verified (no history table); rely on the A6 object checks'
+    case when not (select present from mig) then 'Versions 0069-0082 cannot be verified (no history table); rely on the A6 object checks'
          else coalesce('Pending in this release (expected before deployment, must be empty afterwards): '
              || (select string_agg(version, ', ' order by version) from missing where n > 68),
-             'Versions 0069-0081 all recorded') end
+             'Versions 0069-0082 all recorded') end
   union all
   select 'A4', 'migrations',
     case when exists (select 1 from applied a where a.v not in (select ltrim(version, '0') from expected))
@@ -383,6 +384,25 @@ checks(check_id, area, result, detail) as (
   from unnest(array['user_signatures', 'workplan_change_requests', 'workplan_item_change_proposals', 'development_profiles',
                     'development_skills', 'career_aspirations', 'appraisal_section_scores', 'appraisal_recommendations',
                     'appraisal_signoffs', 'rating_bands', 'reporting_lines', 'appraisal_delegations']) t
+  union all
+  select 'D16', 'data',
+    case when n > 0 then 'WARN' else 'PASS' end,
+    n || ' appraisal(s) in HR_REVIEW without both workplan approvals and without an approved workplan (HR cannot finalise them after 0082: APPROVALS_MISSING)'
+  from (select count(*) as n from public.appraisals a
+        where a.status::text = 'HR_REVIEW'
+          and (select count(distinct upper(p.role::text)) from public.appraisal_approvals p
+               where p.appraisal_id = a.id and upper(p.role::text) in ('EMPLOYEE', 'MANAGER')) < 2
+          and not exists (select 1 from public.workplans w where w.appraisal_id = a.id and lower(w.status::text) = 'approved')) x
+  union all
+  select 'D17', 'data', 'PASS',
+    case when exists (select 1 from information_schema.columns
+                      where table_schema = 'public' and table_name = 'appraisals' and column_name = 'management_track')
+      then coalesce((xpath('/row/n/text()', query_to_xml(
+             $q$select count(*) as n from public.appraisals
+                where management_track is null and status::text not in ('DRAFT', 'PENDING_APPROVAL', 'CANCELLED')$q$,
+             false, true, '')))[1]::text, '0')
+           || ' appraisal(s) past planning without a frozen management track (resolved live from HRMIS until backfilled)'
+      else 'appraisals.management_track absent (0082 not applied): every management track is resolved live from HRMIS' end
 )
 select check_id, area, result, detail
 from checks

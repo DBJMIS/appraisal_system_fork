@@ -26,6 +26,10 @@ export const DESTRUCTIVE_ALLOWLIST = {
     "delete from": "deletes development profiles that cannot be mapped to employee_id",
     "drop column": "uuid employee_id replaced by text employee_id",
   },
+  "0082_workflow_integrity.sql": {
+    "delete from":
+      "inside transition_appraisal_status(): clears a workplan's approvals when the appraisal returns to DRAFT, as request-changes did before; applying the migration deletes no rows",
+  },
 };
 
 /**
@@ -75,12 +79,12 @@ export const FUNCTION_REGISTER = {
   feedback_participant_generate_reviewers: { status: "active", note: "trigger on feedback_participant" },
   feedback_response_lock_after_submit: { status: "active", note: "trigger on feedback_response" },
   approve_workplan: {
-    status: "active_inconsistent",
-    note: "called by workplan/approve route; requires workplans.status='submitted', which no working path sets",
+    status: "dead",
+    note: "workplan/approve route retired (410) in Batch 4; bypassed dual approval; EXECUTE revoked from anon/authenticated in 0082; kept for history",
   },
   reject_workplan: {
-    status: "active_inconsistent",
-    note: "called by workplan/reject route; unreachable precondition and writes appraisal status 'workplan_draft' rejected by the status CHECK",
+    status: "dead",
+    note: "workplan/reject route retired (410) in Batch 4; writes 'workplan_draft', rejected by the status CHECK; EXECUTE revoked in 0082",
   },
   submit_workplan_for_approval: {
     status: "dead",
@@ -117,4 +121,13 @@ export const FUNCTION_REGISTER = {
   },
   app_user_audit_row: { status: "active", note: "0081: helper for the audit_log row shape" },
   app_user_legacy_role: { status: "active", note: "0081: mirrors lib/app-user-legacy-role.ts" },
+  transition_appraisal_status: {
+    status: "active",
+    note: "0082: transitionStatus() in lib/appraisal-workflow.ts; compare-and-set status change with timeline and audit; service_role only",
+  },
+  appraisal_transition_allowed: { status: "active", note: "0082: transition table; must equal VALID_TRANSITIONS" },
+  reassign_appraisal_supervisor: {
+    status: "active",
+    note: "0082: POST /api/appraisals/[id]/reassign-supervisor; reassignment, delegation revocation and audit atomically; service_role only",
+  },
 };
