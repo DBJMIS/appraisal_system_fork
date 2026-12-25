@@ -119,16 +119,16 @@ export async function fetchEmployeeDashboardStrip(
   const stageIndex = workflowStageIndex(status);
   const stageLabel = workflowStageLabel(status);
 
+  // Only stored scores: the signed FINAL score (official once complete), or the historical score before snapshots
+  // Imported here: this module is also loaded by a client component, and the score reader is server-only
+  const { loadScoreStandings } = await import("@/lib/official-scores");
+  const standings = await loadScoreStandings(supabase, apps.map((a) => a.id));
   let latestScore: number | null = null;
   let ratingLabel: string | null = null;
   if (primary?.id) {
-    const { data: sc } = await supabase
-      .from("appraisal_section_scores")
-      .select("total_score, final_rating")
-      .eq("appraisal_id", primary.id)
-      .maybeSingle();
-    if (sc?.total_score != null) latestScore = Number(sc.total_score);
-    ratingLabel = sc?.final_rating ?? null;
+    const st = standings.get(primary.id);
+    latestScore = st?.total ?? null;
+    ratingLabel = st?.grade ?? null;
   }
 
   const cycleIds = [...new Set(apps.map((a) => a.cycle_id).filter(Boolean))] as string[];
@@ -138,27 +138,16 @@ export async function fetchEmployeeDashboardStrip(
   const cycleName = new Map((cycles ?? []).map((c) => [c.id, c.name as string]));
 
   const recent_scores: RecentScoreRow[] = [];
-  const scored = await Promise.all(
-    apps.map(async (a) => {
-      const { data: row } = await supabase
-        .from("appraisal_section_scores")
-        .select("total_score, final_rating, calculated_at")
-        .eq("appraisal_id", a.id)
-        .maybeSingle();
-      return { a, row };
-    })
+  const scored = [...apps].sort(
+    (x, y) => new Date(y.updated_at ?? 0).getTime() - new Date(x.updated_at ?? 0).getTime()
   );
-  scored.sort(
-    (x, y) =>
-      new Date((y.row?.calculated_at as string) ?? y.a.updated_at ?? 0).getTime() -
-      new Date((x.row?.calculated_at as string) ?? x.a.updated_at ?? 0).getTime()
-  );
-  for (const { a, row } of scored.slice(0, 8)) {
+  for (const a of scored.slice(0, 8)) {
+    const st = standings.get(a.id);
     recent_scores.push({
       appraisal_id: a.id,
       cycle_name: cycleName.get(a.cycle_id) ?? "—",
-      total_score: row?.total_score != null ? Number(row.total_score) : null,
-      final_rating: row?.final_rating ?? null,
+      total_score: st?.total ?? null,
+      final_rating: st?.grade ?? null,
     });
   }
 

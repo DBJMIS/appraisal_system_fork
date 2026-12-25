@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { loadScoreStandings } from "@/lib/official-scores";
 
 /**
  * Data for HR Review Panel: appraisals ready for HR (manager_completed or later)
@@ -98,13 +99,9 @@ export async function getHRReviewList(
     .in("id", cycleIds);
   const cycleMap = new Map((cycles ?? []).map((c) => [c.id, c.name]));
 
-  const { data: scores } = await supabase
-    .from("appraisal_section_scores")
-    .select("appraisal_id, total_score")
-    .in("appraisal_id", appraisalIds);
-  const scoreMap = new Map(
-    (scores ?? []).map((s) => [s.appraisal_id, s.total_score != null ? Number(s.total_score) : null])
-  );
+  // The signed (or sent-for-signature) FINAL score; nothing for appraisals still in progress
+  const standings = await loadScoreStandings(supabase, appraisalIds);
+  const scoreMap = new Map([...standings].map(([id, st]) => [id, st.total]));
 
   const { data: recs } = await supabase
     .from("appraisal_recommendations")

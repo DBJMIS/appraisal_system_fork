@@ -1,4 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
+import { loadCurrentFinalScore } from "@/lib/appraisal-score-snapshot";
+import { loadScoreStandings } from "@/lib/official-scores";
 
 function getSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -38,12 +40,7 @@ export async function getPerformanceHistory(
     .from("appraisals")
     .select("id, cycle_id, status")
     .eq("employee_id", employeeId)
-    .in("status", [
-      "manager_completed",
-      "employee_acknowledged",
-      "hr_in_review",
-      "closed",
-    ])
+    .eq("status", "COMPLETE")
     .order("created_at", { ascending: false });
 
   if (!appraisals?.length) return [];
@@ -68,6 +65,15 @@ export async function getPerformanceHistory(
     (scores ?? []).map((s) => [s.appraisal_id, s])
   );
 
+  // The official score: the signed FINAL snapshot, or the historical score for appraisals completed before snapshots
+  const standings = await loadScoreStandings(supabase, appraisalIds);
+  const finalSections = new Map<string, Record<string, number | null>>();
+  for (const [id, standing] of standings) {
+    if (standing.source !== "FINAL_SNAPSHOT") continue;
+    const stored = await loadCurrentFinalScore(supabase, id);
+    if (stored) finalSections.set(id, Object.fromEntries(stored.components.map((c) => [c.key, c.points])));
+  }
+
   const { data: recs } = await supabase
     .from("appraisal_recommendations")
     .select(
@@ -80,8 +86,11 @@ export async function getPerformanceHistory(
 
   const result: PerformanceHistoryItem[] = appraisals.map((a) => {
     const cycle = cycleMap.get(a.cycle_id);
-    const sc = scoreMap.get(a.id);
     const rec = recMap.get(a.id);
+    const standing = standings.get(a.id);
+    const sections = finalSections.get(a.id);
+    const legacy = standing?.source === "LEGACY_SECTION_SCORES" ? scoreMap.get(a.id) : undefined;
+    const legacyNumber = (v: unknown) => (v != null ? Number(v) : null);
     return {
       appraisal_id: a.id,
       cycle_id: a.cycle_id,
@@ -90,19 +99,15 @@ export async function getPerformanceHistory(
       fiscal_year: cycle?.fiscal_year ?? "—",
       end_date: cycle?.end_date ?? "",
       status: a.status ?? "",
-      total_score: sc?.total_score != null ? Number(sc.total_score) : null,
-      final_rating: sc?.final_rating ?? null,
+      total_score: standing?.total ?? null,
+      final_rating: standing?.grade ?? null,
       manager_recommendation: rec?.manager_recommendation ?? null,
       manager_justification: rec?.manager_justification ?? null,
       hr_final_decision: rec?.hr_final_decision ?? null,
-      competency_score:
-        sc?.competency_score != null ? Number(sc.competency_score) : null,
-      productivity_score:
-        sc?.productivity_score != null ? Number(sc.productivity_score) : null,
-      leadership_score:
-        sc?.leadership_score != null ? Number(sc.leadership_score) : null,
-      workplan_score:
-        sc?.workplan_score != null ? Number(sc.workplan_score) : null,
+      competency_score: sections ? sections.cc ?? null : legacyNumber(legacy?.competency_score),
+      productivity_score: sections ? sections.prod ?? null : legacyNumber(legacy?.productivity_score),
+      leadership_score: sections ? sections.leadership ?? null : legacyNumber(legacy?.leadership_score),
+      workplan_score: sections ? sections.workplan ?? null : legacyNumber(legacy?.workplan_score),
     };
   });
 

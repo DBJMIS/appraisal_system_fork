@@ -59,7 +59,8 @@ export async function getHRAnalyticsData(
   let appraisalQuery = supabase
     .from("appraisals")
     .select("id, employee_id, cycle_id, division_id")
-    .in("status", ["employee_acknowledged", "hr_in_review", "closed"]);
+    // Official scores exist only for completed appraisals (lib/official-scores.ts)
+    .eq("status", "COMPLETE");
 
   if (cycleId) {
     appraisalQuery = appraisalQuery.eq("cycle_id", cycleId);
