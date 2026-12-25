@@ -48,8 +48,10 @@ export async function middleware(req: NextRequest) {
     ? ((token as { roles?: unknown[] }).roles ?? []).map((r) => String(r))
     : [];
 
+  // Appraisal and 360 content is HR's; a system administrator role alone does not grant it.
   const hrRoutes = ["/admin/appraisals", "/admin/360"];
-  const adminRoutes = ["/admin/users", "/admin/operational-plan"];
+  // /admin/operational-plan falls through to the HR-or-admin rule: HR opens cycles from /hr/operational-plan.
+  const adminRoutes = ["/admin/users"];
 
   if (hrRoutes.some((r) => pathname.startsWith(r)) && !roles.includes("hr")) {
     return NextResponse.redirect(new URL("/dashboard", req.url));

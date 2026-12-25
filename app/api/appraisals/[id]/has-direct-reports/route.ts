@@ -2,8 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getCurrentUser } from "@/lib/auth";
 import { getReportingStructureFromDynamics } from "@/lib/reporting-structure";
-import { resolveManagerAccessForAppraisal } from "@/lib/appraisal-manager-access";
-import { isGmForDivision, isHrOrAdmin } from "@/lib/route-guards";
+import { loadAppraisalForAction } from "@/lib/appraisal-access";
 
 function getSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -15,7 +14,7 @@ function getSupabase() {
 /**
  * GET /api/appraisals/[id]/has-direct-reports
  * Returns whether the appraisal's employee has direct reports in HRMIS (same logic as profile).
- * Appraisal participants only: the employee, their manager, HR/admin, or the division GM.
+ * Anyone who may view the appraisal (lib/appraisal-access.ts).
  */
 export async function GET(
   _req: Request,
@@ -23,38 +22,12 @@ export async function GET(
 ) {
   try {
     const user = await getCurrentUser();
-    if (!user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
     const { id: appraisalId } = await params;
     const supabase = getSupabase();
 
-    const { data: appraisal, error } = await supabase
-      .from("appraisals")
-      .select("employee_id, manager_employee_id, division_id")
-      .eq("id", appraisalId)
-      .single();
-
-    if (error || !appraisal?.employee_id) {
-      return NextResponse.json({ error: "Appraisal not found" }, { status: 404 });
-    }
-
-    const isOwn = !!user.employee_id && appraisal.employee_id === user.employee_id;
-    let allowed = isOwn || isHrOrAdmin(user) || isGmForDivision(user, appraisal.division_id);
-    if (!allowed) {
-      const { hasManagerAccess } = await resolveManagerAccessForAppraisal({
-        supabase,
-        appraisalId,
-        appraisalEmployeeId: appraisal.employee_id,
-        appraisalManagerEmployeeId: appraisal.manager_employee_id ?? null,
-        currentEmployeeId: user.employee_id ?? null,
-      });
-      allowed = hasManagerAccess;
-    }
-    if (!allowed) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
+    const loaded = await loadAppraisalForAction(supabase, user, appraisalId, "view");
+    if (!loaded.ok) return loaded.response;
+    const appraisal = loaded.appraisal;
 
     const structure = await getReportingStructureFromDynamics(
       appraisal.employee_id,

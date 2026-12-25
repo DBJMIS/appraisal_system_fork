@@ -3,8 +3,10 @@ import { createClient } from "@supabase/supabase-js";
 import { getCurrentUser } from "@/lib/auth";
 import { buildSummaryInput } from "@/lib/appraisal-summary-input";
 import { calcSummary, GRADE_BANDS } from "@/lib/summary-calc";
-import { resolveDepartmentHeadSystemUserId } from "@/lib/hrmis-approval-auth";
 import { allowAppraisalTestBypass } from "@/lib/appraisal-test-bypass";
+import { loadAppraisalForAction } from "@/lib/appraisal-access";
+import { resolveSignoffRouting, storedSignerChain, type RoutedSigner } from "@/lib/signoff-routing";
+import { resolveAppraisalManagementTrack } from "@/lib/management-track";
 
 function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -13,23 +15,8 @@ function getSupabaseAdmin() {
   return createClient(url, key);
 }
 
-function canAccess(
-  user: { roles?: string[]; employee_id?: string | null; division_id?: string | null },
-  appraisal: { employee_id: string; manager_employee_id: string | null; division_id?: string | null }
-): boolean {
-  const roles = user.roles ?? [];
-  const empId = user.employee_id ?? null;
-  return Boolean(
-    roles.includes("hr") ||
-    roles.includes("admin") ||
-    appraisal.employee_id === empId ||
-    appraisal.manager_employee_id === empId ||
-    (roles.includes("gm") && user.division_id && appraisal.division_id === user.division_id)
-  );
-}
-
 export async function GET(
-  req: NextRequest,
+  _req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
@@ -39,14 +26,9 @@ export async function GET(
     const { id: appraisalId } = await params;
     const supabase = getSupabaseAdmin();
 
-    const { data: appraisal, error: appErr } = await supabase
-      .from("appraisals")
-      .select("id, employee_id, manager_employee_id, division_id, status, is_management")
-      .eq("id", appraisalId)
-      .single();
-
-    if (appErr || !appraisal) return NextResponse.json({ error: "Not found" }, { status: 404 });
-    if (!canAccess(user, appraisal)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    const loaded = await loadAppraisalForAction(supabase, user, appraisalId, "view_signoff");
+    if (!loaded.ok) return loaded.response;
+    const { appraisal } = loaded;
 
     const { data: agreement } = await supabase
       .from("appraisal_agreements")
@@ -56,70 +38,28 @@ export async function GET(
       .limit(1)
       .maybeSingle();
 
-    const { data: emp } = await supabase
-      .from("employees")
-      .select("full_name, email")
-      .eq("employee_id", appraisal.employee_id)
-      .single();
-    const { data: mgr } = await supabase
-      .from("employees")
-      .select("full_name, email")
-      .eq("employee_id", appraisal.manager_employee_id)
-      .single();
-    const { data: managerUser } = await supabase
-      .from("app_users")
-      .select("role")
-      .eq("employee_id", appraisal.manager_employee_id)
-      .in("role", ["gm", "admin"])
-      .eq("is_active", true)
-      .limit(1)
-      .maybeSingle();
-    const hodEmployeeId = await resolveDepartmentHeadSystemUserId(appraisal.employee_id);
-    const { data: hod } = hodEmployeeId
-      ? await supabase
-          .from("employees")
-          .select("employee_id, full_name, email")
-          .eq("employee_id", hodEmployeeId)
-          .single()
-      : { data: null };
-
-    const signers = {
-      employee: { full_name: emp?.full_name ?? "—", email: emp?.email ?? null },
-      manager: { full_name: mgr?.full_name ?? "—", email: mgr?.email ?? null },
-      hrOfficer: { full_name: hod?.full_name ?? "—", email: hod?.email ?? null },
-    };
-
-    const testOnlyEmployeeSigner = allowAppraisalTestBypass();
-    const managerActsAsFinalApprover =
-      appraisal.manager_employee_id === hodEmployeeId || !!managerUser;
-    const managerIsInChain = !testOnlyEmployeeSigner && !managerActsAsFinalApprover;
-
-    const signerChain: { role: "EMPLOYEE" | "MANAGER" | "HOD"; name: string; email: string | null; signedAt: string | null }[] = [
-      {
-        role: "EMPLOYEE",
-        name: emp?.full_name ?? "—",
-        email: emp?.email ?? null,
-        signedAt: agreement?.employee_signed_at ?? null,
-      },
-    ];
-
-    if (!testOnlyEmployeeSigner) {
-      if (managerIsInChain) {
-        signerChain.push({
-          role: "MANAGER",
-          name: mgr?.full_name ?? "—",
-          email: mgr?.email ?? null,
-          signedAt: agreement?.manager_signed_at ?? null,
-        });
-      }
-
-      signerChain.push({
-        role: managerActsAsFinalApprover ? "MANAGER" : "HOD",
-        name: managerActsAsFinalApprover ? (mgr?.full_name ?? "—") : (hod?.full_name ?? "—"),
-        email: managerActsAsFinalApprover ? (mgr?.email ?? null) : (hod?.email ?? null),
-        signedAt: agreement?.hr_signed_at ?? null,
-      });
+    // The agreement's own signers when it has them; otherwise who would sign if it were sent now
+    let chain: RoutedSigner[] | null = storedSignerChain(agreement?.signer_chain);
+    let routingError: string | null = null;
+    if (!chain) {
+      const routing = await resolveSignoffRouting(supabase, appraisal, { employeeOnly: allowAppraisalTestBypass() });
+      if (routing.ok) chain = routing.signers;
+      else routingError = routing.error;
     }
+
+    const byRole = (role: RoutedSigner["role"]) => chain?.find((s) => s.role === role);
+    const final = chain && chain.length > 1 ? chain[chain.length - 1] : null;
+    const signers = {
+      employee: { full_name: byRole("EMPLOYEE")?.name ?? "—", email: byRole("EMPLOYEE")?.email ?? null },
+      manager: { full_name: byRole("MANAGER")?.name ?? "—", email: byRole("MANAGER")?.email ?? null },
+      hrOfficer: { full_name: final?.name ?? "—", email: final?.email ?? null },
+    };
+    const signerChain = (chain ?? []).map((s) => ({
+      role: s.role,
+      name: s.name,
+      email: s.email,
+      signedAt: (agreement?.[s.column] as string | null | undefined) ?? null,
+    }));
 
     let scores: { workplan: number; competency: number; overall: number; ratingLabel: string } = {
       workplan: 0,
@@ -128,15 +68,15 @@ export async function GET(
       ratingLabel: "—",
     };
     try {
-      const showLeadershipParam = req.nextUrl.searchParams.get("showLeadership");
-      const showLeadership = showLeadershipParam === "true" || (showLeadershipParam !== "false" && !!appraisal.is_management);
+      const showLeadership = await resolveAppraisalManagementTrack(
+        appraisal as { employee_id: string; is_management?: boolean | null; management_track?: boolean | null }
+      );
       const input = await buildSummaryInput(appraisalId, supabase, { showLeadership });
       const result = calcSummary(input);
-      const workplanComp = result.components.find((c) => c.key === "workplan");
-      const ccComp = result.components.find((c) => c.key === "cc");
+      const points = (key: string) => result.components.find((c) => c.key === key)?.points ?? 0;
       scores = {
-        workplan: workplanComp?.points ?? 0,
-        competency: (ccComp?.points ?? 0) + (result.components.find((c) => c.key === "prod")?.points ?? 0) + (result.components.find((c) => c.key === "technical")?.points ?? 0) + (result.components.find((c) => c.key === "leadership")?.points ?? 0),
+        workplan: points("workplan"),
+        competency: points("cc") + points("prod") + points("technical") + points("leadership"),
         overall: result.totalPoints,
         ratingLabel: GRADE_BANDS[result.overallGrade]?.label ?? result.overallGrade,
       };
@@ -148,10 +88,11 @@ export async function GET(
       agreement: agreement ?? null,
       signers,
       signerChain,
+      routingError,
       scores,
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("[signoff/status]", err instanceof Error ? err.message : err);
+    return NextResponse.json({ error: "Could not load the sign-off status." }, { status: 500 });
   }
 }

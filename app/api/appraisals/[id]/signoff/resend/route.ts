@@ -2,9 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getCurrentUser } from "@/lib/auth";
 import { sendReminder } from "@/lib/adobe-sign";
-import { resolveDepartmentHeadSystemUserId } from "@/lib/hrmis-approval-auth";
-import { resolveManagerAccessForAppraisal } from "@/lib/appraisal-manager-access";
 import { allowAppraisalTestBypass } from "@/lib/appraisal-test-bypass";
+import { loadAppraisalForAction } from "@/lib/appraisal-access";
+import { sameEmployeeId } from "@/lib/appraisal-manager-access";
+import { currentSigner, resolveSignoffRouting, storedSignerChain } from "@/lib/signoff-routing";
 
 function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -13,8 +14,9 @@ function getSupabaseAdmin() {
   return createClient(url, key);
 }
 
+/** POST /api/appraisals/[id]/signoff/resend — the person whose signature is awaited, or HR, re-sends the email. */
 export async function POST(
-  req: NextRequest,
+  _req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
@@ -24,73 +26,40 @@ export async function POST(
     const { id: appraisalId } = await params;
     const supabase = getSupabaseAdmin();
 
-    const { data: appraisal } = await supabase
-      .from("appraisals")
-      .select("id, employee_id, manager_employee_id")
-      .eq("id", appraisalId)
-      .single();
-
-    if (!appraisal) return NextResponse.json({ error: "Not found" }, { status: 404 });
-
-    const isEmployee = appraisal.employee_id === currentUser.employee_id;
-    const managerAccess = await resolveManagerAccessForAppraisal({
-      supabase,
-      appraisalId,
-      appraisalEmployeeId: appraisal.employee_id,
-      appraisalManagerEmployeeId: appraisal.manager_employee_id,
-      currentEmployeeId: currentUser.employee_id ?? null,
-    });
-    const isManager = managerAccess.hasManagerAccess;
-    const isHR = currentUser.roles?.some((r) => r === "hr" || r === "admin");
-    const isHOD = currentUser.roles?.some((r) => r === "gm" || r === "admin");
+    const loaded = await loadAppraisalForAction(supabase, currentUser, appraisalId, "resend_signoff");
+    if (!loaded.ok) return loaded.response;
+    const { appraisal, relation } = loaded;
 
     const { data: agreement } = await supabase
       .from("appraisal_agreements")
-      .select("id, adobe_agreement_id, employee_signed_at, manager_signed_at, hr_signed_at")
+      .select("*")
       .eq("appraisal_id", appraisalId)
       .eq("status", "OUT_FOR_SIGNATURE")
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle();
 
-    if (!agreement) return NextResponse.json({ error: "No active agreement" }, { status: 404 });
+    if (!agreement) return NextResponse.json({ error: "No active agreement", code: "NO_OPEN_AGREEMENT" }, { status: 404 });
 
-    const { data: managerUser } = await supabase
-      .from("app_users")
-      .select("role")
-      .eq("employee_id", appraisal.manager_employee_id)
-      .in("role", ["gm", "admin"])
-      .eq("is_active", true)
-      .limit(1)
-      .maybeSingle();
-
-    const hodEmployeeId = await resolveDepartmentHeadSystemUserId(appraisal.employee_id);
-    const managerActsAsFinalApprover =
-      appraisal.manager_employee_id === hodEmployeeId || !!managerUser;
-    const testOnlyEmployeeSigner = allowAppraisalTestBypass();
-    const managerIsInChain = !testOnlyEmployeeSigner && !managerActsAsFinalApprover;
-    const currentFinalSignerIsRequester =
-      (managerActsAsFinalApprover && isManager) ||
-      (!managerActsAsFinalApprover && currentUser.employee_id === hodEmployeeId);
-
-    const isCurrentSigner =
-      (isEmployee && !agreement.employee_signed_at) ||
-      (managerIsInChain && isManager && !!agreement.employee_signed_at && !agreement.manager_signed_at) ||
-      (!testOnlyEmployeeSigner &&
-        !!agreement.employee_signed_at &&
-        (managerIsInChain ? !!agreement.manager_signed_at : true) &&
-        !agreement.hr_signed_at &&
-        (currentFinalSignerIsRequester || isHOD || isHR));
-
-    if (!isCurrentSigner) {
-      return NextResponse.json({ error: "Only the current signer may resend the email" }, { status: 403 });
+    let chain = storedSignerChain(agreement.signer_chain);
+    if (!chain) {
+      const routing = await resolveSignoffRouting(supabase, appraisal, { employeeOnly: allowAppraisalTestBypass() });
+      if (!routing.ok) return NextResponse.json({ error: routing.error, code: routing.code }, { status: 422 });
+      chain = routing.signers;
+    }
+    const awaiting = currentSigner(chain, agreement);
+    if (!awaiting) {
+      return NextResponse.json({ error: "Every signer has signed. Refresh the sign-off status.", code: "ALREADY_SIGNED" }, { status: 409 });
+    }
+    if (!relation.isHr && !sameEmployeeId(awaiting.employeeId, currentUser.employee_id)) {
+      return NextResponse.json({ error: "Only the current signer or HR may resend the email", code: "FORBIDDEN" }, { status: 403 });
     }
 
     await sendReminder(agreement.adobe_agreement_id);
 
     return NextResponse.json({ success: true });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("[signoff/resend]", err instanceof Error ? err.message : err);
+    return NextResponse.json({ error: "The reminder could not be sent. Please try again." }, { status: 500 });
   }
 }

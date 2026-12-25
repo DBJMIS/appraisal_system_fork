@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getCurrentUser } from "@/lib/auth";
-import { isGmForDivision } from "@/lib/route-guards";
+import { loadAppraisalForAction } from "@/lib/appraisal-access";
 
 function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -15,35 +15,14 @@ function getSupabaseAdmin() {
  * Returns objectives from the active operational plan (for workplan picker).
  * Same access as workplan: user must be able to access this appraisal.
  */
-export async function GET(req: NextRequest, context: { params: Promise<{ id: string }> }) {
+export async function GET(_req: NextRequest, context: { params: Promise<{ id: string }> }) {
   try {
     const user = await getCurrentUser();
-    if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
     const { id: appraisalId } = await context.params;
     const supabase = getSupabaseAdmin();
 
-    const { data: appraisal, error: appErr } = await supabase
-      .from("appraisals")
-      .select("id, employee_id, manager_employee_id, division_id")
-      .eq("id", appraisalId)
-      .single();
-
-    if (appErr || !appraisal) {
-      return NextResponse.json({ error: "Appraisal not found" }, { status: 404 });
-    }
-
-    const canAccess =
-      user.roles?.some((r) => r === "hr" || r === "admin") ||
-      appraisal.employee_id === user.employee_id ||
-      appraisal.manager_employee_id === user.employee_id ||
-      isGmForDivision(user, appraisal.division_id);
-
-    if (!canAccess) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
+    const loaded = await loadAppraisalForAction(supabase, user, appraisalId, "view");
+    if (!loaded.ok) return loaded.response;
 
     const { data: activeCycle, error: cycleErr } = await supabase
       .from("operational_plan_cycles")
@@ -98,9 +77,6 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
     return NextResponse.json([...corporate, ...divisional]);
   } catch (err) {
     console.error("GET appraisal objectives error:", err);
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Server error" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Server error" }, { status: 500 });
   }
 }

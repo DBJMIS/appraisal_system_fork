@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getCurrentUser } from "@/lib/auth";
+import { loadAppraisalForAction } from "@/lib/appraisal-access";
 
 function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -15,29 +16,11 @@ export async function GET(
 ) {
   try {
     const user = await getCurrentUser();
-    if (!user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-
     const { id: appraisalId } = await params;
     const supabase = getSupabaseAdmin();
 
-    const { data: appraisal, error: appErr } = await supabase
-      .from("appraisals")
-      .select("id, employee_id, manager_employee_id")
-      .eq("id", appraisalId)
-      .single();
-
-    if (appErr || !appraisal) {
-      return NextResponse.json({ error: "Appraisal not found" }, { status: 404 });
-    }
-
-    const isHR = user.roles?.includes("hr") || user.roles?.includes("admin");
-    const empId = user.employee_id ?? null;
-    const isEmployee = empId === appraisal.employee_id;
-    const isManager = empId === appraisal.manager_employee_id;
-    const canAccess = isHR || isEmployee || isManager;
-    if (!canAccess) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
+    const loaded = await loadAppraisalForAction(supabase, user, appraisalId, "view_audit");
+    if (!loaded.ok) return loaded.response;
 
     const { data: rows, error } = await supabase
       .from("appraisal_audit")
@@ -45,10 +28,10 @@ export async function GET(
       .eq("appraisal_id", appraisalId)
       .order("acted_at", { ascending: false });
 
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    if (error) return NextResponse.json({ error: "Could not load the audit trail" }, { status: 500 });
 
     const actorIds = [...new Set((rows ?? []).map((r) => r.actor_id).filter(Boolean))] as string[];
-    let displayNames: Record<string, string> = {};
+    const displayNames: Record<string, string> = {};
     if (actorIds.length > 0) {
       const { data: users } = await supabase
         .from("app_users")
@@ -70,7 +53,7 @@ export async function GET(
 
     return NextResponse.json({ events });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("[audit]", err instanceof Error ? err.message : err);
+    return NextResponse.json({ error: "Could not load the audit trail" }, { status: 500 });
   }
 }

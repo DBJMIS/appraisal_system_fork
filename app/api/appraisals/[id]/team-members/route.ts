@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getCurrentUser } from "@/lib/auth";
 import { getAllEmployees, getEmployeeBySystemUserId } from "@/lib/dynamics-org-service";
-import { resolveManagerAccessForAppraisal } from "@/lib/appraisal-manager-access";
+import { loadAppraisalForAction } from "@/lib/appraisal-access";
+import { isManagerDelegationEnabled } from "@/lib/manager-delegation";
 
 function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -16,28 +17,18 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    // Only used to pick a delegate
+    if (!isManagerDelegationEnabled()) {
+      return NextResponse.json({ error: "Manager delegation is not available.", code: "DELEGATION_DISABLED" }, { status: 410 });
+    }
     const user = await getCurrentUser();
-    if (!user?.id || !user.employee_id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-
     const { id: appraisalId } = await params;
     const supabase = getSupabaseAdmin();
-    const { data: appraisal, error: appErr } = await supabase
-      .from("appraisals")
-      .select("id, employee_id, manager_employee_id")
-      .eq("id", appraisalId)
-      .single();
-    if (appErr || !appraisal) return NextResponse.json({ error: "Appraisal not found" }, { status: 404 });
 
-    const access = await resolveManagerAccessForAppraisal({
-      supabase,
-      appraisalId,
-      appraisalEmployeeId: appraisal.employee_id,
-      appraisalManagerEmployeeId: appraisal.manager_employee_id,
-      currentEmployeeId: user.employee_id,
-    });
-    if (!access.isPrimaryManager) {
-      return NextResponse.json({ error: "Only the primary manager can list team members" }, { status: 403 });
-    }
+    const loaded = await loadAppraisalForAction(supabase, user, appraisalId, "grant_delegation");
+    if (!loaded.ok) return loaded.response;
+    const appraisal = loaded.appraisal;
+    if (!user?.employee_id) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 
     const current = await getEmployeeBySystemUserId(user.employee_id);
     if (!current?.xrm1_employeeid) {
@@ -66,9 +57,7 @@ export async function GET(
 
     return NextResponse.json({ members });
   } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Server error" },
-      { status: 500 }
-    );
+    console.error("[team-members]", err instanceof Error ? err.message : err);
+    return NextResponse.json({ error: "Server error" }, { status: 500 });
   }
 }

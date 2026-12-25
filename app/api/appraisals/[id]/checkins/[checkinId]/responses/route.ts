@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getCurrentUser } from "@/lib/auth";
-import { isGmForDivision } from "@/lib/route-guards";
-import { resolveManagerAccessForAppraisal } from "@/lib/appraisal-manager-access";
+import { loadAppraisalForAction } from "@/lib/appraisal-access";
 import { isFormalReviewMode } from "@/lib/midyear-config";
 import { MIDYEAR_APPRAISAL_STATUS, MIDYEAR_LOCKED_MESSAGE } from "@/lib/midyear-lifecycle";
 
@@ -14,19 +13,6 @@ function getSupabaseAdmin() {
 }
 
 type RouteContext = { params: Promise<{ id: string; checkinId: string }> };
-
-function canAccessAppraisal(
-  user: { roles?: string[]; employee_id?: string | null; division_id?: string | null },
-  appraisal: { employee_id: string; manager_employee_id: string | null; division_id?: string | null },
-  hasManagerAccess: boolean
-) {
-  return (
-    user.roles?.some((r) => r === "hr" || r === "admin") ||
-    appraisal.employee_id === user.employee_id ||
-    hasManagerAccess ||
-    isGmForDivision(user, appraisal.division_id)
-  );
-}
 
 // PATCH — update individual response items (draft only; no status change)
 export async function PATCH(req: NextRequest, context: RouteContext) {
@@ -40,26 +26,10 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
 
     const supabase = getSupabaseAdmin();
 
-    const { data: appraisal, error: appErr } = await supabase
-      .from("appraisals")
-      .select("id, employee_id, manager_employee_id, division_id, status")
-      .eq("id", appraisalId)
-      .single();
-
-    if (appErr || !appraisal) {
-      return NextResponse.json({ error: "Appraisal not found" }, { status: 404 });
-    }
-
-    const managerAccess = await resolveManagerAccessForAppraisal({
-      supabase,
-      appraisalId,
-      appraisalEmployeeId: appraisal.employee_id,
-      appraisalManagerEmployeeId: appraisal.manager_employee_id,
-      currentEmployeeId: user.employee_id ?? null,
-    });
-    if (!canAccessAppraisal(user, appraisal, managerAccess.hasManagerAccess)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
+    const loaded = await loadAppraisalForAction(supabase, user, appraisalId, "view");
+    if (!loaded.ok) return loaded.response;
+    const appraisal = loaded.appraisal;
+    const isEmployee = loaded.relation.isEmployee || loaded.relation.testBypass;
 
     const { data: checkIn, error: ciErr } = await supabase
       .from("check_ins")
@@ -80,12 +50,12 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
       if ((appraisal as { status?: string }).status !== MIDYEAR_APPRAISAL_STATUS) {
         return NextResponse.json({ error: MIDYEAR_LOCKED_MESSAGE }, { status: 409 });
       }
-      if (appraisal.employee_id !== user.employee_id) {
+      if (!isEmployee) {
         return NextResponse.json({ error: "Only the employee can enter the employee portion of the Mid-Year Review." }, { status: 403 });
       }
-    } else if (appraisal.employee_id !== user.employee_id && !user.roles?.some((r) => r === "hr" || r === "admin")) {
+    } else if (!isEmployee) {
       // Same rule as EMPLOYEE_SAVE_DRAFT: these are the employee's fields.
-      return NextResponse.json({ error: "Only the employee or HR can update check-in responses." }, { status: 403 });
+      return NextResponse.json({ error: "Only the employee can update check-in responses." }, { status: 403 });
     }
 
     const now = new Date().toISOString();
@@ -118,7 +88,7 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
 
     return NextResponse.json({ success: true });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Server error";
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("[checkin responses]", err instanceof Error ? err.message : err);
+    return NextResponse.json({ error: "Server error" }, { status: 500 });
   }
 }

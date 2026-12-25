@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getCurrentUser } from "@/lib/auth";
+import { loadAppraisalForAction } from "@/lib/appraisal-access";
 
 function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -15,29 +16,11 @@ export async function GET(
 ) {
   try {
     const currentUser = await getCurrentUser();
-    if (!currentUser?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-
     const { id: appraisalId } = await params;
     const supabase = getSupabaseAdmin();
 
-    const { data: appraisal } = await supabase
-      .from("appraisals")
-      .select("id, employee_id, manager_employee_id, division_id")
-      .eq("id", appraisalId)
-      .single();
-
-    if (!appraisal) return NextResponse.json({ error: "Not found" }, { status: 404 });
-
-    const roles = currentUser.roles ?? [];
-    const empId = currentUser.employee_id ?? null;
-    const canAccess =
-      roles.includes("hr") ||
-      roles.includes("admin") ||
-      appraisal.employee_id === empId ||
-      appraisal.manager_employee_id === empId ||
-      (roles.includes("gm") && currentUser.division_id && appraisal.division_id === currentUser.division_id);
-
-    if (!canAccess) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    const loaded = await loadAppraisalForAction(supabase, currentUser, appraisalId, "view_signoff");
+    if (!loaded.ok) return loaded.response;
 
     const { data: agreement } = await supabase
       .from("appraisal_agreements")
@@ -70,7 +53,7 @@ export async function GET(
 
     return NextResponse.json({ url: signed?.signedUrl ?? null });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("[signoff/download]", err instanceof Error ? err.message : err);
+    return NextResponse.json({ error: "Download failed" }, { status: 500 });
   }
 }

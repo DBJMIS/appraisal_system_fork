@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getCurrentUser } from "@/lib/auth";
-import { hasOversightReadAccess } from "@/lib/appraisal-oversight";
+import { loadAppraisalForAction } from "@/lib/appraisal-access";
 
 function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -16,29 +16,11 @@ type Ctx = { params: Promise<{ id: string }> };
 export async function GET(_req: NextRequest, context: Ctx) {
   try {
     const user = await getCurrentUser();
-    const isHrOrAdmin = user?.roles?.some((r) => r === "hr" || r === "admin") ?? false;
-    if (!user?.employee_id && !isHrOrAdmin) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
     const { id: appraisalId } = await context.params;
     const supabase = getSupabaseAdmin();
 
-    const { data: appraisal } = await supabase
-      .from("appraisals")
-      .select("id, employee_id, manager_employee_id, division_id")
-      .eq("id", appraisalId)
-      .maybeSingle();
-    if (!appraisal) return NextResponse.json({ error: "Appraisal not found" }, { status: 404 });
-
-    const employeeId = user?.employee_id ?? null;
-    const allowed =
-      isHrOrAdmin ||
-      (!!employeeId && (appraisal.employee_id === employeeId || appraisal.manager_employee_id === employeeId)) ||
-      (!!user?.roles?.includes("gm") && user?.division_id != null && appraisal.division_id === user.division_id);
-    if (!allowed && !(await hasOversightReadAccess(user, appraisal))) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
+    const loaded = await loadAppraisalForAction(supabase, user, appraisalId, "view");
+    if (!loaded.ok) return loaded.response;
 
     const { data: rows, error } = await supabase
       .from("workplan_item_evidence")

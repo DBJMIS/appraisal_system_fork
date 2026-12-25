@@ -8,7 +8,8 @@ import {
 } from "@/lib/dynamics-org-service";
 import { summarizeTeamStatuses, type TeamStatusSummary } from "@/lib/team-status-summary";
 import { OVERSIGHT_MAX_DEPTH } from "@/lib/appraisal-oversight";
-import { MANAGER_DELEGATION_ENABLED } from "@/lib/manager-delegation";
+import { isDelegationActive, isManagerDelegationEnabled } from "@/lib/manager-delegation";
+import { sameEmployeeId } from "@/lib/appraisal-manager-access";
 
 /**
  * Server-side data for appraisals list by role.
@@ -34,6 +35,8 @@ export interface AppraisalListItem {
   status: string;
   departmentName: string;
   isDelegated?: boolean;
+  /** Supervisor of record (appraisals.manager_employee_id). */
+  managerEmployeeId?: string | null;
   delegatedByName?: string | null;
   delegatedToName?: string | null;
   /** Team-section only: status counts for this employee's own direct reports in the same cycle. */
@@ -106,7 +109,7 @@ async function getAppraisalsForDirectReportsFromDynamics(
 
   if (appError || !appraisals?.length) return [];
   const items = await hydrateList(appraisals, supabase);
-  return attachTeamHierarchy(structure.employee_id, reports, items, supabase);
+  return attachTeamHierarchy(structure.employee_id, reports, items, supabase, user.employee_id ?? null);
 }
 
 function guidKey(value: string | null | undefined): string {
@@ -125,9 +128,14 @@ async function attachTeamHierarchy(
   viewerXrmId: string | null,
   reports: Xrm1Employee[],
   items: AppraisalListItem[],
-  supabase: ReturnType<typeof getSupabase>
+  supabase: ReturnType<typeof getSupabase>,
+  viewerEmployeeId: string | null
 ): Promise<AppraisalListItem[]> {
-  const direct = items.map((item) => ({ ...item, access: "direct" as const }));
+  // HRMIS may name the viewer before HR reassigns the appraisal: then the viewer can only look (oversight)
+  const direct = items.map((item) => ({
+    ...item,
+    access: sameEmployeeId(item.managerEmployeeId, viewerEmployeeId) ? ("direct" as const) : ("oversight" as const),
+  }));
   try {
     const seen = new Set<string>();
     if (viewerXrmId) seen.add(guidKey(viewerXrmId));
@@ -226,23 +234,25 @@ export async function getAppraisalsListForUser(
   const employeeId = user.employee_id ?? null;
   const supabase = getSupabase();
 
-  const delegatedAppraisalsPromise = employeeId && MANAGER_DELEGATION_ENABLED
+  const delegatedAppraisalsPromise = employeeId && isManagerDelegationEnabled()
     ? supabase
         .from("appraisal_delegations")
-        .select("appraisal_id, delegated_to_name")
+        .select("appraisal_id, delegated_to_name, expires_at, revoked_at")
         .eq("delegated_to", employeeId)
+        .is("revoked_at", null)
     : Promise.resolve({
-        data: [] as Array<{ appraisal_id: string; delegated_to_name?: string | null }>,
+        data: [] as Array<{ appraisal_id: string; delegated_to_name?: string | null; expires_at?: string | null; revoked_at?: string | null }>,
         error: null as null,
       });
 
-  const [reportsAppraisals, myOwnAppraisals, delegatedRowsResult] = await Promise.all([
+  const [hrmisReports, supervisedAppraisals, myOwnAppraisals, delegatedRowsResult] = await Promise.all([
     getAppraisalsForDirectReportsFromDynamics(user),
+    employeeId ? getAppraisalsSupervisedBy(employeeId) : Promise.resolve([]),
     employeeId ? getAppraisalsForEmployee(employeeId) : Promise.resolve([]),
     delegatedAppraisalsPromise,
   ]);
 
-  const delegatedRows = delegatedRowsResult.data ?? [];
+  const delegatedRows = (delegatedRowsResult.data ?? []).filter((d) => isDelegationActive(d));
   let delegatedAppraisals: AppraisalListItem[] = [];
   if (delegatedRows.length > 0) {
     const delegatedIds = delegatedRows.map((d) => d.appraisal_id);
@@ -256,18 +266,35 @@ export async function getAppraisalsListForUser(
     delegatedAppraisals = delegatedAppraisals.map((item) => ({
       ...item,
       isDelegated: true,
+      access: "direct" as const,
       delegatedByName: item.delegatedByName ?? null,
     }));
   }
 
-  const seen = new Set<string>();
-  const myAppraisals = [...myOwnAppraisals, ...delegatedAppraisals].filter((item) => {
-    if (seen.has(item.appraisalId)) return false;
+  // Team list: appraisals the viewer supervises on record, HRMIS reports (oversight where HR has not reassigned
+  // them), and appraisals delegated to the viewer. The viewer's own appraisals are never in it.
+  const seen = new Set<string>(myOwnAppraisals.map((a) => a.appraisalId));
+  const reportsAppraisals: AppraisalListItem[] = [];
+  // HRMIS rows first: they carry the team summary, and are already "direct" where the viewer supervises on record
+  for (const item of [...hrmisReports, ...supervisedAppraisals.map((a) => ({ ...a, access: "direct" as const })), ...delegatedAppraisals]) {
+    if (seen.has(item.appraisalId)) continue;
     seen.add(item.appraisalId);
-    return true;
-  });
+    reportsAppraisals.push(item);
+  }
 
-  return { myAppraisals, reportsAppraisals };
+  return { myAppraisals: myOwnAppraisals, reportsAppraisals };
+}
+
+async function getAppraisalsSupervisedBy(employeeId: string): Promise<AppraisalListItem[]> {
+  const supabase = getSupabase();
+  const { data: appraisals, error } = await supabase
+    .from("appraisals")
+    .select("id, employee_id, cycle_id, review_type, status")
+    .eq("manager_employee_id", employeeId)
+    .eq("is_active", true)
+    .order("created_at", { ascending: false });
+  if (error || !appraisals?.length) return [];
+  return hydrateList(appraisals, supabase);
 }
 
 async function getAppraisalsForEmployee(
@@ -377,14 +404,15 @@ async function hydrateList(
   const nameByCycleId = new Map((cycles ?? []).map((c) => [c.id, c.name]));
 
   const appraisalIds = appraisals.map((a) => a.id);
-  const { data: delegations } = appraisalIds.length && MANAGER_DELEGATION_ENABLED
+  const { data: delegations } = appraisalIds.length && isManagerDelegationEnabled()
     ? await supabase
         .from("appraisal_delegations")
-        .select("appraisal_id, delegated_to_name")
+        .select("appraisal_id, delegated_to_name, expires_at, revoked_at")
         .in("appraisal_id", appraisalIds)
-    : { data: [] as Array<{ appraisal_id: string; delegated_to_name: string }> };
+        .is("revoked_at", null)
+    : { data: [] as Array<{ appraisal_id: string; delegated_to_name: string; expires_at?: string | null; revoked_at?: string | null }> };
   const delegationByAppraisal = new Map(
-    (delegations ?? []).map((d) => [d.appraisal_id, d.delegated_to_name])
+    (delegations ?? []).filter((d) => isDelegationActive(d)).map((d) => [d.appraisal_id, d.delegated_to_name])
   );
 
   const { data: appraisalManagers } = await supabase
@@ -415,6 +443,7 @@ async function hydrateList(
     status: (a.status as string) ?? "DRAFT",
     departmentName: departmentByEmployeeId.get(a.employee_id) ?? "—",
     delegatedToName: delegationByAppraisal.get(a.id) ?? null,
+    managerEmployeeId: managerIdByAppraisal.get(a.id) ?? null,
     delegatedByName: managerNameByEmployeeId.get(managerIdByAppraisal.get(a.id) ?? "") ?? null,
   }));
 }
