@@ -1,39 +1,20 @@
-import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
-import { calculateAppraisalScore } from "@/lib/score-engine";
+import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
-import { loadAppraisalForAction } from "@/lib/appraisal-access";
-
-function getSupabaseAdmin() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) throw new Error("Missing Supabase config");
-  return createClient(url, key);
-}
 
 /**
- * POST /api/appraisals/[id]/calculate-score
- * Runs the scoring engine for the appraisal and stores results in appraisal_section_scores.
- * HR only, never on their own appraisal; the admin role alone does not grant appraisal content.
+ * POST /api/appraisals/[id]/calculate-score — retired (Batch 5).
+ * The second scoring engine (lib/score-engine.ts) wrote alternative scores to appraisal_section_scores. All scores
+ * now come from lib/summary-calc.ts; official results are the FINAL score snapshots (docs/scoring-specification.md).
+ * Historical appraisal_section_scores rows are kept and read only for appraisals completed before snapshots.
  */
-export async function POST(
-  _request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  try {
-    const user = await getCurrentUser();
-    const { id: appraisalId } = await params;
-    const loaded = await loadAppraisalForAction(getSupabaseAdmin(), user, appraisalId, "view");
-    if (!loaded.ok) return loaded.response;
-    if (!loaded.relation.isHr || loaded.relation.isEmployee) {
-      return NextResponse.json({ error: "Only HR can recalculate scores", code: "FORBIDDEN" }, { status: 403 });
-    }
-
-    const scores = await calculateAppraisalScore(appraisalId);
-
-    return NextResponse.json(scores);
-  } catch (err) {
-    console.error("[calculate-score]", err instanceof Error ? err.message : err);
-    return NextResponse.json({ error: "Calculate score failed" }, { status: 500 });
-  }
+export async function POST() {
+  const user = await getCurrentUser();
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  return NextResponse.json(
+    {
+      error: "This scoring service has been retired. Scores are calculated automatically on the appraisal summary.",
+      code: "SCORING_ENGINE_RETIRED",
+    },
+    { status: 410 }
+  );
 }

@@ -41,11 +41,16 @@ const toNumber = (v: unknown): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 
-/** Same precedence as the annual engine input: manager result when present, else the employee's own result. */
+/**
+ * Mid-Year rule (unchanged, awaiting HR confirmation; docs/scoring-specification.md Q5): the manager's result
+ * when one was entered, otherwise the employee's, which calcMidyearCompleteness accepts as scoreable.
+ * The annual appraisal, unlike Mid-Year, requires a supervisor-verified result for every objective.
+ */
 export function midyearWorkplanItem(r: CompletenessResponse): WorkplanItemSummary {
   return {
     weight: toNumber(r.weight_snapshot) ?? 0,
     actual_result: toNumber(r.mgr_result) ?? toNumber(r.employee_result),
+    employee_result: toNumber(r.employee_result),
   };
 }
 

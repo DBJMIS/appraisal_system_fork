@@ -1,43 +1,19 @@
-import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
-import { generateRecommendation } from "@/lib/recommendation-engine";
+import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
-import { loadAppraisalForAction } from "@/lib/appraisal-access";
-
-function getSupabaseAdmin() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) throw new Error("Missing Supabase config");
-  return createClient(url, key);
-}
 
 /**
- * POST /api/appraisals/[id]/recommendation
- * Generates system recommendation from appraisal score and recommendation_rules.
- * Does not modify manager override; idempotent. HR only, never on their own appraisal.
+ * POST /api/appraisals/[id]/recommendation — retired (Batch 5).
+ * It derived recommendations from the retired second scoring engine's appraisal_section_scores.final_rating.
+ * HR recommendations are recorded through /api/hr/recommendations; existing appraisal_recommendations rows are kept.
  */
-export async function POST(
-  _request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  try {
-    const user = await getCurrentUser();
-    const { id: appraisalId } = await params;
-    const loaded = await loadAppraisalForAction(getSupabaseAdmin(), user, appraisalId, "view_hr_recommendations");
-    if (!loaded.ok) return loaded.response;
-    if (!loaded.relation.isHr) {
-      return NextResponse.json({ error: "Only HR can generate recommendations", code: "FORBIDDEN" }, { status: 403 });
-    }
-
-    const result = await generateRecommendation(appraisalId);
-
-    return NextResponse.json({
-      appraisalId: result.appraisalId,
-      recommendation: result.recommendation,
-      status: result.status,
-    });
-  } catch (err) {
-    console.error("[recommendation]", err instanceof Error ? err.message : err);
-    return NextResponse.json({ error: "Recommendation failed" }, { status: 500 });
-  }
+export async function POST() {
+  const user = await getCurrentUser();
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  return NextResponse.json(
+    {
+      error: "Automatic recommendations have been retired. HR records recommendations on the appraisal.",
+      code: "SCORING_ENGINE_RETIRED",
+    },
+    { status: 410 }
+  );
 }

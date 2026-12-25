@@ -39,6 +39,12 @@ export async function recordMidyearScore(
   }
 
   const result = calcSummary(built.input);
+  if (!result.complete) {
+    return {
+      ok: false,
+      error: { code: "INCOMPLETE", message: "The Mid-Year Review is not complete enough to score.", blockers: result.missing },
+    };
+  }
   const outcome = await persistScoreSnapshot({
     supabase,
     appraisalId: built.appraisalId,

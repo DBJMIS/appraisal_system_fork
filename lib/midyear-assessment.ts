@@ -193,7 +193,8 @@ type Parsed<T> = { value: T; error: null } | { value: null; error: string };
 function parseActual(value: unknown, label: string): Parsed<number | null> {
   if (value == null || value === "") return { value: null, error: null };
   const n = typeof value === "number" ? value : typeof value === "string" ? Number(value) : NaN;
-  return Number.isFinite(n) ? { value: n, error: null } : { value: null, error: `${label} must be a number.` };
+  if (!Number.isFinite(n)) return { value: null, error: `${label} must be a number.` };
+  return n < 0 ? { value: null, error: `${label} cannot be negative.` } : { value: n, error: null };
 }
 
 function parseDate(value: unknown, label: string): Parsed<string | null> {
