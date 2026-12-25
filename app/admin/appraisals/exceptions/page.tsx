@@ -3,8 +3,10 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { resolveAppraisalTargets } from "@/lib/appraisal-generator";
+import { statusLabel } from "@/lib/appraisal-access";
 import {
   loadWorkflowExceptions,
+  WORKFLOW_EXCEPTION_OWNER,
   WORKFLOW_EXCEPTION_RECOVERY,
   type WorkflowException,
   type WorkflowExceptionKind,
@@ -33,7 +35,7 @@ export default async function WorkflowExceptionsPage() {
   const { data: cycle } = await supabase
     .from("appraisal_cycles")
     .select("id, name")
-    .in("status", ["active", "open"])
+    .eq("status", "open")
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
@@ -88,6 +90,7 @@ export default async function WorkflowExceptionsPage() {
               <th className={th}>Exception</th>
               <th className={th}>Status</th>
               <th className={th}>What to do</th>
+              <th className={th}>Who resolves it</th>
               <th className={th}></th>
             </tr>
           </thead>
@@ -99,8 +102,9 @@ export default async function WorkflowExceptionsPage() {
                   {KIND_LABELS[r.kind]}
                   {r.detail ? <span className="block text-xs text-ds-text-secondary">{r.detail}</span> : null}
                 </td>
-                <td className={td}>{r.status}</td>
+                <td className={td}>{statusLabel(r.status)}</td>
                 <td className={td}>{WORKFLOW_EXCEPTION_RECOVERY[r.kind]}</td>
+                <td className={td}>{WORKFLOW_EXCEPTION_OWNER[r.kind]}</td>
                 <td className={td}>
                   <Link href={`/appraisals/${r.appraisalId}`} className="text-ds-accent underline">
                     Open

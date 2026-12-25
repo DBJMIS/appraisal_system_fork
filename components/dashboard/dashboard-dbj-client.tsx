@@ -394,7 +394,7 @@ function divisionScorePill(score: number | null) {
   );
 }
 
-function QuickActionsGrid({ pending360 }: { pending360: number }) {
+function QuickActionsGrid({ pending360, appraisalId }: { pending360: number; appraisalId: string | null }) {
   const tiles: {
     href: string;
     title: string;
@@ -436,7 +436,7 @@ function QuickActionsGrid({ pending360 }: { pending360: number }) {
       ),
     },
     {
-      href: "/appraisals",
+      href: appraisalId ? `/appraisals/${appraisalId}` : "/appraisals",
       title: "My Workplan",
       subtitle: "Goals and objectives",
       iconBg: "#ecfdf5",
@@ -480,7 +480,7 @@ function QuickActionsGrid({ pending360 }: { pending360: number }) {
       <div style={{ padding: 16, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
         {tiles.map((t) => (
           <Link
-            key={t.href}
+            key={t.title}
             href={t.href}
             className="group flex items-center gap-[14px] rounded-ds-panel border border-ds-border bg-white px-[18px] py-4 no-underline transition-all duration-150 hover:border-ds-accent"
           >
@@ -858,17 +858,25 @@ export function DashboardDbjClient({
         <span className="font-display" style={{ fontSize: 14, fontWeight: 600, color: NAVY }}>
           {strip.full_name ?? "—"}
         </span>
-        <StatusPill status={strip.status} />
-        <span className="font-display" style={{ fontSize: 20, fontWeight: 600, color: TEAL }}>
-          {strip.latestScore != null ? `${strip.latestScore}%` : "—"}
-        </span>
+        {strip.appraisal_id ? (
+          <>
+            <StatusPill status={strip.status} />
+            <span className="font-display" style={{ fontSize: 20, fontWeight: 600, color: TEAL }}>
+              {strip.latestScore != null ? `${strip.latestScore}%` : "—"}
+            </span>
+          </>
+        ) : (
+          <span style={{ fontSize: 12, color: MUTED }}>No appraisal has been created for you yet</span>
+        )}
       </div>
-      <Link
-        href="/appraisals"
-        style={{ fontSize: 12, color: TEAL, fontWeight: 500, fontFamily: "var(--ds-font-sans)" }}
-      >
-        Go to my appraisal →
-      </Link>
+      {strip.appraisal_id && (
+        <Link
+          href={`/appraisals/${strip.appraisal_id}`}
+          style={{ fontSize: 12, color: TEAL, fontWeight: 500, fontFamily: "var(--ds-font-sans)" }}
+        >
+          Go to my appraisal →
+        </Link>
+      )}
     </div>
   );
 
@@ -976,7 +984,7 @@ export function DashboardDbjClient({
             />
           </div>
           <div className="mb-6 grid grid-cols-1 gap-5 md:grid-cols-2">
-            <QuickActionsGrid pending360={strip.feedback_pending_count} />
+            <QuickActionsGrid pending360={strip.feedback_pending_count} appraisalId={strip.appraisal_id} />
             <RecentScoresCard rows={strip.recent_scores} />
           </div>
         </>
@@ -997,7 +1005,7 @@ export function DashboardDbjClient({
               label="Pending reviews"
               accent="amber"
               value={mgr.pending_reviews}
-              sub="Awaiting your review"
+              sub="Workplans, assessments and check-ins awaiting you"
               tone="amber"
             />
             <StatCardDbj
@@ -1033,7 +1041,7 @@ export function DashboardDbjClient({
           </div>
 
           <div className="mb-6 grid grid-cols-1 gap-5 md:grid-cols-2">
-            <QuickActionsGrid pending360={strip.feedback_pending_count} />
+            <QuickActionsGrid pending360={strip.feedback_pending_count} appraisalId={strip.appraisal_id} />
             <RecentScoresCard rows={strip.recent_scores} />
           </div>
         </>

@@ -17,7 +17,23 @@ export default async function CreateMissingAppraisalsPage() {
     .order("triggered_at", { ascending: false })
     .limit(1)
     .maybeSingle();
-  const employeeIds = Array.isArray(lastSync?.new_employee_ids) ? lastSync.new_employee_ids : [];
+  const employeeIds: string[] = Array.isArray(lastSync?.new_employee_ids) ? lastSync.new_employee_ids.map(String) : [];
+
+  const [{ data: rows }, { data: cycle }] = await Promise.all([
+    employeeIds.length > 0
+      ? supabase.from("employees").select("employee_id, full_name, job_title, division_name").in("employee_id", employeeIds)
+      : Promise.resolve({ data: [] as { employee_id: string; full_name: string | null; job_title: string | null; division_name: string | null }[] }),
+    supabase.from("appraisal_cycles").select("name").eq("status", "open").order("created_at", { ascending: false }).limit(1).maybeSingle(),
+  ]);
+  const byId = new Map((rows ?? []).map((r) => [String(r.employee_id), r]));
+  const people = employeeIds.map((id) => {
+    const r = byId.get(id);
+    return {
+      id,
+      name: r?.full_name || id,
+      detail: [r?.job_title, r?.division_name].filter(Boolean).join(" · "),
+    };
+  });
 
   return (
     <div className="mx-auto max-w-3xl space-y-4">
@@ -25,7 +41,7 @@ export default async function CreateMissingAppraisalsPage() {
       <p className="text-[13px] text-ds-text-secondary">
         Creates annual draft appraisals for employees flagged by the latest sync run.
       </p>
-      <CreateMissingClient employeeIds={employeeIds} />
+      <CreateMissingClient people={people} cycleName={cycle?.name ?? null} />
       <Link href="/admin/appraisals" className="inline-block text-[13px] text-ds-accent">
         ← Back to all appraisals
       </Link>

@@ -76,6 +76,8 @@ const pathLabels: Record<string, string> = {
   "/profile": "My Profile",
   "/manager/reviews": "Team Reviews",
   "/admin/appraisals": "All Appraisals",
+  "/admin/appraisals/exceptions": "Workflow exceptions",
+  "/admin/appraisals/create-missing": "Create missing appraisals",
   "/admin": "HR Administration",
   "/admin/360": "All 360 Reviews",
   "/admin/users": "User administration",

@@ -138,7 +138,7 @@ export async function fetchEmployeeDashboardStrip(
   const cycleName = new Map((cycles ?? []).map((c) => [c.id, c.name as string]));
 
   const recent_scores: RecentScoreRow[] = [];
-  const scored = [...apps].sort(
+  const scored = apps.filter((a) => a.status === "COMPLETE").sort(
     (x, y) => new Date(y.updated_at ?? 0).getTime() - new Date(x.updated_at ?? 0).getTime()
   );
   for (const a of scored.slice(0, 8)) {

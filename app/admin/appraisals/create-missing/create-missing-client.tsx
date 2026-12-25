@@ -10,10 +10,14 @@ type CreateMissingResult = {
   failed: string[];
 };
 
-export function CreateMissingClient({ employeeIds }: { employeeIds: string[] }) {
+export type MissingAppraisalPerson = { id: string; name: string; detail: string };
+
+export function CreateMissingClient({ people, cycleName }: { people: MissingAppraisalPerson[]; cycleName: string | null }) {
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<CreateMissingResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const nameOf = (id: string) => people.find((p) => p.id === id)?.name ?? id;
+  const names = (ids: string[]) => ids.map(nameOf).join(", ");
 
   const run = async () => {
     setRunning(true);
@@ -23,7 +27,7 @@ export function CreateMissingClient({ employeeIds }: { employeeIds: string[] }) 
       const res = await fetch("/api/appraisals/create-missing", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ employee_ids: employeeIds }),
+        body: JSON.stringify({ employee_ids: people.map((p) => p.id) }),
       });
       const data = (await res.json().catch(() => ({}))) as Partial<CreateMissingResult> & { error?: string };
       if (!res.ok) {
@@ -46,13 +50,35 @@ export function CreateMissingClient({ employeeIds }: { employeeIds: string[] }) 
 
   return (
     <div className="space-y-4">
+      {people.length === 0 ? (
+        <p className="text-[13px] text-ds-text-secondary" data-create-missing-empty>
+          The latest sync run did not flag anyone who needs an appraisal.
+        </p>
+      ) : (
+        <div className="rounded-ds-panel border border-ds-border-subtle bg-ds-bg-card px-4 py-3" data-create-missing-list>
+          <p className="text-[13px] text-ds-text-primary">
+            {people.length === 1 ? "This employee" : `These ${people.length} employees`} will get a draft annual appraisal
+            {cycleName ? ` for ${cycleName}` : ""}. Eligibility and supervisor are checked against HRMIS for each person
+            when you create them; anyone who already has an appraisal is left unchanged.
+          </p>
+          <ul className="mt-2 space-y-1 text-[13px]">
+            {people.map((p) => (
+              <li key={p.id} data-create-missing-person={p.id}>
+                <span className="font-medium text-ds-text-primary">{p.name}</span>
+                {p.detail && <span className="text-ds-text-secondary"> · {p.detail}</span>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       <button
         onClick={run}
-        disabled={running || employeeIds.length === 0}
+        disabled={running || people.length === 0}
         className="rounded-[8px] px-4 py-2 text-[13px] font-semibold text-white disabled:opacity-60"
         style={{ background: "#8a5a00" }}
       >
-        {running ? "Creating…" : `Create missing appraisals (${employeeIds.length})`}
+        {running ? "Creating…" : `Create missing appraisals (${people.length})`}
       </button>
 
       {result && (
@@ -64,17 +90,13 @@ export function CreateMissingClient({ employeeIds }: { employeeIds: string[] }) 
             <p style={{ color: "#8a5a00" }}>
               {result.createdWithoutSupervisor.length} appraisal(s) were created without a supervisor because HRMIS has
               none. Assign a supervisor from each appraisal before planning can be approved:{" "}
-              {result.createdWithoutSupervisor.join(", ")}
+              {names(result.createdWithoutSupervisor)}
             </p>
           )}
           {result.notEligible.length > 0 && (
-            <p style={{ color: "#8a5a00" }}>
-              Not eligible in HRMIS, not created: {result.notEligible.join(", ")}
-            </p>
+            <p style={{ color: "#8a5a00" }}>Not eligible in HRMIS, not created: {names(result.notEligible)}</p>
           )}
-          {result.failed.length > 0 && (
-            <p style={{ color: "#b42318" }}>Failed, try again: {result.failed.join(", ")}</p>
-          )}
+          {result.failed.length > 0 && <p style={{ color: "#b42318" }}>Failed, try again: {names(result.failed)}</p>}
         </div>
       )}
       {error && (

@@ -4,6 +4,16 @@ import { fetchHrDashboardStats } from "@/lib/dashboard-hr-stats";
 import { fetchManagerDashboardStats } from "@/lib/dashboard-manager-stats";
 import { getReportingStructureFromDynamics } from "@/lib/reporting-structure";
 import { DashboardDbjClient } from "@/components/dashboard/dashboard-dbj-client";
+import { ActionRequiredPanel } from "@/components/dashboard/ActionRequiredPanel";
+import { loadActionItems } from "@/lib/action-items";
+import { createClient } from "@supabase/supabase-js";
+
+function getServiceClient() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) throw new Error("Supabase URL and service role key required");
+  return createClient(url, key);
+}
 
 export default async function DashboardPage() {
   const user = await getCurrentUser();
@@ -28,10 +38,23 @@ export default async function DashboardPage() {
     }
   }
 
+  let actionItems: Awaited<ReturnType<typeof loadActionItems>> | null = null;
+  if (user) {
+    try {
+      actionItems = await loadActionItems(getServiceClient(), user, { isHR });
+    } catch {
+      actionItems = null;
+    }
+  }
+
   let managerStats = null;
   if (isManager && user) {
     try {
       managerStats = await fetchManagerDashboardStats(user, dynamicsStructure);
+      // "Pending reviews" counts what is actually waiting for this supervisor (workplan approvals, assessments, check-ins).
+      if (actionItems && !actionItems.unavailable.includes("supervisor")) {
+        managerStats = { ...managerStats, pending_reviews: actionItems.supervisor.length };
+      }
     } catch {
       managerStats = null;
     }
@@ -52,6 +75,14 @@ export default async function DashboardPage() {
 
   return (
     <div className="space-y-4 pb-8">
+      {actionItems && (
+        <ActionRequiredPanel
+          items={actionItems}
+          showEmployee={Boolean(employeeId) && (strip?.appraisal_id != null || actionItems.employee.length > 0)}
+          showSupervisor={isManager || actionItems.supervisor.length > 0}
+          showHr={isHR}
+        />
+      )}
       <DashboardDbjClient
         strip={strip ?? emptyStrip}
         isHR={isHR}

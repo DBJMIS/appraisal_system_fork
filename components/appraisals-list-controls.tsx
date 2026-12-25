@@ -11,13 +11,15 @@ const STATUS_OPTIONS = [
   { value: "", label: "All statuses" },
   { value: "DRAFT", label: "Draft" },
   { value: "PENDING_APPROVAL", label: "Pending Approval" },
+  { value: "IN_PROGRESS", label: "In progress" },
   { value: "SELF_ASSESSMENT", label: "Self Assessment" },
-  { value: "SUBMITTED", label: "Submitted" },
   { value: "MANAGER_REVIEW", label: "Manager Review" },
   { value: "PENDING_SIGNOFF", label: "Pending Sign-off" },
-  { value: "HOD_REVIEW", label: "HOD Review" },
   { value: "HR_REVIEW", label: "HR Review" },
   { value: "COMPLETE", label: "Complete" },
+  { value: "CANCELLED", label: "Cancelled" },
+  { value: "SUBMITTED", label: "Submitted (legacy)" },
+  { value: "HOD_REVIEW", label: "HOD Review (legacy)" },
 ];
 
 const PAGE_SIZES = [25, 50, 100];

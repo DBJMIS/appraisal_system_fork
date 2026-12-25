@@ -67,7 +67,7 @@ export default async function AdminAppraisalsPage({
   const { data: activeCycle } = await supabase
     .from("appraisal_cycles")
     .select("id, name")
-    .in("status", ["active", "open"])
+    .eq("status", "open")
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();

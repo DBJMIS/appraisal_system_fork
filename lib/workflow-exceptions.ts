@@ -33,6 +33,18 @@ export const WORKFLOW_EXCEPTION_RECOVERY: Record<WorkflowExceptionKind, string> 
   AGREEMENT_OPEN_TOO_LONG: "Check the request in Adobe Sign and remind the signers or cancel and resend it.",
 };
 
+/** Who has to act: HR alone, HR with the system owner (MIS), or an HR policy decision that is still pending. */
+export const WORKFLOW_EXCEPTION_OWNER: Record<WorkflowExceptionKind, string> = {
+  NO_SUPERVISOR: "HR",
+  SUPERVISOR_DIFFERS_FROM_HRMIS: "HR (and the HRMIS record owner if HRMIS is wrong)",
+  INACTIVE_EMPLOYEE_OPEN_APPRAISAL: "HR policy decision: what happens to a leaver's appraisal",
+  NO_TECHNICAL_COMPETENCIES: "HR, then the employee and supervisor re-plan",
+  ANNUAL_SCORE_NO_TECHNICAL: "HR policy decision (Q2: empty scored section)",
+  MIDYEAR_WITHOUT_TECHNICAL: "HR with the system owner (MIS)",
+  AGREEMENT_OPEN_OUTSIDE_SIGNOFF: "System owner (MIS) with Adobe Sign access",
+  AGREEMENT_OPEN_TOO_LONG: "Supervisor or HR, from the Sign-offs tab",
+};
+
 export interface WorkflowException {
   kind: WorkflowExceptionKind;
   appraisalId: string;
