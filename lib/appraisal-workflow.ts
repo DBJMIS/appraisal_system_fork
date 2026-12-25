@@ -20,7 +20,8 @@ export const VALID_TRANSITIONS: Record<AppraisalStatus, AppraisalStatus[]> = {
   PENDING_SIGNOFF: ["HR_REVIEW", "MANAGER_REVIEW"],
   // legacy records only: nothing moves an appraisal into HOD_REVIEW
   HOD_REVIEW: ["HR_REVIEW"],
-  HR_REVIEW: ["COMPLETE"],
+  // MANAGER_REVIEW: only through open_appraisal_correction (lib/appraisal-corrections.ts), behind a switch
+  HR_REVIEW: ["COMPLETE", "MANAGER_REVIEW"],
   COMPLETE: [],
   CANCELLED: [],
 };

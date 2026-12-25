@@ -103,8 +103,14 @@ export function HrWorkflowActions({
             onChange={(e) => setReason(e.target.value)}
             className="w-full rounded-md border border-input px-2 py-1"
             rows={2}
+            aria-describedby="hr-action-reason-hint"
           />
-          {error && <p className="m-0 text-ds-error">{error}</p>}
+          <p id="hr-action-reason-hint" className="m-0 text-[11px] text-ds-text-secondary">
+            {reason.trim().length < 10
+              ? `Give a reason of at least 10 characters (${reason.trim().length}/10).`
+              : "The reason is recorded in the audit trail."}
+          </p>
+          {error && <p className="m-0 text-ds-error" role="alert">{error}</p>}
           <div className="flex gap-2">
             <button
               type="button"

@@ -82,7 +82,10 @@ export type AppraisalAction =
   | "cancel_appraisal"
   | "grant_delegation"
   | "revoke_delegation"
-  | "midyear_participate";
+  | "midyear_participate"
+  | "view_corrections"
+  | "raise_correction"
+  | "resolve_correction";
 
 interface Rule {
   /** Actor → statuses in which that actor may act (undefined = any status). */
@@ -159,6 +162,9 @@ export const APPRAISAL_ACTION_RULES: Record<AppraisalAction, Rule> = {
     actors: { employee: ["IN_PROGRESS"], manager: ["IN_PROGRESS"], delegate: ["IN_PROGRESS"], hr: ["IN_PROGRESS"] },
     label: "take part in the Mid-Year Review",
   },
+  view_corrections: { actors: { manager: ANY, delegate: ANY, hr: ANY }, label: "view HR corrections" },
+  raise_correction: { actors: { hr: ["HR_REVIEW"] }, notOwn: true, label: "raise a correction" },
+  resolve_correction: { actors: { hr: ["HR_REVIEW"] }, notOwn: true, label: "resolve a correction" },
 };
 
 const HIERARCHY_ACTORS: Actor[] = ["hod", "gm", "oversight"];

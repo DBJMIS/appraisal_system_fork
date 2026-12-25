@@ -138,4 +138,16 @@ export const FUNCTION_REGISTER = {
     status: "active",
     note: "0083: AFTER UPDATE OF status trigger on appraisals; supersedes the current FINAL when the appraisal leaves the sign-off stages backwards",
   },
+  open_appraisal_correction: {
+    status: "active",
+    note: "0084: POST /api/appraisals/[id]/corrections; records an HR correction and, only when asked (switch), returns HR_REVIEW to MANAGER_REVIEW; service_role only",
+  },
+  resolve_appraisal_correction: {
+    status: "active",
+    note: "0084: POST /api/appraisals/[id]/corrections/[correctionId]/resolve; closes an open correction once back in HR_REVIEW; service_role only",
+  },
+  guard_complete_with_open_correction: {
+    status: "active",
+    note: "0084: BEFORE UPDATE OF status trigger on appraisals; an appraisal with an OPEN correction cannot become COMPLETE",
+  },
 };

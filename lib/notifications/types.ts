@@ -16,6 +16,7 @@ export type NotificationType =
   | "appraisal.supervisor_reassigned"
   | "appraisal.delegation_changed"
   | "appraisal.cancelled"
+  | "appraisal.returned_for_correction"
   | "checkin.requested"
   | "checkin.completed"
   | "feedback.assigned"

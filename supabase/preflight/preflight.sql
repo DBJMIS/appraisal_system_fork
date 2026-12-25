@@ -24,7 +24,7 @@ begin transaction isolation level repeatable read read only;
 with
 -- ---------- migration history ----------
 expected as (
-  select lpad(n::text, 4, '0') as version, n from generate_series(1, 83) n
+  select lpad(n::text, 4, '0') as version, n from generate_series(1, 84) n
 ),
 mig as (
   select to_regclass('supabase_migrations.schema_migrations') is not null as present
@@ -60,7 +60,8 @@ markers(version, kind, tbl, obj) as (
     ('0080', 'column',   'app_users',                 'roles'),
     ('0081', 'function', null,                        'admin_update_app_user'),
     ('0082', 'function', null,                        'transition_appraisal_status'),
-    ('0083', 'column',   'appraisal_agreements',      'score_snapshot_id')
+    ('0083', 'column',   'appraisal_agreements',      'score_snapshot_id'),
+    ('0084', 'table',    'appraisal_corrections',     null)
 ),
 marker_state as (
   select m.version,
@@ -80,6 +81,9 @@ marker_state as (
 has_0083 as (
   select exists (select 1 from information_schema.columns
                  where table_schema = 'public' and table_name = 'appraisal_agreements' and column_name = 'score_snapshot_id') as present
+),
+has_0084 as (
+  select to_regclass('public.appraisal_corrections') is not null as present
 ),
 has_superseded as (
   select exists (select 1 from information_schema.columns
@@ -109,10 +113,10 @@ checks(check_id, area, result, detail) as (
   select 'A3', 'migrations',
     case when not (select present from mig) then 'WARN'
          when exists (select 1 from missing where n > 68) then 'WARN' else 'PASS' end,
-    case when not (select present from mig) then 'Versions 0069-0083 cannot be verified (no history table); rely on the A6 object checks'
+    case when not (select present from mig) then 'Versions 0069-0084 cannot be verified (no history table); rely on the A6 object checks'
          else coalesce('Pending in this release (expected before deployment, must be empty afterwards): '
              || (select string_agg(version, ', ' order by version) from missing where n > 68),
-             'Versions 0069-0083 all recorded') end
+             'Versions 0069-0084 all recorded') end
   union all
   select 'A4', 'migrations',
     case when exists (select 1 from applied a where a.v not in (select ltrim(version, '0') from expected))
@@ -470,6 +474,20 @@ checks(check_id, area, result, detail) as (
              where g.score_snapshot_id is null and g.status in ('OUT_FOR_SIGNATURE', 'SIGNED')
                and a.status not in ('COMPLETE', 'CANCELLED')$q$,
           false, true, '')))[1]::text::bigint, 0) else 0 end as n) x
+  union all
+  select 'D22', 'data',
+    case when not (select present from has_0084) then 'PASS' when n > 0 then 'WARN' else 'PASS' end,
+    case when not (select present from has_0084)
+      then 'appraisal_corrections absent (0084 not applied): no HR corrections recorded'
+      else n || ' open HR correction(s), ' || r || ' of them returned to the supervisor '
+             || '(each appraisal stays out of Complete until HR resolves it; see docs/hr-correction-workflow.md)' end
+  from (select
+          case when (select present from has_0084) then coalesce((xpath('/row/n/text()', query_to_xml(
+            $q$select count(*) as n from public.appraisal_corrections where status = 'OPEN'$q$,
+            false, true, '')))[1]::text::bigint, 0) else 0 end as n,
+          case when (select present from has_0084) then coalesce((xpath('/row/n/text()', query_to_xml(
+            $q$select count(*) as n from public.appraisal_corrections where status = 'OPEN' and returned_to_status is not null$q$,
+            false, true, '')))[1]::text::bigint, 0) else 0 end as r) x
 )
 select check_id, area, result, detail
 from checks
