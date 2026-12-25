@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils";
+import { RATING_LEGEND } from "@/lib/rating-scale";
 
 const GRADES = [
   { value: "A", label: "Highly\nExceeds" },
@@ -211,13 +212,7 @@ export function RatingGradeChip({ value, className }: RatingGradeChipProps) {
 }
 
 export function RatingLegend() {
-  const items = [
-    { range: "1–2", label: "Far below", color: "#b42318" },
-    { range: "3–4", label: "Below", color: "#8a5a00" },
-    { range: "5–6", label: "Meets", color: "#8a5a00" },
-    { range: "7–8", label: "Exceeds", color: "#2e7d4f" },
-    { range: "9–10", label: "Highly exceeds", color: "#2e7d4f" },
-  ];
+  const items = RATING_LEGEND.map((b) => ({ ...b, color: b.from <= 2 ? "#b42318" : b.from <= 6 ? "#8a5a00" : "#2e7d4f" }));
   return (
     <div
       className="flex flex-wrap items-center gap-4 border-t border-ds-border bg-ds-surface px-5 py-2.5"

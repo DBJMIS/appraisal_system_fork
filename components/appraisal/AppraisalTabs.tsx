@@ -333,7 +333,7 @@ export function AppraisalTabs({
   const [summaryTotalPoints, setSummaryTotalPoints] = useState<number>(0);
 
   const handleSummaryResult = useCallback((result: SummaryResult) => {
-    setSummaryTotalPoints(result.totalPoints);
+    setSummaryTotalPoints(result.totalPoints ?? 0);
   }, []);
 
   const isEmployee = currentUserEmployeeId === appraisal.employee_id;

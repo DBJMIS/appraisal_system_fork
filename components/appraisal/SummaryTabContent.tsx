@@ -3,7 +3,7 @@
 import React from "react";
 import { cn } from "@/utils/cn";
 import { AppraisalData } from "./AppraisalTabs";
-import { GRADE_BANDS, type GradeLetter, type SummaryResult } from "@/lib/summary-calc";
+import { formatScore, GRADE_BANDS, type GradeLetter, type SummaryResult } from "@/lib/summary-calc";
 import { statusConfig, statusToneClasses } from "@/lib/appraisal-status-display";
 import { dedupeFiscalYearPrefix } from "@/lib/midyear-config";
 
@@ -13,7 +13,29 @@ export interface SummaryTabContentProps {
   appraisal: AppraisalData;
   summaryResult: SummaryResult;
   isEmptyScore: boolean;
+  /** Whether the figures are the signed record, the score sent for signature, or a provisional calculation. */
+  standing?: SummaryStanding | null;
+  /** The employee's self-assessed score, shown separately from the supervisor's. */
+  employeeView?: SummaryEmployeeView | null;
 }
+
+export type SummaryStanding = "OFFICIAL" | "SIGNOFF" | "PROVISIONAL" | "UNVERIFIED";
+
+export interface SummaryEmployeeView {
+  totalPoints: number | null;
+  overallGrade: GradeLetter | null;
+  complete: boolean;
+}
+
+const STANDING: Record<SummaryStanding, { label: string; note: string }> = {
+  OFFICIAL: { label: "Official", note: "The score recorded when the appraisal was signed." },
+  SIGNOFF: { label: "Sent for signature", note: "The score on the document sent for signature. It no longer changes." },
+  PROVISIONAL: { label: "Provisional", note: "Calculated from the current supervisor assessment. It becomes final at sign-off." },
+  UNVERIFIED: {
+    label: "Recalculated",
+    note: "No score was stored when this appraisal was signed, so it is recalculated with current rules and may differ from the signed document.",
+  },
+};
 
 function formatReviewType(reviewType?: string): string {
   if (reviewType === "mid_year") return "Mid Year";
@@ -46,7 +68,12 @@ export default function SummaryTabContent({
   appraisal,
   summaryResult,
   isEmptyScore,
+  standing = null,
+  employeeView = null,
 }: SummaryTabContentProps) {
+  const total = isEmptyScore ? null : summaryResult.totalPoints;
+  const grade = isEmptyScore ? null : summaryResult.overallGrade;
+  const standingInfo = standing ? STANDING[standing] : null;
   const status = statusConfig[appraisal.status] ?? statusConfig.DRAFT;
   const trackLabel = summaryResult.isManagementTrack ? "Management Track" : "Non-Management Track";
   const metadata: { label: string; value: string }[] = [
@@ -55,6 +82,9 @@ export default function SummaryTabContent({
     { label: "Fiscal year", value: dedupeFiscalYearPrefix(`FY ${cycle?.fiscal_year ?? "—"}`) },
     { label: "Review", value: formatReviewType((appraisal as { review_type?: string }).review_type) },
     { label: "Track", value: trackLabel },
+    ...(employeeView?.complete && employeeView.totalPoints != null
+      ? [{ label: "Employee self-assessment", value: `${formatScore(employeeView.totalPoints)}${employeeView.overallGrade ? ` (${employeeView.overallGrade})` : ""}` }]
+      : []),
   ];
 
   return (
@@ -67,23 +97,32 @@ export default function SummaryTabContent({
             <ResultLabel>Overall score</ResultLabel>
             {isEmptyScore ? (
               <p className="m-0 mt-2 text-[13px] text-ds-text-secondary">Scores will appear here once ratings are entered</p>
+            ) : total == null ? (
+              <p data-summary-incomplete className="m-0 mt-2 text-[13px] text-ds-text-secondary">
+                No overall score until every section is assessed
+              </p>
             ) : (
               <div className="mt-1 flex items-baseline gap-1.5">
                 <span data-summary-total className="text-[40px] font-semibold leading-none tracking-[-0.02em] tabular-nums text-ds-text-primary">
-                  {summaryResult.totalPoints.toFixed(1)}
+                  {formatScore(total)}
                 </span>
                 <span className="text-[13px] text-ds-text-secondary">/ 100</span>
               </div>
             )}
+            {standingInfo && !isEmptyScore && (
+              <p data-summary-standing={standing} className="m-0 mt-2 text-xs text-ds-text-secondary" title={standingInfo.note}>
+                <span className="font-medium text-ds-text-primary">{standingInfo.label}</span> · {standingInfo.note}
+              </p>
+            )}
           </div>
           <div className="px-5 py-4">
             <ResultLabel>Grade</ResultLabel>
-            {isEmptyScore ? (
+            {isEmptyScore || grade == null ? (
               <p className="m-0 mt-2 text-[13px] text-ds-text-secondary">—</p>
             ) : (
               <div className="mt-1 flex items-baseline gap-2">
-                <span data-summary-grade className={cn("text-[28px] font-semibold leading-none", GRADE_TEXT[summaryResult.overallGrade])}>
-                  {summaryResult.overallGrade}
+                <span data-summary-grade className={cn("text-[28px] font-semibold leading-none", GRADE_TEXT[grade])}>
+                  {grade}
                 </span>
                 <span className="text-[14px] font-medium text-ds-text-primary">{summaryResult.gradeBand}</span>
               </div>
@@ -150,13 +189,19 @@ export default function SummaryTabContent({
                     </td>
                     <td className={cn(tdClass, "text-right tabular-nums text-ds-text-primary")}>{c.weight}</td>
                     <td className={cn(tdClass, "border-l text-right tabular-nums text-ds-text-primary")}>
-                      {isEmptyScore ? <span className="text-ds-text-secondary">—</span> : `${c.actual}%`}
+                      {c.actual == null ? (
+                        <span data-section-incomplete={c.key} className="text-xs text-ds-text-secondary">
+                          {c.required > 0 ? `${c.assessed} of ${c.required} assessed` : "—"}
+                        </span>
+                      ) : (
+                        `${c.actual}%`
+                      )}
                     </td>
                     <td className={cn(tdClass, "text-right font-semibold tabular-nums text-ds-text-primary")}>
-                      {isEmptyScore ? <span className="font-normal text-ds-text-secondary">—</span> : c.points.toFixed(1)}
+                      {c.points == null ? <span className="font-normal text-ds-text-secondary">—</span> : formatScore(c.points)}
                     </td>
                     <td className={tdClass}>
-                      {isEmptyScore ? (
+                      {c.grade == null ? (
                         <span className="text-ds-text-secondary">—</span>
                       ) : (
                         <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
@@ -178,16 +223,16 @@ export default function SummaryTabContent({
                   <td className="px-3 py-2.5 text-[13px] font-semibold text-ds-text-primary">Total</td>
                   <td className="px-3 py-2.5 text-right text-[13px] font-semibold tabular-nums text-ds-text-primary">{summaryResult.totalWeight}</td>
                   <td className="border-l border-ds-border px-3 py-2.5 text-right text-[13px] font-semibold tabular-nums text-ds-text-primary">
-                    {isEmptyScore ? "—" : `${summaryResult.totalPoints.toFixed(1)}%`}
+                    {total == null ? "—" : `${formatScore(total)}%`}
                   </td>
                   <td className="px-3 py-2.5 text-right text-[15px] font-semibold tabular-nums text-ds-text-primary">
-                    {isEmptyScore ? "—" : summaryResult.totalPoints.toFixed(1)}
+                    {formatScore(total)}
                   </td>
                   <td className="px-3 py-2.5 text-[13px]">
-                    {isEmptyScore ? (
+                    {grade == null ? (
                       <span className="text-ds-text-secondary">—</span>
                     ) : (
-                      <span className={cn("font-semibold", GRADE_TEXT[summaryResult.overallGrade])}>{summaryResult.overallGrade}</span>
+                      <span className={cn("font-semibold", GRADE_TEXT[grade])}>{grade}</span>
                     )}
                   </td>
                   <td colSpan={5} className="border-l border-ds-border px-3 py-2.5" />
@@ -196,6 +241,13 @@ export default function SummaryTabContent({
             </table>
           </div>
         </div>
+        {!isEmptyScore && summaryResult.missing.length > 0 && (
+          <ul data-summary-missing className="m-0 mt-2 list-disc pl-5 text-xs text-ds-text-secondary">
+            {summaryResult.missing.map((m) => (
+              <li key={m}>{m}</li>
+            ))}
+          </ul>
+        )}
       </section>
 
       {/* Grade scale */}
@@ -206,7 +258,7 @@ export default function SummaryTabContent({
         <ol className="m-0 list-none divide-y divide-ds-border rounded-ds-panel border border-ds-border bg-ds-background p-0">
           {GRADE_LETTERS.map((letter) => {
             const band = GRADE_BANDS[letter];
-            const isActive = !isEmptyScore && summaryResult.overallGrade === letter;
+            const isActive = grade === letter;
             return (
               <li
                 key={letter}

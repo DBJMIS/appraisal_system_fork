@@ -5,6 +5,7 @@ import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import { createPortal } from "react-dom";
 import { calcMetricPercentage, calcMgrResult, getDateVariance, type MetricType, type WorkplanMetricItem } from "@/lib/metric-calc";
 import { cn } from "@/utils/cn";
+import { formatScore, roundHalfUp, weightedContribution } from "@/lib/summary-calc";
 import { allowAppraisalTestBypassClient } from "@/lib/appraisal-test-bypass";
 import { MetricTypePicker } from "@/components/appraisal/MetricTypePicker";
 import { EvidenceBadge } from "@/components/appraisal/workplan/EvidenceBadge";
@@ -48,6 +49,8 @@ export interface WorkplanItemRow extends WorkplanMetricItem {
   weight: number;
   actual_result: number | null;
   points: number | null;
+  /** Whether the supervisor accepted the employee's figure or entered a different one (migration 0083). */
+  mgr_assessment?: "ACCEPTED" | "OVERRIDDEN" | null;
 }
 
 interface WorkplanData {
@@ -84,22 +87,25 @@ const BLANK_ROW = (workplan_id: string): Omit<WorkplanItemRow, "id"> => ({
 });
 
 function calculatePoints(weight: number, actualYTD: number | null | undefined): number | null {
-  if (actualYTD === null || actualYTD === undefined || Number.isNaN(actualYTD)) return null;
-  return Math.round((actualYTD / 100) * weight * 10) / 10;
+  return weightedContribution(weight, actualYTD);
 }
 
-function getGradeThresholds(weight: number) {
-  return {
-    A: Math.round(weight * 1.0 * 10) / 10,
-    B: Math.round(weight * 0.8 * 10) / 10,
-    C: Math.round(weight * 0.6 * 10) / 10,
-    D: Math.round(weight * 0.4 * 10) / 10,
-    E: Math.round(weight * 0.2 * 10) / 10,
-  };
-}
-
+/** The employee's workplan total (their own results). */
 function getTotalPoints(items: WorkplanItemRow[]): number {
-  return items.reduce((sum, item) => sum + (item.points ?? calculatePoints(item.weight, item.actual_result) ?? 0), 0);
+  return roundHalfUp(items.reduce((sum, item) => sum + (calculatePoints(item.weight, item.actual_result) ?? 0), 0), 1);
+}
+
+/** The supervisor-verified workplan total; null until the supervisor has assessed at least one objective. */
+function getSupervisorTotalPoints(items: WorkplanItemRow[]): { total: number; assessed: number } | null {
+  let total = 0;
+  let assessed = 0;
+  for (const item of items) {
+    const pts = calculatePoints(item.weight, item.mgr_result ?? calcMgrResult(item));
+    if (pts == null) continue;
+    total += pts;
+    assessed++;
+  }
+  return assessed > 0 ? { total: roundHalfUp(total, 1), assessed } : null;
 }
 
 const gradeColors: Record<string, { bg: string; text: string }> = {
@@ -427,6 +433,8 @@ export function WorkplanSection({
   const [idsToDelete, setIdsToDelete] = useState<string[]>([]);
   // Objectives whose supervisor result was entered or accepted in this session; only these are saved
   const [mgrTouched, setMgrTouched] = useState<Set<string>>(() => new Set());
+  // Objectives where the supervisor pressed Accept (and has not changed the figure since)
+  const [mgrAccepted, setMgrAccepted] = useState<Set<string>>(() => new Set());
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -549,6 +557,7 @@ export function WorkplanSection({
           mgr_actual_raw: mgrActualRaw,
           mgr_completion_date: mgrCompletionDate,
           mgr_result: mgrResult,
+          mgr_assessment: (r.mgr_assessment as WorkplanItemRow["mgr_assessment"]) ?? null,
         };
       });
 
@@ -849,10 +858,12 @@ export function WorkplanSection({
     try {
       for (const row of items) {
         if (row.id.startsWith("new-") || !mgrTouched.has(row.id)) continue;
-        const body = {
-          mgr_actual_raw: row.mgr_actual_raw ?? null,
-          mgr_completion_date: row.mgr_completion_date ?? null,
-        };
+        const body = mgrAccepted.has(row.id)
+          ? { accept: true }
+          : {
+              mgr_actual_raw: row.mgr_actual_raw ?? null,
+              mgr_completion_date: row.mgr_completion_date ?? null,
+            };
         const res = await fetch(`/api/workplan-items/${row.id}/manager`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
@@ -864,6 +875,7 @@ export function WorkplanSection({
         }
       }
       setMgrTouched(new Set());
+      setMgrAccepted(new Set());
       setIsDirty(false);
       onDirtyChange?.(false);
       setSaveSuccess(true);
@@ -875,7 +887,7 @@ export function WorkplanSection({
     } finally {
       setSaving(false);
     }
-  }, [canEditManagerWorkplanRatings, workplan?.id, items, mgrTouched, loadWorkplan, onDirtyChange]);
+  }, [canEditManagerWorkplanRatings, workplan?.id, items, mgrTouched, mgrAccepted, loadWorkplan, onDirtyChange]);
 
   useEffect(() => {
     if (!saveSuccess || !canSaveAssessment) return;
@@ -1618,7 +1630,15 @@ export function WorkplanSection({
                                   <MgrActualInput
                                     item={row}
                                     value={mgrValue ?? null}
-                                    onChange={(v) => updateRow(row.id, type === "DATE" ? "mgr_completion_date" : "mgr_actual_raw", v)}
+                                    onChange={(v) => {
+                                      setMgrAccepted((prev) => {
+                                        if (!prev.has(row.id)) return prev;
+                                        const next = new Set(prev);
+                                        next.delete(row.id);
+                                        return next;
+                                      });
+                                      updateRow(row.id, type === "DATE" ? "mgr_completion_date" : "mgr_actual_raw", v);
+                                    }}
                                     isChanged={mgrChanged}
                                     isConfirmed={mgrConfirmed}
                                     isDate={type === "DATE"}
@@ -1627,7 +1647,10 @@ export function WorkplanSection({
                                     <button
                                       type="button"
                                       data-mgr-accept
-                                      onClick={() => updateRow(row.id, type === "DATE" ? "mgr_completion_date" : "mgr_actual_raw", employeeValue ?? null)}
+                                      onClick={() => {
+                                        setMgrAccepted((prev) => new Set(prev).add(row.id));
+                                        updateRow(row.id, type === "DATE" ? "mgr_completion_date" : "mgr_actual_raw", employeeValue ?? null);
+                                      }}
                                       className="rounded-md border border-ds-border bg-white px-2 py-0.5 text-[10px] font-semibold text-ds-text-primary hover:bg-ds-surface"
                                       title="Use the employee's figure as your verified result"
                                     >
@@ -1638,6 +1661,11 @@ export function WorkplanSection({
                                 {!mgrConfirmed && (
                                   <span data-mgr-unverified className="text-[10px] font-medium text-ds-warning">
                                     Not verified: enter a result or accept the employee&apos;s
+                                  </span>
+                                )}
+                                {mgrConfirmed && !mgrTouched.has(row.id) && row.mgr_assessment && (
+                                  <span data-mgr-assessment={row.mgr_assessment} className="text-[10px] font-medium text-ds-text-secondary">
+                                    {row.mgr_assessment === "ACCEPTED" ? "Accepted employee's result" : "Adjusted by supervisor"}
                                   </span>
                                 )}
                               </div>
@@ -1760,7 +1788,7 @@ export function WorkplanSection({
                       <td style={tdStyle}>
                         {status === "MANAGER_REVIEW" && (row.mgr_result != null || calcMgrResult(row) != null) ? (() => {
                           const mgrRes = row.mgr_result ?? calcMgrResult(row);
-                          const empPts = row.points ?? calculatePoints(row.weight, row.actual_result) ?? 0;
+                          const empPts = calculatePoints(row.weight, row.actual_result) ?? 0;
                           const mgrPts = calculatePoints(row.weight, mgrRes ?? null) ?? 0;
                           return (
                             <div className="flex flex-col items-center gap-0.5">
@@ -1774,7 +1802,7 @@ export function WorkplanSection({
                           );
                         })() : (
                           <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", padding: "3px 10px", borderRadius: "6px", background: "#f3f3f3", border: "1px solid #d0d4d8", color: "#3d5a78", fontSize: "12px", fontWeight: 600 }}>
-                            {(row.points ?? calculatePoints(row.weight, row.actual_result)) ?? "—"}
+                            {formatScore(calculatePoints(row.weight, row.actual_result))}
                           </span>
                         )}
                       </td>
@@ -1855,7 +1883,29 @@ export function WorkplanSection({
                       {status === "MANAGER_REVIEW" && <td style={{ ...tdStyle, border: "none" }} />}
                       <td style={{ ...tdStyle, border: "none" }} />
                       <td style={{ ...tdStyle, border: "none", textAlign: "right" }}>
-                        <span style={{ fontFamily: "var(--ds-font-sans)", fontSize: "15px", fontWeight: 600, color: "#3d5a78" }}>{getTotalPoints(items).toFixed(1)}</span>
+                        {(() => {
+                          const supervisor = status === "DRAFT" || status === "IN_PROGRESS" || status === "SELF_ASSESSMENT" ? null : getSupervisorTotalPoints(items);
+                          const employeeTotal = getTotalPoints(items);
+                          if (!supervisor) {
+                            return (
+                              <span data-workplan-total="employee" style={{ fontFamily: "var(--ds-font-sans)", fontSize: "15px", fontWeight: 600, color: "#3d5a78" }}>
+                                {formatScore(employeeTotal)}
+                              </span>
+                            );
+                          }
+                          const weighted = items.filter((i) => Number(i.weight) > 0).length;
+                          return (
+                            <div className="flex flex-col items-end gap-0.5">
+                              <span data-workplan-total="supervisor" className="font-sans text-[15px] font-semibold text-ds-info" title="Supervisor-verified total">
+                                {formatScore(supervisor.total)}
+                              </span>
+                              <span className="text-[10px] text-ds-text-secondary">
+                                Employee {formatScore(employeeTotal)}
+                                {supervisor.assessed < weighted ? ` · ${supervisor.assessed} of ${weighted} verified` : ""}
+                              </span>
+                            </div>
+                          );
+                        })()}
                       </td>
                     </>
                   )}

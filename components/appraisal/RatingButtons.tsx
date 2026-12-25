@@ -1,5 +1,7 @@
 "use client";
 
+import { RATING_LABELS } from "@/lib/rating-scale";
+
 interface RatingButtonsProps {
   value: string | null;
   onChange: (code: string) => void;
@@ -18,18 +20,7 @@ const BAND = (n: number) => {
   return { bg: "#ecfdf5", border: "#bbf0d9", text: "#2e7d4f", glow: "rgba(110,231,183,.25)" };
 };
 
-export const RATING_LABELS: Record<number, string> = {
-  1: "Far below expectations",
-  2: "Far below expectations",
-  3: "Below expectations",
-  4: "Below expectations",
-  5: "Approaching expectations",
-  6: "Meets expectations",
-  7: "Meets expectations well",
-  8: "Exceeds expectations",
-  9: "Highly exceeds expectations",
-  10: "Exceptional performance",
-};
+export { RATING_LABELS };
 
 const LABEL = RATING_LABELS;
 

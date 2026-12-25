@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { AppraisalData } from "./AppraisalTabs";
 import type { SummaryResult } from "@/lib/summary-calc";
-import SummaryTabContent from "./SummaryTabContent";
+import SummaryTabContent, { type SummaryEmployeeView, type SummaryStanding } from "./SummaryTabContent";
 import { AppraisalSectionSkeleton } from "./AppraisalSectionSkeleton";
 
 interface SummaryTabProps {
@@ -39,6 +39,8 @@ export function SummaryTab({
   } | null>(null);
   const [cycle, setCycle] = useState<{ name: string; fiscal_year: string } | null>(null);
   const [summaryResult, setSummaryResult] = useState<SummaryResult | null>(null);
+  const [standing, setStanding] = useState<SummaryStanding | null>(null);
+  const [employeeView, setEmployeeView] = useState<SummaryEmployeeView | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -52,9 +54,15 @@ export function SummaryTab({
       setEmployee(header?.employee ?? { full_name: appraisal.employeeName, employee_id: appraisal.employee_id, division_name: null });
       setCycle(header?.cycle ?? { name: appraisal.cycleName, fiscal_year: "" });
       if (summaryRes && !summaryRes.error) {
-        const { header: _header, ...result } = summaryRes;
+        const { header: _header, standing: st, source: _source, snapshot: _snapshot, employeeView: ev, ...result } = summaryRes;
         setSummaryResult(result as SummaryResult);
-      } else setSummaryResult(null);
+        setStanding((st as SummaryStanding | undefined) ?? null);
+        setEmployeeView((ev as SummaryEmployeeView | null | undefined) ?? null);
+      } else {
+        setSummaryResult(null);
+        setStanding(null);
+        setEmployeeView(null);
+      }
     } finally {
       setLoading(false);
     }
@@ -73,13 +81,17 @@ export function SummaryTab({
   const displayResult: SummaryResult = summaryResult ?? {
     components: [],
     totalWeight: 100,
-    totalPoints: 0,
-    overallPct: 0,
-    overallGrade: "E",
-    gradeBand: "—",
+    totalPoints: null,
+    overallPct: null,
+    overallGrade: null,
+    gradeBand: null,
     isManagementTrack: showLeadership,
+    perspective: "supervisor",
+    complete: false,
+    missing: [],
+    warnings: [],
   };
-  const isEmptyScore = displayResult.totalPoints === 0 || displayResult.components.every((c) => c.actual === 0);
+  const isEmptyScore = displayResult.components.every((c) => c.actual == null);
 
   useEffect(() => {
     if (onSummaryResult) onSummaryResult(displayResult);
@@ -94,6 +106,8 @@ export function SummaryTab({
       appraisal={appraisal}
       summaryResult={displayResult}
       isEmptyScore={isEmptyScore}
+      standing={standing}
+      employeeView={employeeView}
     />
   );
 }

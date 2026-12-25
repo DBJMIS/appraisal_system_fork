@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { RATING_LABELS } from "./RatingButtons";
+import { RATING_LABELS, RATING_LEGEND } from "@/lib/rating-scale";
 import { VarianceChip, isGrade } from "./RatingPillGroup";
 import { competencyCommentDisplay } from "@/lib/competency-comment-display";
 import { MIDYEAR_BUTTON, MidyearLastSaved } from "@/components/appraisal/checkins/MidyearReviewWorkspace";
@@ -60,13 +60,6 @@ interface CompetencyAssessmentGridProps {
   draftSaveLabel?: string;
 }
 
-const RATING_SCALE = [
-  { range: "1–2", label: "Far below" },
-  { range: "3–4", label: "Below" },
-  { range: "5–6", label: "Meets" },
-  { range: "7–8", label: "Exceeds" },
-  { range: "9–10", label: "Highly exceeds" },
-];
 
 const RATING_CODES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
@@ -163,7 +156,7 @@ function CommentValue({ value }: { value: string | null }) {
 function RatingScaleHelper() {
   return (
     <p data-rating-scale className="m-0 mt-1 text-[11.5px] leading-4 text-ds-text-muted">
-      {RATING_SCALE.map((b, i) => (
+      {RATING_LEGEND.map((b, i) => (
         <span key={b.range}>
           {i > 0 && " · "}
           <span className="tabular-nums text-ds-text-secondary">{b.range}</span> {b.label}

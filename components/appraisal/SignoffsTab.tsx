@@ -3,6 +3,7 @@
 import { useState, useEffect, useLayoutEffect, useCallback, useRef, type TextareaHTMLAttributes } from "react";
 import { Check, Clock, Info, FileText, Download, XCircle, AlertCircle, Shield, RefreshCw, ChevronRight } from "lucide-react";
 import { cn } from "@/utils/cn";
+import { formatScore } from "@/lib/summary-calc";
 import type { AppraisalData, AppraisalAgreement } from "./AppraisalTabs";
 
 export interface SignoffsTabProps {
@@ -54,12 +55,27 @@ function SignerFlow({ chain }: { chain: { role: "EMPLOYEE" | "MANAGER" | "HOD"; 
   );
 }
 
-function ResultSummary({ scores }: { scores: { workplan: number; competency: number; overall: number; ratingLabel: string } }) {
+type SignoffScoreFigures = {
+  workplan: number | null;
+  competency: number | null;
+  overall: number | null;
+  ratingLabel: string;
+  standing?: "OFFICIAL" | "SIGNOFF" | "PROVISIONAL" | "UNVERIFIED" | null;
+};
+
+const STANDING_LABEL: Record<string, string> = {
+  OFFICIAL: "Official score (signed record)",
+  SIGNOFF: "Score sent for signature",
+  PROVISIONAL: "Provisional score",
+  UNVERIFIED: "Recalculated: no stored sign-off score",
+};
+
+function ResultSummary({ scores }: { scores: SignoffScoreFigures }) {
   const metrics = [
-    { id: "overall", label: "Overall Score", value: scores.overall.toFixed(1) },
-    { id: "workplan", label: "Workplan Points", value: scores.workplan.toFixed(1) },
-    { id: "competency", label: "Competencies", value: scores.competency.toFixed(1) },
-    { id: "rating", label: "Rating", value: scores.ratingLabel },
+    { id: "overall", label: "Overall Score", value: formatScore(scores.overall) },
+    { id: "workplan", label: "Workplan Points", value: formatScore(scores.workplan) },
+    { id: "competency", label: "Competencies", value: formatScore(scores.competency) },
+    { id: "rating", label: scores.standing ? STANDING_LABEL[scores.standing] ?? "Rating" : "Rating", value: scores.ratingLabel },
   ];
   return (
     <dl
@@ -212,7 +228,7 @@ export function SignoffsTab({
     agreement: AppraisalAgreement | null;
     signers: { employee: { full_name: string; email: string | null }; manager: { full_name: string; email: string | null }; hrOfficer: { full_name: string; email: string | null } };
     signerChain?: { role: "EMPLOYEE" | "MANAGER" | "HOD"; name: string; email: string | null; signedAt: string | null }[];
-    scores: { workplan: number; competency: number; overall: number; ratingLabel: string };
+    scores: SignoffScoreFigures;
   } | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [managerComments, setManagerComments] = useState("");
@@ -279,7 +295,7 @@ export function SignoffsTab({
   const employee = statusData?.signers?.employee ?? { full_name: appraisal.employeeName, email: appraisal.employeeEmail ?? null };
   const manager = statusData?.signers?.manager ?? { full_name: appraisal.managerName ?? "—", email: appraisal.managerEmail ?? null };
   const hrOfficer = statusData?.signers?.hrOfficer ?? { full_name: appraisal.hrOfficerName ?? "—", email: appraisal.hrOfficerEmail ?? null };
-  const scores = statusData?.scores ?? { workplan: 0, competency: 0, overall: 0, ratingLabel: "—" };
+  const scores: SignoffScoreFigures = statusData?.scores ?? { workplan: null, competency: null, overall: null, ratingLabel: "—", standing: null };
   const signerChain = statusData?.signerChain ?? [
     { role: "EMPLOYEE" as const, name: employee.full_name, email: employee.email, signedAt: agreement?.employee_signed_at ?? null },
     { role: "MANAGER" as const, name: manager.full_name, email: manager.email, signedAt: agreement?.manager_signed_at ?? null },

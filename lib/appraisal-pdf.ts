@@ -123,18 +123,18 @@ const SECTION_F_LABELS: Record<string, string> = {
 const SECTION_F_ORDER: (keyof typeof SECTION_F_LABELS)[] = ["workplan", "cc", "technical", "prod", "leadership"];
 
 function buildSectionFTableRows(
-  components: { key: string; name: string; weight: number; points: number }[],
-  overallScore: number | string
+  components: { key: string; name: string; weight: number; points: string }[],
+  overallScore: string
 ): string {
   const byKey = Object.fromEntries(components.map((c) => [c.key, c]));
   const rows = SECTION_F_ORDER.filter((key) => byKey[key]).map((key) => {
     const c = byKey[key];
     const label = SECTION_F_LABELS[key] ?? c.name;
     const isWorkplan = key === "workplan";
-    return `<tr><td>${escapeHtml(label)}</td><td style="text-align:center">${c.weight}%</td><td style="text-align:center${isWorkplan ? "; font-weight:bold" : ""}">${c.points}</td></tr>`;
+    return `<tr><td>${escapeHtml(label)}</td><td style="text-align:center">${c.weight}%</td><td style="text-align:center${isWorkplan ? "; font-weight:bold" : ""}">${escapeHtml(c.points)}</td></tr>`;
   });
   rows.push(
-    `<tr style="background:#0f1f3d; color:white; font-weight:bold;"><td>OVERALL SCORE</td><td style="text-align:center">100%</td><td style="text-align:center; color:#c9a84c;">${escapeHtml(String(overallScore))}%</td></tr>`
+    `<tr style="background:#0f1f3d; color:white; font-weight:bold;"><td>OVERALL SCORE</td><td style="text-align:center">100%</td><td style="text-align:center; color:#c9a84c;">${escapeHtml(overallScore)}</td></tr>`
   );
   return rows.join("\n");
 }
@@ -187,23 +187,20 @@ function renderAppraisalPDFHTML(appraisalId: string, data: AppraisalPDFData): st
     .replace(/\{\{CYCLE_END_DATE\}\}/g, formatDate(data.cycle?.end_date))
     .replace(/\{\{GENERATED_DATE\}\}/g, formatDate(new Date().toISOString()))
     .replace(/\{\{APPRAISAL_ID_SHORT\}\}/g, appraisalId.slice(0, 8).toUpperCase())
-    .replace(/\{\{WORKPLAN_SCORE\}\}/g, String(data.scores.workplan))
-    .replace(/\{\{COMPETENCY_SCORE\}\}/g, String(data.scores.competency))
-    .replace(/\{\{OVERALL_SCORE\}\}/g, String(data.scores.overall))
+    .replace(/\{\{WORKPLAN_SCORE\}\}/g, escapeHtml(data.scores.workplan))
+    .replace(/\{\{COMPETENCY_SCORE\}\}/g, escapeHtml(data.scores.competency))
+    .replace(/\{\{OVERALL_SCORE\}\}/g, escapeHtml(data.scores.overall))
     .replace(/\{\{RATING_LABEL\}\}/g, escapeHtml(data.scores.ratingLabel))
+    .replace(/\{\{SCORE_REFERENCE\}\}/g, escapeHtml(data.scores.reference))
     .replace(/\{\{WORKPLAN_ROWS\}\}/g, buildWorkplanRows(data.workplanItems))
-    .replace(/\{\{SELF_WORKPLAN_TOTAL\}\}/g, String(data.scores.selfWorkplanTotal))
-    .replace(/\{\{WORKPLAN_TOTAL\}\}/g, String(data.scores.workplanTotal))
+    .replace(/\{\{SELF_WORKPLAN_TOTAL\}\}/g, escapeHtml(data.scores.selfWorkplanTotal))
+    .replace(/\{\{WORKPLAN_TOTAL\}\}/g, escapeHtml(data.scores.workplanTotal))
     .replace(/\{\{CORE_ROWS\}\}/g, buildFactorRows(data.coreRatings))
-    .replace(/\{\{CORE_SELF_SCORE\}\}/g, String(data.scores.coreSelfScore))
-    .replace(/\{\{CORE_MGR_SCORE\}\}/g, String(data.scores.coreMgrScore))
+    .replace(/\{\{CORE_SELF_SCORE\}\}/g, escapeHtml(data.scores.coreSelfScore))
+    .replace(/\{\{CORE_MGR_SCORE\}\}/g, escapeHtml(data.scores.coreMgrScore))
     .replace(/\{\{PRODUCTIVITY_ROWS\}\}/g, buildFactorRows(data.productivityRatings))
-    .replace(/\{\{PRODUCTIVITY_SELF_SCORE\}\}/g, String(data.scores.productivitySelfScore))
-    .replace(/\{\{PRODUCTIVITY_MGR_SCORE\}\}/g, String(data.scores.productivityMgrScore))
-    .replace(/\{\{CORE_SCORE\}\}/g, String(data.scores.coreScore))
-    .replace(/\{\{TECHNICAL_SCORE\}\}/g, String(data.scores.technicalScore))
-    .replace(/\{\{PRODUCTIVITY_SCORE\}\}/g, String(data.scores.productivityScore))
-    .replace(/\{\{LEADERSHIP_SCORE\}\}/g, String(data.scores.leadershipScore))
+    .replace(/\{\{PRODUCTIVITY_SELF_SCORE\}\}/g, escapeHtml(data.scores.productivitySelfScore))
+    .replace(/\{\{PRODUCTIVITY_MGR_SCORE\}\}/g, escapeHtml(data.scores.productivityMgrScore))
     .replace(/\{\{SECTION_F_TABLE_ROWS\}\}/g, buildSectionFTableRows(data.summaryComponents, data.scores.overall))
     .replace(/\{\{HR_RECOMMENDATION\}\}/g, escapeHtml(data.hrRecommendation.recommendation))
     .replace(/\{\{HR_COMMENTS\}\}/g, escapeHtml(data.hrRecommendation.comments));
@@ -213,6 +210,7 @@ function renderAppraisalPDFHTML(appraisalId: string, data: AppraisalPDFData): st
       ? `<table>
 <thead><tr><th style="width:22%">Competency</th><th style="width:8%">Weight</th><th style="width:7%">Self</th><th style="width:28%">Self Comments</th><th style="width:7%">Mgr</th><th style="width:28%">Manager Comments</th></tr></thead>
 <tbody>${buildFactorRows(data.technicalRatings)}</tbody>
+<tfoot><tr style="background:#f0f4f8;font-weight:bold;"><td>TOTAL</td><td style="text-align:center">100</td><td colspan="2" style="text-align:center">Self: ${escapeHtml(data.scores.technicalSelfScore)}</td><td colspan="2" style="text-align:center;color:#0d9488">Manager: ${escapeHtml(data.scores.technicalMgrScore)}</td></tr></tfoot>
 </table>`
       : `<p style="font-style:italic;color:#666;padding:10pt;">No technical competencies configured for this role.</p>`;
   html = html.replace(/\{\{TECHNICAL_SECTION\}\}/g, technicalSection);
@@ -224,7 +222,7 @@ function renderAppraisalPDFHTML(appraisalId: string, data: AppraisalPDFData): st
 <table>
 <thead><tr><th style="width:22%">Competency</th><th style="width:8%">Weight</th><th style="width:7%">Self</th><th style="width:28%">Self Comments</th><th style="width:7%">Mgr</th><th style="width:28%">Manager Comments</th></tr></thead>
 <tbody>${buildFactorRows(data.leadershipRatings)}</tbody>
-<tfoot><tr style="background:#f0f4f8;font-weight:bold;"><td>TOTAL</td><td style="text-align:center">100</td><td colspan="2" style="text-align:center">Self: ${data.scores.leadershipSelfScore ?? "—"}</td><td colspan="2" style="text-align:center;color:#0d9488">Manager: ${data.scores.leadershipMgrScore ?? "—"}</td></tr></tfoot>
+<tfoot><tr style="background:#f0f4f8;font-weight:bold;"><td>TOTAL</td><td style="text-align:center">100</td><td colspan="2" style="text-align:center">Self: ${escapeHtml(data.scores.leadershipSelfScore)}</td><td colspan="2" style="text-align:center;color:#0d9488">Manager: ${escapeHtml(data.scores.leadershipMgrScore)}</td></tr></tfoot>
 </table>`
     : "";
   html = html.replace(/\{\{LEADERSHIP_SECTION\}\}/g, leadershipSection);
