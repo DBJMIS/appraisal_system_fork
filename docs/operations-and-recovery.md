@@ -61,14 +61,26 @@ HR sees the open problems for the current cycle at **Admin, Appraisals, Workflow
 
 ### Controlled HR actions
 
-Both actions appear on the appraisal page only for HR, never on HR's own appraisal, and only when the server allows them. Each needs a reason of at least 10 characters, which is stored in the audit trail.
+Both actions appear on the appraisal page only for HR, never on HR's own appraisal, and only when the server allows them. HR corrections (next section) follow the same rules. Each needs a reason of at least 10 characters, which is stored in the audit trail.
 
 - **Change supervisor** (`POST /api/appraisals/[id]/reassign-supervisor`): the new supervisor must be an existing employee, not the appraisee and not the current supervisor. The request carries the supervisor HR saw on the page; if someone changed it meanwhile, the request is refused with a prompt to refresh. Refused in `PENDING_SIGNOFF`, while an agreement is open, and on completed or cancelled appraisals: cancel the sign-off request first. Active delegations end. Entered results, ratings and signatures are untouched. The new supervisor is notified in-app.
 - **Reopen planning** (`POST /api/appraisals/[id]/reopen-planning`): `IN_PROGRESS` only. Returns the appraisal to `DRAFT`, clears both workplan approvals and releases the frozen management track, so the parties amend the plan and approve again. Nothing else is deleted. Refused while a formal Mid-Year Review is active (`MIDYEAR_ACTIVE`): complete or cancel it first. This is the only amendment route after approval until HR defines a mid-year amendment policy.
 
+### HR corrections in HR Review
+
+From Batch 6 (migration 0084), HR can **Record a correction** in the HR Review panel of an appraisal awaiting finalisation:
+- The correction carries one of four issue types (Administrative, Assessment, Signature or agreement, Data integrity), a reason, and optionally the finalisation blocker.
+- It records who acts next, and holds the appraisal: completion is refused until HR marks it resolved with a note.
+- With `HR_RETURN_FOR_CORRECTION_ENABLED` on, an Assessment or Signature correction can also return the appraisal to the supervisor. This is off until HR decision B6-3.
+- On return, the FINAL score is superseded and the signed agreement and PDF are kept. The supervisor is told why, and must send the corrected appraisal for signature again.
+
+Full controls: [HR correction workflow](hr-correction-workflow.md).
+
+The exceptions report names **who resolves** each exception: HR; HR and the HRMIS record owner; HR with the system owner (MIS); or the system owner with Adobe Sign access. Where the remedy waits on policy, it says so.
+
 ### Joiners
 
-**Admin, Appraisals, Create missing** resolves the selected employees with the same logic as cycle generation. The result lists, separately: created; created without a supervisor (also listed as `NO_SUPERVISOR`, to be assigned by HR); already had an appraisal; not eligible (not eligible in HRMIS or missing from the employee table); failed. If HRMIS cannot be read, nothing is created and the request can be repeated. Only resolved employees leave the sync's new-employee list.
+The All Appraisals page shows a banner when the latest completed sync found employees without an appraisal in the open cycle. Before Batch 6 this banner, create-missing, the exceptions report and sync recording all failed, because they looked for cycle statuses that do not exist. **Create missing** lists each person (name, job title, division) and the cycle before anything is created, and reports the outcome by name. **Admin, Appraisals, Create missing** resolves the selected employees with the same logic as cycle generation. The result lists, separately: created; created without a supervisor (also listed as `NO_SUPERVISOR`, to be assigned by HR); already had an appraisal; not eligible (not eligible in HRMIS or missing from the employee table); failed. If HRMIS cannot be read, nothing is created and the request can be repeated. Only resolved employees leave the sync's new-employee list.
 
 ### Failure behaviour of workflow actions
 
@@ -82,8 +94,11 @@ Both actions appear on the appraisal page only for HR, never on HR's own apprais
 | Score incomplete at sign-off (`SCORE_INCOMPLETE`) | 422 listing what is missing | Still in Manager Review; nothing stored or sent | The supervisor completes the listed items |
 | FINAL score could not be stored (`SNAPSHOT_FAILED`) | 500 "nothing was sent" | Back in Manager Review; no agreement; `score_snapshot_not_stored` audited | Retry. If it persists, check that 0083 is applied and read the audit detail |
 | Assessment changed while sending (`INPUTS_CHANGED`) | 409 | Back in Manager Review; that attempt's FINAL superseded | Review and send again |
-| Agreement sent with a different score (`SCORE_SNAPSHOT_MISMATCH`) | 409 at HR completion | Unchanged (HR Review) | Usually an agreement sent by the pre-Batch 5 build (pre-flight D21): cancel and re-send. Never edit the link by hand |
-| Signer chain not satisfied (`SIGNER_CHAIN_INVALID`) | 409 at HR completion | Unchanged | Check the signers in Adobe Sign. If the wrong people signed, cancel the request and re-send |
+| Agreement sent with a different score (`SCORE_SNAPSHOT_MISMATCH`) | 409 at HR completion; listed in the HR Review panel | Unchanged (HR Review) | Usually an agreement sent by the pre-Batch 5 build (pre-flight D21). The agreement is signed, so it cannot be cancelled. HR records a **Signature or agreement** correction, which holds the appraisal. With HR decision B6-3 applied, HR returns it to the supervisor, who sends it for signature again. Never edit the link by hand |
+| Signer chain not satisfied (`SIGNER_CHAIN_INVALID`) | 409 at HR completion; listed in the HR Review panel | Unchanged | Check the signers in Adobe Sign. If the wrong people signed, proceed as for `SCORE_SNAPSHOT_MISMATCH` |
+| An HR correction is open (`CORRECTION_OPEN`) | 409 at HR completion | Unchanged | Resolve the correction with a note (after the supervisor's re-signed version is back, if it was returned), then complete |
+| 0084 not applied (`CORRECTIONS_UNAVAILABLE`) | 503 when recording or resolving a correction | Unchanged; completion works as before | Apply 0084 |
+| Return switched off (`RETURN_DISABLED`) | 403 | Unchanged; nothing recorded | Record the correction without returning it, and agree the next step with HR management (B6-3) |
 | Adobe unreachable during cancel | 502 | Unchanged | Retry (see e-signature scenario 3) |
 | Notification fails | Success | Transition kept | None; the failure is logged |
 

@@ -82,7 +82,8 @@ the API route decides who may act, the function decides whether the move is lega
 | `PENDING_SIGNOFF` | `MANAGER_REVIEW` | Employee (dispute), primary supervisor or HR (cancel), integration (declined, expired, cancelled in Adobe Sign) | Current agreement withdrawn first; provider confirms it is no longer signable | Supervisor (in-app) | Dispute / cancelled / declined / expired |
 | `PENDING_SIGNOFF` | `HR_REVIEW` | Integration | Current agreement, provider state `SIGNED`, every participant completed, first signer is the employee | All signers (in-app) | All required signatures completed |
 | `HOD_REVIEW` (L) | `HR_REVIEW` | HOD of the appraisee (legacy portal sign-off) | Appraisal is in `HOD_REVIEW` | — | HOD signed off |
-| `HR_REVIEW` | `COMPLETE` | HR, not on own appraisal | Current agreement `SIGNED` (or, for a legacy record, the HOD portal sign-off) | Employee and supervisor (in-app) | Appraisal closed |
+| `HR_REVIEW` | `COMPLETE` | HR, not on own appraisal | Current agreement `SIGNED` (or, for a legacy record, the HOD portal sign-off); no open HR correction (0084 trigger) | Employee and supervisor (in-app) | Appraisal closed (with HR's optional note) |
+| `HR_REVIEW` | `MANAGER_REVIEW` (F)(P) | HR, not on own appraisal, through `open_appraisal_correction` only (0084) | `HR_RETURN_FOR_CORRECTION_ENABLED` on; issue type Assessment or Signature; reason required; no other open correction. The FINAL is superseded (`APPRAISAL_REOPENED`); the signed agreement is kept and can no longer complete the appraisal | Employee and supervisor (in-app) | Returned by HR for correction |
 | `SUBMITTED` (L) | `MANAGER_REVIEW` | — | — | — | — |
 | any up to `MANAGER_REVIEW` | `CANCELLED` (F)(P) | HR, not on own appraisal | Reason required; no open agreement | Employee and supervisor (in-app) | Appraisal cancelled |
 
@@ -155,7 +156,10 @@ evidence already entered are kept.
 | Cancel e-signature request | — | ✓ | — (P) | — | ✓ | — | `PENDING_SIGNOFF` |
 | Resend signature email | current signer only | current signer only | — | current signer only | ✓ | — | `PENDING_SIGNOFF` |
 | Dispute | ✓ | — | — | — | — | — | `PENDING_SIGNOFF` |
-| Finalise (mark complete) | — | — | — | — | ✓ not own | — | `HR_REVIEW` |
+| Finalise (mark complete) | — | — | — | — | ✓ not own | — | `HR_REVIEW`, no open correction |
+| Record or resolve an HR correction | — | — | — | — | ✓ not own | — | `HR_REVIEW` |
+| Return to supervisor for correction (F)(P) | — | — | — | — | ✓ not own | — | `HR_REVIEW` |
+| Agree to the workplan when submitting it (F)(P) | ✓ | ✓ | — | — | — | — | `DRAFT` (records that party's approval of the submitted revision) |
 | Legacy HOD portal sign-off (L) | — | — | — | ✓ | — | — | `HOD_REVIEW` |
 
 ### 4.4 Controlled administrative actions
@@ -221,7 +225,10 @@ Each status lists who can act, what is editable, and how to recover if something
 - **Editable:** HR recommendations (HR).
 - **Validations on leaving:** both workplan approvals on record (or, for a workplan approved through the retired
   `approve_workplan` function, `workplans.status = 'approved'`), and the current agreement signed (or legacy HOD
-  sign-off). Saved HR recommendations are shown but not required (P).
+  sign-off). Saved HR recommendations are shown but not required (P). No HR correction may be open.
+- **Corrections (Batch 6):** HR records a correction (issue type, reason, who acts next), which blocks completion until
+  resolved with a note. With the switch on, an Assessment or Signature correction returns the appraisal to
+  `MANAGER_REVIEW` (see [HR correction workflow](hr-correction-workflow.md)).
 
 ### COMPLETE and CANCELLED
 - Read-only for everyone. Any write is refused with `INVALID_STAGE`.
@@ -235,8 +242,11 @@ Each status lists who can act, what is editable, and how to recover if something
   compare-and-set applies that move exactly once; the other request reports success. A duplicate approval by the
   same party is refused by the unique index (409).
 - Legacy routes `/workplan/approve` and `/workplan/reject` (database functions that bypassed dual approval) return
-  `410 Gone`. The legacy approve/reject branch in the Workplan editor is removed. Automatic or simplified approval is
-  out of scope (Batch 6).
+  `410 Gone`. The legacy approve/reject branch in the Workplan editor is removed.
+- **Agreement at submission (Batch 6, switch `WORKPLAN_SUBMIT_APPROVAL_ENABLED`, HR decision B6-1):** the party
+  submitting may tick an explicit agreement in the submit confirmation. This records their approval, with the
+  fingerprint of the plan being submitted, in the same request; the other party must still approve. Submitting without
+  the tick approves nothing. Drafting is never approval, and a return clears both approvals as before.
 
 ## 7. Self-assessment recall policy
 The employee may recall a submitted self-assessment only while the supervisor has not started: no supervisor result
@@ -346,8 +356,13 @@ person is synthetic. Files: `tests/e2e/workflow-annual.test.ts` (scenarios 1-6 a
 | 18 | Cross-access and parity | Other employees, other divisions and admin-only users refused; the permissions the page uses equal the API's decisions | 4 |
 | 19 | Concurrency | Simultaneous approvals by both parties move once; duplicate approvals, double submissions and parallel reassignments resolve to one change | 3, 6 |
 | 20 | Failure recovery | Missing 0082 function gives 503 with nothing changed; Adobe create and cancel failures, missing head of department and notification failures leave a recoverable state | 3, 12 |
+| 1b | Agreement at submission (Batch 6) | Ignored with the switch off; with it on, the submitter's approval is of exactly the submitted plan, only the other party still approves, no tick means no approval, a return clears it, an incomplete plan records nothing | 3, 6 |
+| 16b | HR correction (Batch 6) | HR only, not own; type and reason required; an open correction blocks completion until resolved with a note; return refused with the switch off; with it on, the FINAL is superseded, the old agreement can neither complete nor advance the appraisal (webhook and reconciliation replayed), and re-signing is required; no correction outside HR Review | 3, 4.3, 5 (HR_REVIEW) |
 
 ## Policy decisions needed
+
+These are consolidated, with the scoring questions and the Batch 6 decisions, in the [HR decision register](hr-decisions.md), where they are numbered W1-W10.
+
 1. Should a delegate be able to approve the workplan, submit or cancel the e-signature request, or save HR
    recommendations?
 2. When may an appraisal be cancelled, and by whom? (Enables `APPRAISAL_CANCELLATION_ENABLED`.)

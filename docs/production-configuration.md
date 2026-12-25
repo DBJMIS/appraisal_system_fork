@@ -36,6 +36,17 @@ Creating a user, changing roles and activating or deactivating an account each w
 | `ADOBE_SIGN_WEBHOOK_CLIENT_IDS` | Client (application) ids allowed to deliver webhooks, comma-separated | Both webhook URLs refuse every request (503) |
 | `ADOBE_SIGN_WEBHOOK_URL_TOKEN` | Optional shared secret required in the webhook URL | Not enforced |
 
+### Policy switches
+
+Each switch puts an HR decision into effect and is off unless set to exactly `true`. Turn one on only after the decision is recorded in the [HR decision register](hr-decisions.md). Server-side switches take effect after the deployment restarts. `NEXT_PUBLIC_` switches are built into the browser bundle, so they need a rebuild.
+
+| Variable | Decision | What it enables |
+| --- | --- | --- |
+| `WORKPLAN_SUBMIT_APPROVAL_ENABLED` | B6-1 | The person submitting a workplan may tick an explicit agreement, recorded as their approval of that revision |
+| `HR_RETURN_FOR_CORRECTION_ENABLED` | B6-3 | HR may return a signed appraisal in HR Review to the supervisor (Assessment or Signature corrections only). Needs migration 0084 |
+| `APPRAISAL_CANCELLATION_ENABLED` | W2 | HR may cancel an appraisal up to Manager Review, with a reason |
+| `NEXT_PUBLIC_MANAGER_DELEGATION_ENABLED` | W1 | Supervisors may delegate data entry; a delegate never approves, signs or finalises |
+
 `ENABLE_UAT_CREDENTIALS` and `NEXT_PUBLIC_ENABLE_UAT_CREDENTIALS` must stay unset in production. The UAT login is also disabled automatically when `VERCEL_ENV=production`.
 
 ## Adobe Sign webhook

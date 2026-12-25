@@ -1,6 +1,6 @@
 # Production-readiness remediation register
 
-Cumulative status of the consolidated findings (R-01 to R-26) after Batches 1-5. Statuses:
+Cumulative status of the consolidated findings (R-01 to R-26) after Batches 1-6. Statuses:
 
 - **Resolved**: fixed and verified locally.
 - **Resolved locally, live pending**: code or migration ready; it needs deployment or live verification (E).
@@ -38,7 +38,7 @@ Nothing has been deployed or applied to a live database. All Adobe Sign, HRMIS (
 | R-23 | Notifications | Partial | 4, 5 | Batch 4: in-app notifications for approve, return, recall, dispute, complete, reopen planning, reassignment and delegation; failures never reverse a transition. Open (Batch 5): four email systems; in-app needs an `app_users` row |
 | R-24 | Reporting | Partial, Decision | 5, 7 | Batch 5: every report reads the official-score interface (`lib/official-scores.ts`): completed means official, in progress is provisional, and withdrawn or superseded is excluded. Analytics and trends no longer filter on obsolete statuses that returned nothing. Whether to revive or retire `/hr/analytics`, `/hr/trends`, `/hr/review` and `/history` is still open (P, Batch 7) |
 | R-25 | Master data (sync, reporting lines, leavers) | Open | 5 | Batch 3 documented the dependencies and an 8-step path in [HRMIS readiness](hrmis-readiness.md) |
-| R-26 | Usability and operations | Partial | 3, 4 | Batch 4: readiness equals submission validation, `IN_PROGRESS` dashboard stage, labels from one source, cycle names from the cycle record, dead approval buttons removed, HR actions and exceptions report. Open: `/api/health` behind login (E), CI |
+| R-26 | Usability and operations | Partial | 3, 4, 6 | Batch 4: readiness equals submission validation, `IN_PROGRESS` dashboard stage, labels from one source, cycle names from the cycle record, dead approval buttons removed, HR actions and exceptions report. Batch 6: simplification register S-01 to S-23 in [Batch 6 user experience](batch6-user-experience.md). Open: `/api/health` behind login (E), CI, gaps G-01 to G-15 |
 
 ## Batch 3 additions
 
@@ -97,8 +97,27 @@ Each finding is classified separately for the local codebase and the live enviro
 | Ref | Item | Status |
 | --- | --- | --- |
 | R-B5-1 | The 20% floor is applied but not documented as HR policy | Policy-dependent (Q1); kept unchanged, and applied only to assessed sections |
-| R-B5-2 | `HR_REVIEW` can only move to `COMPLETE`. An appraisal that HR cannot finalise (`SIGNER_CHAIN_INVALID`, `SCORE_SNAPSHOT_MISMATCH`, `APPROVALS_MISSING`) has no route back | Open; **production blocker** for affected records. Needs a policy decision on an HR return transition (Batch 6). Pre-flight D16 and D21 count the candidates |
+| R-B5-2 | `HR_REVIEW` can only move to `COMPLETE`. An appraisal that HR cannot finalise (`SIGNER_CHAIN_INVALID`, `SCORE_SNAPSHOT_MISMATCH`, `APPROVALS_MISSING`) has no route back | **Resolved locally, Disabled (Batch 6).** HR corrections (0084): HR records a typed correction with a reason, which blocks completion until resolved. The return to the supervisor is implemented and tested (E2E-16b, replay suite "HR corrections (0084)"), keeps the signed agreement and supersedes the FINAL, but stays behind `HR_RETURN_FOR_CORRECTION_ENABLED` until HR decision B6-3. Until then, affected records can be held but not corrected in the system: still a **production blocker for those records**. A return does not cure `APPROVALS_MISSING`, because the missing approvals are a planning record; those stay as described for pre-flight D16 (investigate each with HR; never insert approvals by hand). Needs 0084 live (E). Pre-flight D16, D21 and D22 count the candidates. See [HR correction workflow](hr-correction-workflow.md) |
 | R-B5-3 | A crash between Adobe creating an agreement and its row being saved | Residual risk, recoverable: `claim_without_agreement` in the reconciliation report; cancel locally (the snapshot is superseded) and cancel in Adobe by external id |
 | R-B5-4 | Agreements and records from before snapshots or signer chains | Shown as **Unverified** (current-rules recalculation, not the signed record) or as the legacy stored total; never recalculated into an official score |
 | R-B5-5 | Rating legend said "1-4 Below" | Resolved: legends use the 0054 labels (Q9 confirms the labels themselves) |
 | R-B5-6 | Grade range text overlapped (90-95, 95-100) and left 79.x undefined; `rating_bands` has the same overlaps | Display resolved; thresholds unchanged (Q4); `rating_bands` unread |
+
+## Batch 6: process simplification and user experience
+
+Full detail is in [Batch 6 user experience](batch6-user-experience.md): the journey assessment, the simplification register (S-01 to S-24), measured before/after figures, and gaps G-01 to G-15. Decisions are in the [HR decision register](hr-decisions.md). No control from Batches 1-5 was removed; the full suite, the replay and the e2e scenarios still pass.
+
+| Ref | Item | Status |
+| --- | --- | --- |
+| R-B6-1 | Workflow exceptions, create-missing, the joiner banner and sync recording queried cycle statuses that do not exist (`active`). PostgREST error 22P02 was read as "no open cycle", so the joiner journey was broken end to end | Resolved locally (S-14); browser-verified with a synthetic joiner |
+| R-B6-2 | Supervisor "Accept" did not save; accepted figures were lost without a separate Save | Resolved locally (S-09) |
+| R-B6-3 | Check-in "Apply to annual appraisal" for DATE objectives did nothing and risked overwriting annual results; PERCENT/PERCENTAGE mismatch | Resolved locally: removed; informal check-in figures stay with the check-in (S-08) |
+| R-B6-4 | Start Final Review offered when the Mid-Year rule would refuse it (409 after the click) | Resolved locally: disabled with the reason, using the same function as the route (S-06) |
+| R-B6-5 | Sign-off sent with no readiness check, preview or confirmation; wrong "HOD Review" wording afterwards; duplicated agreement title | Resolved locally (S-11) |
+| R-B6-6 | HR completion in one click with no confirmation | Resolved locally: confirmation with an optional note (S-13) |
+| R-B6-7 | Workplan return reason stored but never shown | Resolved locally (S-03) |
+| R-B6-8 | Dates displayed a day early (time-zone shift) | Resolved locally (S-19) |
+| R-B6-9 | Submitter needed a separate approval step | Implemented, Disabled (`WORKPLAN_SUBMIT_APPROVAL_ENABLED`, B6-1) |
+| R-B6-10 | HR Review had no correction or return path | See R-B5-2 |
+| R-B6-11 | React state update during render after Accept all (found by the browser harness) | Resolved locally |
+| R-B6-12 | Default factor weights total core 0, productivity 70, leadership 135, so every employee types weights | Decision (B6-2); the mechanism exists, and no defaults were invented |

@@ -45,6 +45,22 @@ Batch 5 consolidated scoring. The definitive rules, the lifecycle and the HR que
 | 11. Signatures | Provider completion must match the stored chain; finalisation re-checks the chain and the snapshot link | Live signer emails **(E)** |
 | 2. Supervisor relationships | The track is the same for every viewer and output; read-only backfill preview | Reviewed backfill and classification (Q10) **(P)** |
 
+## Batch 6 status
+
+Batch 6 simplified the journeys on top of the Batch 4 and 5 implementations. It added no parallel implementation: every new screen calls the existing routes, the access model and `transition_appraisal_status`. Details are in [Batch 6 user experience](batch6-user-experience.md).
+
+| Capability | Batch 6 change | Still open |
+| --- | --- | --- |
+| 3. Authorization | New actions in `lib/appraisal-access.ts`: `view_corrections` (HR, supervisor, delegate), `raise_correction` and `resolve_correction` (HR in `HR_REVIEW`, not own) | — |
+| 4. Status transitions | `HR_REVIEW` → `MANAGER_REVIEW`, used only by `open_appraisal_correction` (0084) and behind `HR_RETURN_FOR_CORRECTION_ENABLED`; trigger `guard_complete_with_open_correction` | HR decision B6-3 **(P)**; 0084 live **(E)** |
+| 5. Workplan | Optional agreement at submission (`lib/workplan-approval.ts`, `WORKPLAN_SUBMIT_APPROVAL_ENABLED`), using the same fingerprinted approval record; return notice (`lib/workplan-return-notice.ts`) | B6-1, B6-2 **(P)** |
+| 7. Completion | Start Final Review uses the route's `midyearSelfAssessmentBlocker` before the click; HR finalisation checks are one module (`lib/appraisal-finalisation.ts`), used by `complete` and the HR Review panel | — |
+| 9. Snapshots | A return supersedes the FINAL through the 0083 trigger; signed agreements are never cancelled | — |
+| 10. Mid-year | Read-only carry-forward of the employee's own Mid-Year inputs (`/api/appraisals/[id]/midyear-carry-forward`, `loadMidyearCarryForward`); informal check-ins never write annual results | B6-8 confirmation **(P)** |
+| 12. Notifications | `appraisal.returned_for_correction` (in-app) | Joiner notification (B6-7) **(P)** |
+| Dashboard | One source of "what to do next": `lib/action-items.ts` (employee, supervisor, HR), also feeding "Pending reviews" | HOD department summary (G-05) |
+| Confirmations | One dialog component, `components/appraisal/ConfirmActionDialog.tsx`, for every consequential action added or changed in Batch 6 | — |
+
 ## 1. Authentication and identity
 
 - **Authoritative:**
