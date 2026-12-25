@@ -14,6 +14,7 @@ interface Delegation {
   delegated_to: string;
   delegated_to_name: string;
   created_at: string;
+  expires_at?: string | null;
 }
 
 interface DelegationTabProps {
@@ -32,6 +33,7 @@ export function DelegationTab({ appraisalId }: DelegationTabProps) {
   const [delegation, setDelegation] = useState<Delegation | null>(null);
   const [selectedId, setSelectedId] = useState("");
   const [selectedName, setSelectedName] = useState("");
+  const [expiresOn, setExpiresOn] = useState("");
   const [saving, setSaving] = useState(false);
   const [removing, setRemoving] = useState(false);
 
@@ -44,7 +46,6 @@ export function DelegationTab({ appraisalId }: DelegationTabProps) {
       ]);
       const d = await dRes.json().catch(() => ({}));
       const m = await mRes.json().catch(() => ({}));
-      console.log("delegation team-members response", m);
       if (cancelled) return;
       setDelegation(d?.delegation ?? null);
       const normalizedMembers: TeamMember[] = Array.isArray(m?.members)
@@ -71,7 +72,8 @@ export function DelegationTab({ appraisalId }: DelegationTabProps) {
       <div className="rounded-ds-panel border border-ds-border bg-white p-5">
         <h3 className="text-[15px] font-semibold text-ds-text-primary">Delegate Access</h3>
         <p className="mt-1 text-[12px] text-ds-text-secondary">
-          Allow a team member to manage this appraisal on your behalf. You will retain full access.
+          Allow a team member to enter supervisor results, ratings and comments on your behalf. You keep full access.
+          A delegate cannot approve the workplan, send the appraisal for signature or sign it.
         </p>
         <div className="mt-4">
           <label className="mb-1 block text-[12px] font-medium text-ds-text-secondary">Select team member</label>
@@ -93,15 +95,20 @@ export function DelegationTab({ appraisalId }: DelegationTabProps) {
             ))}
           </select>
         </div>
+        <div className="mt-3">
+          <label className="mb-1 block text-[12px] font-medium text-ds-text-secondary">Until (optional)</label>
+          <input
+            type="date"
+            value={expiresOn}
+            onChange={(e) => setExpiresOn(e.target.value)}
+            className="rounded-[8px] border border-ds-border bg-white px-3 py-2 text-[13px] text-ds-text-primary"
+          />
+        </div>
         <button
           type="button"
           disabled={!selectedId || saving}
           onClick={async () => {
             if (!selectedId) return;
-            console.log("delegation payload", {
-              delegated_to: selectedId,
-              delegated_to_name: selectedName,
-            });
             setSaving(true);
             try {
               const res = await fetch(`/api/appraisals/${appraisalId}/delegation`, {
@@ -110,6 +117,7 @@ export function DelegationTab({ appraisalId }: DelegationTabProps) {
                 body: JSON.stringify({
                   delegated_to: selectedId,
                   delegated_to_name: selectedName,
+                  expires_at: expiresOn ? `${expiresOn}T23:59:59` : null,
                 }),
               });
               const data = await res.json().catch(() => ({}));
@@ -117,6 +125,7 @@ export function DelegationTab({ appraisalId }: DelegationTabProps) {
               setDelegation(data.delegation ?? null);
               setSelectedId("");
               setSelectedName("");
+              setExpiresOn("");
             } catch (err) {
               alert(err instanceof Error ? err.message : "Failed to assign delegate");
             } finally {
@@ -135,6 +144,7 @@ export function DelegationTab({ appraisalId }: DelegationTabProps) {
   const delegateName = delegation.delegated_to_name || member?.name || "Delegate";
   const delegateTitle = member?.jobTitle ?? "";
   const delegatedOn = new Date(delegation.created_at).toLocaleDateString();
+  const expiresOnLabel = delegation.expires_at ? new Date(delegation.expires_at).toLocaleDateString() : null;
 
   return (
     <div className="rounded-ds-panel border border-ds-border bg-white p-5">
@@ -149,7 +159,10 @@ export function DelegationTab({ appraisalId }: DelegationTabProps) {
         <div className="min-w-0 flex-1">
           <p className="text-[13px] font-semibold text-ds-text-primary">{delegateName}</p>
           <p className="text-[12px] text-ds-text-secondary">{delegateTitle || "Team member"}</p>
-          <p className="mt-1 text-[11px] text-ds-text-secondary">Delegated on {delegatedOn}</p>
+          <p className="mt-1 text-[11px] text-ds-text-secondary">
+            Delegated on {delegatedOn}
+            {expiresOnLabel ? ` · until ${expiresOnLabel}` : ""}
+          </p>
         </div>
         <span className="inline-flex items-center gap-1.5 rounded-ds-badge border border-ds-lavender-border bg-ds-lavender-subtle px-2 py-0.5 text-[10px] font-semibold text-ds-lavender-text">
           <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-ds-lavender" />

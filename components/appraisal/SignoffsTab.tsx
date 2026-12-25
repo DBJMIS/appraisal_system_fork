@@ -228,7 +228,7 @@ export function SignoffsTab({
     setIsRefreshing(true);
     try {
       const r = await fetch(
-        `/api/appraisals/${appraisalId}/signoff/status?showLeadership=${showLeadership ? "true" : "false"}`,
+        `/api/appraisals/${appraisalId}/signoff/status`,
         { cache: "no-store" }
       );
       const data = r.ok ? await r.json() : null;
@@ -236,7 +236,7 @@ export function SignoffsTab({
     } finally {
       setIsRefreshing(false);
     }
-  }, [appraisalId, showLeadership]);
+  }, [appraisalId]);
 
   useEffect(() => {
     void refetchStatus();
@@ -553,7 +553,7 @@ export function SignoffsTab({
             </div>
             <div className="flex-1 min-w-0">
               <p className="text-[12px] font-semibold text-ds-text-primary truncate">
-                FY2026_Appraisal_{employee.full_name.replace(/\s/g, "_")}.pdf
+                {appraisal.cycleName && appraisal.cycleName !== "—" ? `${appraisal.cycleName.replace(/[\s/]+/g, "_")}_` : ""}Appraisal_{employee.full_name.replace(/\s/g, "_")}.pdf
               </p>
               <p className="text-[10px] text-ds-text-secondary mt-0.5">
                 Generated {formatDate(agreement.created_at)} · {signaturesCollected} of {totalSigners} signatures collected

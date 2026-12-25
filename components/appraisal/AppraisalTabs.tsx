@@ -18,7 +18,8 @@ import { CheckInTab } from "./checkins/CheckInTab";
 import { ScoreSnapshotsPanel } from "./ScoreSnapshotsPanel";
 import { isFormalReviewMode } from "@/lib/midyear-config";
 import { DelegationTab } from "./DelegationTab";
-import { MANAGER_DELEGATION_ENABLED } from "@/lib/manager-delegation";
+import { isManagerDelegationEnabled } from "@/lib/manager-delegation";
+import type { AppraisalAction, AppraisalPermissions } from "@/lib/appraisal-access";
 import { SubmitForApprovalAction } from "./SubmitForApprovalAction";
 import { useDraftSubmitReadiness } from "@/hooks/useDraftSubmitReadiness";
 import { canEditField, type WorkflowRole } from "@/lib/appraisal-workflow";
@@ -92,6 +93,8 @@ interface AppraisalTabsProps {
   midyearEnabled?: boolean;
   /** Read-only oversight by a manager higher in the reporting line: content only, no actions. */
   readOnly?: boolean;
+  /** What the signed-in user may do now, from the same rules the API enforces (lib/appraisal-access.ts). */
+  permissions?: AppraisalPermissions;
 }
 
 type TabValue = "workplan" | "checkins" | "core" | "technical" | "productivity" | "leadership" | "summary" | "signoffs" | "hractions" | "delegation" | "audit";
@@ -244,6 +247,7 @@ export function AppraisalTabs({
   hrRecommendationsSaved = false,
   midyearEnabled = false,
   readOnly = false,
+  permissions,
 }: AppraisalTabsProps) {
   const [activeTab, setActiveTab] = useState<TabValue>("workplan");
   const [summaryRefreshKey, setSummaryRefreshKey] = useState(0);
@@ -334,6 +338,8 @@ export function AppraisalTabs({
 
   const isEmployee = currentUserEmployeeId === appraisal.employee_id;
   const isAppraisalManager = isManager;
+  // Without a permission map (tests, older callers) the previous role checks apply
+  const can = (action: AppraisalAction, fallback: boolean) => (permissions ? permissions[action] === true : fallback);
   const showLeadership = showLeadershipProp ?? appraisal.is_management;
   const testBypass = !readOnly && allowAppraisalTestBypassClient();
 
@@ -342,7 +348,7 @@ export function AppraisalTabs({
   const isInProgress = status === "IN_PROGRESS";
 
   // When employee can submit self-assessment, fetch completion to enable/disable the Submit button
-  const showSelfAssessmentSubmit = status === "SELF_ASSESSMENT" && isEmployee;
+  const showSelfAssessmentSubmit = status === "SELF_ASSESSMENT" && can("submit_self_assessment", isEmployee);
   useEffect(() => {
     if (!showSelfAssessmentSubmit || !appraisal.id) {
       setSelfAssessmentCanSubmit(null);
@@ -350,7 +356,7 @@ export function AppraisalTabs({
     }
     let cancelled = false;
     const fetchCompletion = () => {
-      fetch(`/api/appraisals/${appraisal.id}/completion?showLeadership=${showLeadership ? "true" : "false"}`)
+      fetch(`/api/appraisals/${appraisal.id}/completion`)
         .then((res) => res.ok ? res.json() : null)
         .then((data) => {
           if (!cancelled && data && typeof data.canSubmit === "boolean") {
@@ -381,7 +387,7 @@ export function AppraisalTabs({
   }, [handleTabChange]);
 
   // When DRAFT and employee/manager, fetch full completion so Submit for Approval requires all sections
-  const showSubmitForApproval = status === "DRAFT" && (isEmployee || isAppraisalManager);
+  const showSubmitForApproval = status === "DRAFT" && can("submit_plan", isEmployee || isAppraisalManager);
   const { canSubmit: canSubmitForApproval, blockers: submitForApprovalBlockers } = useDraftSubmitReadiness(
     appraisal.id,
     showSubmitForApproval,
@@ -389,14 +395,14 @@ export function AppraisalTabs({
   );
 
   // When manager can submit review, fetch completion so Recall/Submit bar can enable/disable the Submit button
-  const showManagerReviewActions = status === "MANAGER_REVIEW" && (isAppraisalManager || testBypass);
+  const showManagerReviewActions = status === "MANAGER_REVIEW" && can("submit_signoff", isAppraisalManager || testBypass);
   useEffect(() => {
     if (!showManagerReviewActions || !appraisal.id) {
       setManagerReviewCanSubmit(null);
       return;
     }
     let cancelled = false;
-    fetch(`/api/appraisals/${appraisal.id}/completion?showLeadership=${showLeadership ? "true" : "false"}`)
+    fetch(`/api/appraisals/${appraisal.id}/completion`)
       .then((res) => res.ok ? res.json() : null)
       .then((data) => {
         if (!cancelled && data && typeof data.canSubmit === "boolean") {
@@ -406,7 +412,7 @@ export function AppraisalTabs({
         }
       })
       .catch(() => { if (!cancelled) setManagerReviewCanSubmit(false); });
-    const onInvalidate = () => fetch(`/api/appraisals/${appraisal.id}/completion?showLeadership=${showLeadership ? "true" : "false"}`)
+    const onInvalidate = () => fetch(`/api/appraisals/${appraisal.id}/completion`)
       .then((res) => res.ok ? res.json() : null)
       .then((data) => {
         if (data && typeof data.canSubmit === "boolean") setManagerReviewCanSubmit(data.canSubmit);
@@ -451,7 +457,7 @@ export function AppraisalTabs({
     !readOnly && (canEditField("manager_rating", status, userRole) || canEditField("manager_comments", status, userRole));
   const effectiveCanEditManagerRatings = canEditManagerRatings || (testBypass && status === "MANAGER_REVIEW");
   const canEditWeights = !readOnly && status === "DRAFT";
-  const canEditTechnicalSetup = !readOnly && status === "DRAFT" && (isEmployee || isAppraisalManager || isHR);
+  const canEditTechnicalSetup = !readOnly && status === "DRAFT" && can("edit_plan", isEmployee || isAppraisalManager);
 
   const checkInsLabel = midyearEnabled ? "Reviews & Check-ins" : "Check-ins";
   const tabs: Tab[] = isInProgress
@@ -466,11 +472,11 @@ export function AppraisalTabs({
         { id: "technical", label: "Technical" },
         { id: "productivity", label: "Productivity" },
         ...(showLeadership ? [{ id: "leadership" as const, label: "Leadership" }] : []),
-        ...((isHR || isAppraisalManager) && ["MANAGER_REVIEW", "PENDING_SIGNOFF", "HR_REVIEW", "COMPLETE"].includes(status) ? [{ id: "hractions" as const, label: "HR Actions" }] : []),
+        ...(can("view_hr_recommendations", isHR || isAppraisalManager) && ["MANAGER_REVIEW", "PENDING_SIGNOFF", "HR_REVIEW", "COMPLETE"].includes(status) ? [{ id: "hractions" as const, label: "HR Actions" }] : []),
         { id: "summary", label: "Summary" },
-        ...(!readOnly && ((status === "MANAGER_REVIEW" && (isAppraisalManager || isHR)) || status === "PENDING_SIGNOFF" || status === "HR_REVIEW" || status === "COMPLETE") ? [{ id: "signoffs" as const, label: "Sign-offs" }] : []),
-        ...(MANAGER_DELEGATION_ENABLED && isPrimaryManager ? [{ id: "delegation" as const, label: "Delegation" }] : []),
-        ...(readOnly ? [] : [{ id: "audit" as const, label: "Audit trail" }]),
+        ...(can("view_signoff", !readOnly) && ((status === "MANAGER_REVIEW" && can("submit_signoff", isAppraisalManager || isHR)) || status === "PENDING_SIGNOFF" || status === "HR_REVIEW" || status === "COMPLETE") ? [{ id: "signoffs" as const, label: "Sign-offs" }] : []),
+        ...(isManagerDelegationEnabled() && isPrimaryManager ? [{ id: "delegation" as const, label: "Delegation" }] : []),
+        ...(can("view_audit", !readOnly) ? [{ id: "audit" as const, label: "Audit trail" }] : []),
       ];
 
   const renderContent = () => {
@@ -575,7 +581,7 @@ export function AppraisalTabs({
             appraisal={appraisal}
             signoffs={signoffs}
             isEmployee={isEmployee}
-            isAppraisalManager={isAppraisalManager}
+            isAppraisalManager={isAppraisalManager && !isDelegated}
             isHOD={isHOD}
             isHR={isHR}
             showLeadership={showLeadership}
@@ -587,13 +593,13 @@ export function AppraisalTabs({
             appraisalId={appraisal.id}
             status={status}
             isHR={isHR}
-            isManager={isAppraisalManager}
+            isManager={isAppraisalManager && !isDelegated}
           />
         );
       case "audit":
         return <AuditTrailTab appraisalId={appraisal.id} />;
       case "delegation":
-        return MANAGER_DELEGATION_ENABLED ? <DelegationTab appraisalId={appraisal.id} /> : null;
+        return isManagerDelegationEnabled() ? <DelegationTab appraisalId={appraisal.id} /> : null;
       case "checkins":
         return (
           <CheckInTab
@@ -623,7 +629,11 @@ export function AppraisalTabs({
   const employeeSignoff = signoffs.find((s) => s.role === "EMPLOYEE");
   const canManagerSign = false;
   const canEmployeeSign = false;
-  const currentUserRoleForApproval: "EMPLOYEE" | "MANAGER" | null = isEmployee ? "EMPLOYEE" : isAppraisalManager ? "MANAGER" : null;
+  const currentUserRoleForApproval: "EMPLOYEE" | "MANAGER" | null = can("approve_plan_employee", isEmployee)
+    ? "EMPLOYEE"
+    : can("approve_plan_manager", isAppraisalManager)
+      ? "MANAGER"
+      : null;
   const currentUserHasNotApproved = currentUserRoleForApproval && !approvals.some((a) => a.role === currentUserRoleForApproval);
   const currentUserHasNotSigned = false;
 
@@ -638,7 +648,7 @@ export function AppraisalTabs({
             color: "#2b2d31",
           }}
         >
-          You are managing this appraisal as a delegate for {delegatedByName ?? appraisal.managerName ?? "the manager"}. You have full access to review and action this appraisal.
+          You are acting as a delegate for {delegatedByName ?? appraisal.managerName ?? "the supervisor"}. You can enter supervisor results, ratings and comments. Approving the workplan, sending the appraisal for signature and signing remain with the supervisor.
         </div>
       )}
 
@@ -667,7 +677,7 @@ export function AppraisalTabs({
             else alert(data.error || "Failed to approve");
           }}
           requestChangesLabel="Request Changes"
-          onRequestChanges={readOnly ? undefined : () => setRequestChangesModalOpen(true)}
+          onRequestChanges={readOnly || !can("return_plan", true) ? undefined : () => setRequestChangesModalOpen(true)}
           bypassMode={testBypass}
           primaryActionLabel={testBypass ? "Approve as Employee" : undefined}
           primaryActionEnabled={testBypass ? !approvedEmployee : undefined}
@@ -723,7 +733,7 @@ export function AppraisalTabs({
         <DialogContent className="sm:max-w-[425px]">
           <DialogHeader>
             <DialogTitle>Request Changes</DialogTitle>
-            <DialogDescription>Provide a reason for requesting revision. The employee will return the workplan to draft.</DialogDescription>
+            <DialogDescription>Provide a reason for requesting revision. The workplan returns to draft and both approvals are cleared.</DialogDescription>
           </DialogHeader>
           <div className="grid gap-4 py-4">
             <div className="grid gap-2">
@@ -775,7 +785,7 @@ export function AppraisalTabs({
       </Dialog>
 
       {/* HR: Mark as Complete (HR_REVIEW) */}
-      {status === "HR_REVIEW" && isHR && (
+      {status === "HR_REVIEW" && can("finalize", isHR) && (
         <div
           style={{
             background: "#f3f3f3",
@@ -789,7 +799,7 @@ export function AppraisalTabs({
           }}
         >
           <div style={{ fontSize: "14px", fontWeight: 600, color: "#2b2d31" }}>
-            HR Review — Review the appraisal and close when complete.
+            HR Review — All signatures are collected. Review the appraisal and close it when complete.
           </div>
           <button
             type="button"
@@ -930,7 +940,7 @@ export function AppraisalTabs({
       )}
 
       {/* Start Final Review — visible when in IN_PROGRESS (employee only); moves the appraisal to SELF_ASSESSMENT */}
-      {isInProgress && isEmployee && (
+      {isInProgress && can("start_self_assessment", isEmployee) && (
         <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: "10px", marginBottom: "16px", flexWrap: "wrap" }}>
           <button
             type="button"
@@ -972,7 +982,7 @@ export function AppraisalTabs({
       )}
 
       {/* Submit Self-Assessment — below tabs, visible on all tabs when in SELF_ASSESSMENT */}
-      {status === "SELF_ASSESSMENT" && isEmployee && (
+      {status === "SELF_ASSESSMENT" && can("submit_self_assessment", isEmployee) && (
         <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: "10px", marginBottom: "16px", flexWrap: "wrap" }}>
           <button
             type="button"
@@ -1010,9 +1020,9 @@ export function AppraisalTabs({
       )}
 
       {/* Recall Submission + Proceed to Sign-off (the Sign-offs tab carries its own Generate PDF action) */}
-      {status === "MANAGER_REVIEW" && (isEmployee || ((isAppraisalManager || testBypass) && activeTab !== "signoffs")) && (
+      {status === "MANAGER_REVIEW" && (can("recall_self_assessment", isEmployee) || (showManagerReviewActions && activeTab !== "signoffs")) && (
         <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: "10px", marginBottom: "16px", flexWrap: "wrap" }}>
-          {(status === "MANAGER_REVIEW" || status === "SUBMITTED") && isEmployee && (
+          {status === "MANAGER_REVIEW" && can("recall_self_assessment", isEmployee) && (
             <button
               type="button"
               onClick={() => setManagerReviewRecallModalOpen(true)}
@@ -1027,7 +1037,7 @@ export function AppraisalTabs({
               Recall Submission
             </button>
           )}
-          {status === "MANAGER_REVIEW" && (isAppraisalManager || testBypass) && activeTab !== "signoffs" && (
+          {showManagerReviewActions && activeTab !== "signoffs" && (
               <button
                 type="button"
                 onClick={() => handleTabChange("signoffs")}
@@ -1062,7 +1072,7 @@ export function AppraisalTabs({
           <div style={{ background: "white", borderRadius: "8px", width: "100%", maxWidth: "400px", boxShadow: "var(--ds-shadow-dialog)" }}>
             <div style={{ padding: "20px 24px", borderBottom: "1px solid #e7e7e7" }}>
               <h3 style={{ fontFamily: "var(--ds-font-sans)", fontSize: "18px", fontWeight: 600, color: "#0d0d0d", margin: 0 }}>Recall submission?</h3>
-              <p style={{ fontSize: "13px", color: "#646f79", marginTop: "8px", marginBottom: 0 }}>You can edit and resubmit.</p>
+              <p style={{ fontSize: "13px", color: "#646f79", marginTop: "8px", marginBottom: 0 }}>You can edit and resubmit. Recall is only possible until your supervisor starts the review.</p>
             </div>
             <div style={{ padding: "16px 24px", display: "flex", justifyContent: "flex-end", gap: "10px" }}>
               <button
@@ -1091,6 +1101,8 @@ export function AppraisalTabs({
                     const data = await res.json();
                     if (!res.ok) throw new Error(data.error || "Failed");
                     window.location.reload();
+                  } catch (e) {
+                    alert(e instanceof Error ? e.message : "Failed to recall the self-assessment");
                   } finally {
                     setManagerReviewSubmitting(false);
                   }

@@ -173,7 +173,6 @@ export default function LoginPage() {
             </svg>
             Azure AD (Entra ID)
           </span>
-          <span className="font-medium tabular-nums text-ds-text-primary">FY 2026 – 2027</span>
         </footer>
       </main>
     </div>

@@ -351,7 +351,7 @@ function initialsFromName(name: string): string {
 const PIPELINE_STAGES: { key: string; label: string; query: string }[] = [
   { key: "DRAFT", label: "Draft", query: "DRAFT" },
   { key: "PENDING_APPROVAL", label: "Approval", query: "PENDING_APPROVAL" },
-  { key: "SUBMITTED", label: "In progress", query: "SUBMITTED" },
+  { key: "IN_PROGRESS", label: "In progress", query: "IN_PROGRESS" },
   { key: "SELF_ASSESSMENT", label: "Self assess", query: "SELF_ASSESSMENT" },
   { key: "MANAGER_REVIEW", label: "Mgr review", query: "MANAGER_REVIEW" },
   { key: "PENDING_SIGNOFF", label: "Sign-off", query: "PENDING_SIGNOFF" },

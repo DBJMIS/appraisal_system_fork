@@ -2,16 +2,15 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { createClient } from "@supabase/supabase-js";
-import { getReportingStructureFromDynamics, getReportingStructure } from "@/lib/reporting-structure";
-import { resolveDepartmentHeadSystemUserId } from "@/lib/hrmis-approval-auth";
-import { resolveManagerAccessForAppraisal } from "@/lib/appraisal-manager-access";
-import { hasOversightReadAccess } from "@/lib/appraisal-oversight";
+import { appraisalPermissions, hasAnyAccess, isReadOnlyRelation, resolveAppraisalRelation } from "@/lib/appraisal-access";
+import { resolveAppraisalManagementTrack } from "@/lib/management-track";
 import type { AppraisalStatus } from "@/types/appraisal";
 import { AppraisalTabs, AppraisalData, type AppraisalAgreement } from "@/components/appraisal/AppraisalTabs";
 import { CompletionBarWrapperClient } from "@/components/appraisal/CompletionBarWrapperClient";
 import { statusConfig, statusToneClasses } from "@/lib/appraisal-status-display";
 import { AppraisalWorkflowSteps, WORKFLOW_STEPS } from "@/components/appraisal/AppraisalWorkflowSteps";
 import { MidyearSubStatus } from "@/components/appraisal/MidyearSubStatus";
+import { HrWorkflowActions } from "@/components/appraisal/HrWorkflowActions";
 import { midyearConfigFromRow, type MidyearConfig, type MidyearCycleFields } from "@/lib/midyear-config";
 import { pickCurrentFormalReview, type FormalReviewLike } from "@/lib/midyear-display";
 
@@ -25,12 +24,21 @@ function getSupabase() {
 
 async function getAppraisalDetail(
   appraisalId: string
-): Promise<(AppraisalData & { review_type?: string; cyclePhase: string; midyear: MidyearConfig }) | null> {
+): Promise<
+  | (AppraisalData & {
+      review_type?: string;
+      cyclePhase: string;
+      midyear: MidyearConfig;
+      management_track: boolean | null;
+      division_id: string | null;
+    })
+  | null
+> {
   const supabase = getSupabase();
 
   const { data: appraisal, error: appError } = await supabase
     .from("appraisals")
-    .select("id, employee_id, manager_employee_id, division_id, cycle_id, status, is_management, review_type")
+    .select("*")
     .eq("id", appraisalId)
     .single();
 
@@ -75,8 +83,8 @@ async function getAppraisalDetail(
   let managerName = "—";
   let managerEmail: string | null = null;
   let employeeEmail: string | null = emp?.email ?? null;
-  let hrOfficerName = "—";
-  let hrOfficerEmail: string | null = null;
+  const hrOfficerName = "—";
+  const hrOfficerEmail: string | null = null;
 
   const needAgreement =
     status === "MANAGER_REVIEW" ||
@@ -104,25 +112,6 @@ async function getAppraisalDetail(
         managerEmail = mgrRow.email ?? null;
       }
     }
-    const { data: hrRow } = await supabase
-      .from("app_users")
-      .select("employee_id, email, display_name")
-      .in("role", ["hr", "admin"])
-      .eq("is_active", true)
-      .limit(1)
-      .maybeSingle();
-    if (hrRow) {
-      hrOfficerEmail = hrRow.email ?? null;
-      hrOfficerName = hrRow.display_name ?? hrRow.email ?? "—";
-      if (hrRow.employee_id) {
-        const { data: hrEmp } = await supabase
-          .from("employees")
-          .select("full_name")
-          .eq("employee_id", hrRow.employee_id)
-          .single();
-        if (hrEmp?.full_name) hrOfficerName = hrEmp.full_name;
-      }
-    }
   }
 
   const cycleData = cycle as Record<string, unknown> | null;
@@ -133,6 +122,8 @@ async function getAppraisalDetail(
     cycle_id: appraisal.cycle_id,
     status,
     is_management: appraisal.is_management ?? false,
+    management_track: (appraisal.management_track as boolean | null | undefined) ?? null,
+    division_id: (appraisal.division_id as string | null | undefined) ?? null,
     employeeName: emp?.full_name ?? "—",
     employeeEmail,
     managerName,
@@ -149,26 +140,6 @@ async function getAppraisalDetail(
     signoffs,
     agreement,
   };
-}
-
-function canAccessAppraisal(
-  user: { roles?: string[]; employee_id?: string | null; division_id?: string | null } | null,
-  appraisal: { employee_id: string; manager_employee_id: string | null; division_id?: string | null },
-  hrmisEmployeeId: string | null,
-  hasManagerAccess: boolean
-): boolean {
-  if (!user) return false;
-  const roles = user.roles ?? [];
-  const empId = hrmisEmployeeId ?? user.employee_id ?? null;
-  const divId = user.division_id ?? null;
-
-  if (roles.includes("hr") || roles.includes("admin")) return true;
-  if (appraisal.employee_id === empId) return true;
-  if (appraisal.manager_employee_id === empId) return true;
-  if (hasManagerAccess) return true;
-  if (roles.includes("gm") && divId && appraisal.division_id === divId) return true;
-
-  return false;
 }
 
 function formatReviewType(type?: string): string {
@@ -201,51 +172,23 @@ export default async function AppraisalDetailPage({
     getAppraisalDetail(appraisalId),
   ]);
 
-  let currentUserStructure;
-  try {
-    currentUserStructure = await getReportingStructureFromDynamics(null, user?.email ?? null);
-  } catch {
-    currentUserStructure = await getReportingStructure(user?.employee_id ?? null);
-  }
-  const currentUserEmployeeId = currentUserStructure.currentUserSystemUserId ?? currentUserStructure.employee_id ?? user?.employee_id ?? null;
-
-  // Troubleshooting: employee id resolution (server log — check terminal)
-  console.log("[Appraisal page] employee id resolution", {
-    appraisalEmployeeId: appraisal?.employee_id,
-    currentUserSystemUserId: currentUserStructure.currentUserSystemUserId,
-    currentUserXrmEmployeeId: currentUserStructure.employee_id,
-    userEmployeeId: user?.employee_id,
-    resolvedCurrentUserEmployeeId: currentUserEmployeeId,
-    match: appraisal ? currentUserEmployeeId === appraisal.employee_id : null,
-  });
-
   if (!appraisal) {
     notFound();
   }
 
   const supabase = getSupabase();
-  const managerAccess = await resolveManagerAccessForAppraisal({
-    supabase,
-    appraisalId: appraisal.id,
-    appraisalEmployeeId: appraisal.employee_id,
-    appraisalManagerEmployeeId: appraisal.manager_employee_id,
-    currentEmployeeId: currentUserEmployeeId,
-  });
-  const directAccess = canAccessAppraisal(user, appraisal, currentUserEmployeeId, managerAccess.hasManagerAccess);
-  const oversight = !directAccess && (await hasOversightReadAccess(user, appraisal));
-  if (!directAccess && !oversight) {
+  // Same identity and rules as every API route (lib/appraisal-access.ts)
+  const currentUserEmployeeId = user?.employee_id ?? null;
+  const relation = user?.id ? await resolveAppraisalRelation(supabase, user, appraisal) : null;
+  if (!relation || !hasAnyAccess(relation)) {
     notFound();
   }
-
-  const roles = user?.roles ?? [];
-  const isManager = !oversight && (managerAccess.hasManagerAccess || roles.includes("manager"));
-  const isHR = !oversight && (roles.includes("hr") || roles.includes("admin"));
-  const hodSystemUserId = oversight ? null : await resolveDepartmentHeadSystemUserId(appraisal.employee_id);
-  const isHOD =
-    !oversight &&
-    ((hodSystemUserId != null && hodSystemUserId === currentUserEmployeeId) ||
-      roles.includes("gm") ||
-      roles.includes("admin"));
+  const permissions = appraisalPermissions(relation, appraisal.status);
+  // Head of department, GM and reporting-line oversight see content only
+  const oversight = isReadOnlyRelation(relation);
+  const isManager = relation.isPrimaryManager || relation.isDelegate;
+  const isHR = relation.isHr;
+  const isHOD = relation.isHod;
   const tabsAppraisal: typeof appraisal = oversight
     ? {
         ...appraisal,
@@ -262,18 +205,16 @@ export default async function AppraisalDetailPage({
       }
     : appraisal;
 
-  let structure;
+  // The appraisee's track (frozen at approval), never the viewer's
+  let showLeadership: boolean;
   try {
-    structure = await getReportingStructureFromDynamics(appraisal.employee_id, user?.email ?? null);
+    showLeadership = await resolveAppraisalManagementTrack(appraisal);
   } catch {
-    structure = await getReportingStructure(appraisal.employee_id);
+    showLeadership = appraisal.is_management;
   }
-  const hasDirectReports = (structure.directReports?.length ?? 0) > 0;
-  const showLeadership = appraisal.is_management || hasDirectReports;
 
   let hrRecommendationsSaved = false;
   if (appraisal.status === "HR_REVIEW" && isHR) {
-    const supabase = getSupabase();
     const { data } = await supabase
       .from("appraisal_hr_recommendations")
       .select("id")
@@ -352,10 +293,19 @@ export default async function AppraisalDetailPage({
         >
           <p className="m-0 font-medium text-ds-text-primary">Read-only oversight</p>
           <p className="m-0 mt-0.5 text-ds-text-secondary">
-            You can view this appraisal because this employee is within your reporting hierarchy.
+            {isHOD
+              ? "You can view this appraisal and its sign-off as the employee's head of department."
+              : "You can view this appraisal because this employee is within your reporting hierarchy."}
           </p>
         </div>
       )}
+
+      <HrWorkflowActions
+        appraisalId={appraisal.id}
+        currentManagerEmployeeId={appraisal.manager_employee_id ?? null}
+        canReassign={permissions.reassign_supervisor && appraisal.status !== "COMPLETE" && appraisal.status !== "CANCELLED"}
+        canReopenPlanning={permissions.reopen_planning}
+      />
 
       <div className="w-full">
         <AppraisalWorkflowSteps
@@ -375,10 +325,10 @@ export default async function AppraisalDetailPage({
           <CompletionBarWrapperClient
             appraisalId={appraisal.id}
             status={appraisal.status as AppraisalStatus}
-            userRole={isHR ? "HR" : roles.includes("gm") ? "HOD" : appraisal.manager_employee_id === currentUserEmployeeId ? "MANAGER" : currentUserEmployeeId === appraisal.employee_id ? "EMPLOYEE" : "MANAGER"}
+            userRole={relation.isEmployee ? "EMPLOYEE" : isManager ? "MANAGER" : isHR ? "HR" : "MANAGER"}
             showLeadership={showLeadership}
-            isEmployee={currentUserEmployeeId === appraisal.employee_id}
-            isManager={appraisal.manager_employee_id === currentUserEmployeeId}
+            isEmployee={relation.isEmployee}
+            isManager={isManager}
             isHR={isHR}
             approvals={appraisal.approvals}
             signoffs={appraisal.signoffs}
@@ -391,8 +341,8 @@ export default async function AppraisalDetailPage({
         currentUserId={user?.id ?? null}
         currentUserEmployeeId={currentUserEmployeeId}
         isManager={isManager}
-        isDelegated={!oversight && managerAccess.isDelegated}
-        isPrimaryManager={!oversight && managerAccess.isPrimaryManager}
+        isDelegated={relation.isDelegate}
+        isPrimaryManager={relation.isPrimaryManager}
         delegatedByName={appraisal.managerName ?? null}
         isHR={isHR}
         isHOD={isHOD}
@@ -402,6 +352,7 @@ export default async function AppraisalDetailPage({
         hrRecommendationsSaved={hrRecommendationsSaved}
         midyearEnabled={appraisal.midyear.enabled}
         readOnly={oversight}
+        permissions={permissions}
       />
       </div>
     </div>

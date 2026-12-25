@@ -55,8 +55,8 @@ export interface HrDashboardStats {
 const STAGE_FILTERS = [
   "DRAFT",
   "PENDING_APPROVAL",
+  "IN_PROGRESS",
   "SELF_ASSESSMENT",
-  "SUBMITTED",
   "MANAGER_REVIEW",
   "PENDING_SIGNOFF",
   "HR_PIPELINE",

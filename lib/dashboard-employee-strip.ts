@@ -12,8 +12,8 @@ function getSupabase() {
 export const DASHBOARD_WORKFLOW_ORDER = [
   "DRAFT",
   "PENDING_APPROVAL",
+  "IN_PROGRESS",
   "SELF_ASSESSMENT",
-  "SUBMITTED",
   "MANAGER_REVIEW",
   "PENDING_SIGNOFF",
   "HR_PIPELINE",
@@ -31,14 +31,15 @@ export function workflowStageLabel(status: string): string {
   const labels: Record<string, string> = {
     DRAFT: "Draft",
     PENDING_APPROVAL: "Pending approval",
+    IN_PROGRESS: "In progress",
     SELF_ASSESSMENT: "Self assessment",
-    SUBMITTED: "Submitted",
     MANAGER_REVIEW: "Manager review",
     PENDING_SIGNOFF: "Pending sign-off",
     HOD_REVIEW: "HR review",
     HR_REVIEW: "HR review",
     HR_PIPELINE: "HR review",
     COMPLETE: "Complete",
+    CANCELLED: "Cancelled",
   };
   if (status === "HOD_REVIEW" || status === "HR_REVIEW") return "HR review";
   return labels[status] ?? status.replace(/_/g, " ");

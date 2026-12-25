@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/utils";
-import { statusToneClasses, type StatusTone } from "@/lib/appraisal-status-display";
+import { statusConfig as appraisalStatusConfig, statusToneClasses, type StatusTone } from "@/lib/appraisal-status-display";
 
 type Status = 
   | "draft" 
@@ -23,15 +23,7 @@ interface StatusBadgeProps {
 const toneClasses = statusToneClasses;
 
 const statusConfig: Record<string, { tone: StatusTone; label: string }> = {
-  DRAFT: { tone: "neutral", label: "Draft" },
-  PENDING_APPROVAL: { tone: "warning", label: "Pending Approval" },
-  SELF_ASSESSMENT: { tone: "progress", label: "Self Assessment" },
-  SUBMITTED: { tone: "success", label: "Submitted" },
-  MANAGER_REVIEW: { tone: "warning", label: "Manager Review" },
-  PENDING_SIGNOFF: { tone: "warning", label: "Pending Sign-off" },
-  HOD_REVIEW: { tone: "warning", label: "HOD Review" },
-  HR_REVIEW: { tone: "warning", label: "HR Review" },
-  COMPLETE: { tone: "success", label: "Complete" },
+  ...appraisalStatusConfig,
   draft: { tone: "neutral", label: "Draft" },
   pending: { tone: "warning", label: "Pending" },
   self_submitted: { tone: "warning", label: "Self Submitted" },

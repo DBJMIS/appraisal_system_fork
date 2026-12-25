@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@supabase/supabase-js";
 import { getCurrentUser, isPlaceholderUser } from "@/lib/auth";
-import { resolveManagerAccessForAppraisal } from "@/lib/appraisal-manager-access";
+import { decideAppraisalAction, hasAnyAccess, resolveAppraisalRelation } from "@/lib/appraisal-access";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
@@ -11,35 +11,26 @@ import { ArrowLeft } from "lucide-react";
 
 type PageParams = { id: string } | Promise<{ id: string }>;
 
-async function canViewSummary(appraisalId: string): Promise<boolean> {
+/** Same rules as the API (lib/appraisal-access.ts): null when the user may not view the appraisal. */
+async function summaryAccess(appraisalId: string): Promise<{ showRecommendation: boolean } | null> {
   const user = await getCurrentUser();
-  if (!user || isPlaceholderUser(user)) return false;
-  if (user.roles?.some((r) => r === "hr" || r === "admin")) return true;
+  if (!user || isPlaceholderUser(user)) return null;
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) return false;
+  if (!url || !key) return null;
   const supabase = createClient(url, key);
 
   const { data: appraisal } = await supabase
     .from("appraisals")
-    .select("id, employee_id, manager_employee_id, division_id")
+    .select("id, employee_id, manager_employee_id, division_id, status")
     .eq("id", appraisalId)
     .maybeSingle();
-  if (!appraisal) return false;
+  if (!appraisal) return null;
 
-  const employeeId = user.employee_id ?? null;
-  if (employeeId && appraisal.employee_id === employeeId) return true;
-  if (user.roles?.includes("gm") && user.division_id && appraisal.division_id === user.division_id) return true;
-
-  const managerAccess = await resolveManagerAccessForAppraisal({
-    supabase,
-    appraisalId,
-    appraisalEmployeeId: appraisal.employee_id,
-    appraisalManagerEmployeeId: appraisal.manager_employee_id,
-    currentEmployeeId: employeeId,
-  });
-  return managerAccess.hasManagerAccess;
+  const relation = await resolveAppraisalRelation(supabase, user, appraisal);
+  if (!hasAnyAccess(relation)) return null;
+  return { showRecommendation: decideAppraisalAction("view_hr_recommendations", relation, appraisal.status).allowed };
 }
 
 async function getScoreSummary(appraisalId: string) {
@@ -109,8 +100,11 @@ export default async function AppraisalSummaryPage({
   params: PageParams;
 }) {
   const { id: appraisalId } = await Promise.resolve(params);
-  if (!(await canViewSummary(appraisalId))) notFound();
-  const { scores, recommendation } = await getScoreSummary(appraisalId);
+  const access = await summaryAccess(appraisalId);
+  if (!access) notFound();
+  const summary = await getScoreSummary(appraisalId);
+  const scores = summary.scores;
+  const recommendation = access.showRecommendation ? summary.recommendation : null;
 
   if (!scores) {
     return (

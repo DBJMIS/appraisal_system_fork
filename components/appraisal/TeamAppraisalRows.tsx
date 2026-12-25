@@ -17,6 +17,8 @@ export interface TeamAppraisalRow {
   reviewType: string;
   status: string;
   delegatedToName?: string | null;
+  /** Delegated to the viewer by the supervisor of record. */
+  isDelegated?: boolean;
   teamSummary?: TeamStatusSummaryData | null;
   team?: TeamAppraisalRow[];
   access?: "direct" | "oversight";
@@ -98,12 +100,17 @@ export function TeamAppraisalRowGroup({
           ) : (
             <div>
               <EmployeeCell name={row.employeeName} />
-              {row.delegatedToName && (
+              {row.isDelegated ? (
+                <div data-delegated-to-viewer className="mt-1 flex items-center gap-1.5 text-[11px] text-ds-text-secondary">
+                  <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-ds-lavender" />
+                  Delegated to you
+                </div>
+              ) : row.delegatedToName ? (
                 <div className="mt-1 flex items-center gap-1.5 text-[11px] text-ds-text-secondary">
                   <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-ds-lavender" />
                   Delegated to {row.delegatedToName}
                 </div>
-              )}
+              ) : null}
               {summaryLine}
             </div>
           )}

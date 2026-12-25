@@ -44,7 +44,7 @@ export function SummaryTab({
     setLoading(true);
     try {
       const summaryRes = await fetch(
-        `/api/appraisals/${appraisalId}/summary?showLeadership=${showLeadership ? "true" : "false"}`,
+        `/api/appraisals/${appraisalId}/summary`,
         { cache: "no-store" }
       ).then((r) => (r.ok ? r.json() : null));
       const header = summaryRes && !summaryRes.error ? summaryRes.header : null;
@@ -58,7 +58,7 @@ export function SummaryTab({
     } finally {
       setLoading(false);
     }
-  }, [appraisalId, showLeadership, appraisal]);
+  }, [appraisalId, appraisal]);
 
   useEffect(() => {
     loadData();

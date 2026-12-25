@@ -17,7 +17,7 @@ export function useDraftSubmitReadiness(appraisalId: string, enabled: boolean, s
     if (!enabled || !appraisalId) return;
     let cancelled = false;
     const fetchCanSubmit = () => {
-      fetch(`/api/appraisals/${appraisalId}/completion?showLeadership=${showLeadership ? "true" : "false"}`, { cache: "no-store" })
+      fetch(`/api/appraisals/${appraisalId}/completion`, { cache: "no-store" })
         .then((res) => res.ok ? res.json() : null)
         .then((data) => {
           if (!cancelled && data && typeof data.canSubmit === "boolean") {

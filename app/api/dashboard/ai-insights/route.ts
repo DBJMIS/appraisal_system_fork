@@ -37,7 +37,7 @@ export async function POST(request: Request) {
     const anthropic = new Anthropic({ apiKey });
     const model = process.env.ANTHROPIC_MODEL ?? "claude-sonnet-4-20250514";
 
-    const userPrompt = `Here is the FY 2026 performance appraisal data:
+    const userPrompt = `Here is the current appraisal cycle's performance data:
 
 Score distribution: ${JSON.stringify(scoreDistribution)}
 Mean score: ${meanScore}
@@ -63,7 +63,7 @@ Format each insight as a bullet point starting with •`;
 
     return NextResponse.json({ insights: text });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "AI insights failed";
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("[ai-insights]", err instanceof Error ? err.message : err);
+    return NextResponse.json({ error: "AI insights failed" }, { status: 500 });
   }
 }

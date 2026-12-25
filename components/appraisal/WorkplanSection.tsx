@@ -151,19 +151,6 @@ const SendIcon = () => (
   </svg>
 );
 
-const CheckIcon = () => (
-  <svg style={{ width: 14, height: 14 }} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-    <polyline points="20 6 9 17 4 12" />
-  </svg>
-);
-
-const XIcon = () => (
-  <svg style={{ width: 14, height: 14 }} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-    <line x1="18" y1="6" x2="6" y2="18" />
-    <line x1="6" y1="6" x2="18" y2="18" />
-  </svg>
-);
-
 const TrashIcon = () => (
   <svg style={{ width: 14, height: 14, display: "block" }} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
     <polyline points="3 6 5 6 21 6" />
@@ -294,7 +281,7 @@ function MgrActualInput({
           isConfirmed && "border-ds-success-border bg-ds-success-subtle",
           !isChanged && !isConfirmed && "border-ds-info-border bg-ds-info-subtle focus:border-ds-info focus:ring-ds-info-border"
         )}
-        value={value ?? item.metric_completion_date ?? ""}
+        value={value ?? ""}
         onChange={(e) => onChange(e.target.value || null)}
       />
     );
@@ -317,7 +304,7 @@ function MgrActualInput({
             isConfirmed && "border-ds-success-border bg-ds-success-subtle",
             !isChanged && !isConfirmed && "border-ds-info-border bg-ds-info-subtle focus:border-ds-info focus:ring-ds-info-border"
           )}
-          value={value == null ? item.metric_actual_raw : Number(value)}
+          value={value == null ? null : Number(value)}
           onValueChange={onChange}
         />
         <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] text-ds-text-secondary pointer-events-none">%</span>
@@ -339,7 +326,7 @@ function MgrActualInput({
           isConfirmed && "border-ds-success-border bg-ds-success-subtle",
           !isChanged && !isConfirmed && "border-ds-info-border bg-ds-info-subtle focus:border-ds-info focus:ring-ds-info-border"
         )}
-        value={value == null ? item.metric_actual_raw : Number(value)}
+        value={value == null ? null : Number(value)}
         onValueChange={onChange}
       />
       <span className="text-[11px] text-ds-text-secondary">/ {item.metric_target ?? "—"}</span>
@@ -438,14 +425,13 @@ export function WorkplanSection({
   const [workplan, setWorkplan] = useState<WorkplanData | null>(null);
   const [items, setItems] = useState<WorkplanItemRow[]>([]);
   const [idsToDelete, setIdsToDelete] = useState<string[]>([]);
+  // Objectives whose supervisor result was entered or accepted in this session; only these are saved
+  const [mgrTouched, setMgrTouched] = useState<Set<string>>(() => new Set());
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [approving, setApproving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [rejectModalOpen, setRejectModalOpen] = useState(false);
-  const [rejectReason, setRejectReason] = useState("");
   const [typePickerItemId, setTypePickerItemId] = useState<string | null>(null);
   const [expandedObjective, setExpandedObjective] = useState<Record<string, boolean>>({});
   const [picker, setPicker] = useState<{ open: boolean; field: "corporate" | "divisional" | null; rowId: string | null }>({ open: false, field: null, rowId: null });
@@ -477,9 +463,6 @@ export function WorkplanSection({
 
   // Submit workplan for approval: DRAFT → PENDING_APPROVAL (employee or manager)
   const canSubmitForApproval = status === "DRAFT" && (isEmployee || isManager) && !isLocked;
-
-  // Approval panel (PENDING_APPROVAL) is shown above tabs; no approve buttons here
-  const canApproveWorkplan = false;
 
   // Show actual results from SELF_ASSESSMENT onward
   const showActualResults = ["SELF_ASSESSMENT", "SUBMITTED", "MANAGER_REVIEW", "PENDING_SIGNOFF", "HR_REVIEW", "COMPLETE"].includes(status);
@@ -678,9 +661,10 @@ export function WorkplanSection({
         return;
       }
       if (planningFields.includes(field) && !canEditPlanningFields) return;
-      if (field === "actual_result" && !canEditActualResults && !canEditManagerWorkplanRatings) return;
-      if ((field === "metric_actual_raw" || field === "metric_completion_date") && !canEditActualResults && !canEditManagerWorkplanRatings) return;
+      if (field === "actual_result" && !canEditActualResults) return;
+      if ((field === "metric_actual_raw" || field === "metric_completion_date") && !canEditActualResults) return;
       if (managerFields.includes(field) && !canEditManagerWorkplanRatings) return;
+      if (managerFields.includes(field)) setMgrTouched((prev) => new Set(prev).add(id));
       const val = value as string | number | null;
       setItems((prev) =>
         prev.map((row) => {
@@ -864,10 +848,10 @@ export function WorkplanSection({
     setSaveSuccess(false);
     try {
       for (const row of items) {
-        if (row.id.startsWith("new-")) continue;
+        if (row.id.startsWith("new-") || !mgrTouched.has(row.id)) continue;
         const body = {
-          mgr_actual_raw: row.mgr_actual_raw ?? row.metric_actual_raw ?? null,
-          mgr_completion_date: row.mgr_completion_date ?? row.metric_completion_date ?? null,
+          mgr_actual_raw: row.mgr_actual_raw ?? null,
+          mgr_completion_date: row.mgr_completion_date ?? null,
         };
         const res = await fetch(`/api/workplan-items/${row.id}/manager`, {
           method: "PATCH",
@@ -879,6 +863,7 @@ export function WorkplanSection({
           throw new Error(data.error || "Failed to save manager assessment");
         }
       }
+      setMgrTouched(new Set());
       setIsDirty(false);
       onDirtyChange?.(false);
       setSaveSuccess(true);
@@ -890,7 +875,7 @@ export function WorkplanSection({
     } finally {
       setSaving(false);
     }
-  }, [canEditManagerWorkplanRatings, workplan?.id, appraisalId, items, loadWorkplan, onDirtyChange]);
+  }, [canEditManagerWorkplanRatings, workplan?.id, items, mgrTouched, loadWorkplan, onDirtyChange]);
 
   useEffect(() => {
     if (!saveSuccess || !canSaveAssessment) return;
@@ -928,61 +913,6 @@ export function WorkplanSection({
     }
   }, [canSubmitForApproval, appraisalId]);
 
-  const approveWorkplan = useCallback(async () => {
-    if (!canApproveWorkplan) return;
-    setApproving(true);
-    setError(null);
-
-    try {
-      const res = await fetch(`/api/appraisals/${appraisalId}/workplan/approve`, {
-        method: "POST",
-      });
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.error || "Failed to approve workplan");
-      }
-
-      setSaveSuccess(true);
-      setTimeout(() => setSaveSuccess(false), 4000);
-      window.dispatchEvent(new CustomEvent("appraisal-completion-invalidate"));
-      await loadWorkplan();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to approve workplan");
-    } finally {
-      setApproving(false);
-    }
-  }, [canApproveWorkplan, appraisalId, loadWorkplan]);
-
-  const rejectWorkplan = useCallback(async () => {
-    if (!canApproveWorkplan || !rejectReason.trim()) return;
-    setApproving(true);
-    setError(null);
-
-    try {
-      const res = await fetch(`/api/appraisals/${appraisalId}/workplan/reject`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ reason: rejectReason }),
-      });
-
-      const data = await res.json();
-
-      if (!res.ok) {
-        throw new Error(data.error || "Failed to reject workplan");
-      }
-
-      setRejectModalOpen(false);
-      setRejectReason("");
-      await loadWorkplan();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to reject workplan");
-    } finally {
-      setApproving(false);
-    }
-  }, [canApproveWorkplan, appraisalId, rejectReason, loadWorkplan]);
-
   if (loading) {
     return <AppraisalSectionSkeleton variant="workplan" label="Loading workplan…" />;
   }
@@ -1011,52 +941,6 @@ export function WorkplanSection({
         {/* Add Objective moved to card header beside Save Workplan */}
         {/* Submit for Approval moved to AppraisalTabs so visible on all tabs */}
 
-        {/* Manager approval buttons */}
-        {canApproveWorkplan && (
-          <>
-            <button
-              onClick={approveWorkplan}
-              disabled={approving}
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "7px",
-                padding: "9px 20px",
-                borderRadius: "8px",
-                background: !approving ? "#0d0e10" : "#e7e7e7",
-                border: "none",
-                fontSize: "13px",
-                fontWeight: 600,
-                color: !approving ? "white" : "#646f79",
-                cursor: !approving ? "pointer" : "not-allowed",
-                boxShadow: !approving ? "none" : "none",
-                transition: "all 0.16s",
-              }}
-            >
-              <CheckIcon /> {approving ? "Approving…" : "Approve Workplan"}
-            </button>
-            <button
-              onClick={() => setRejectModalOpen(true)}
-              disabled={approving}
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "7px",
-                padding: "9px 20px",
-                borderRadius: "8px",
-                background: "#fef2f2",
-                border: "1px solid #fbd5d5",
-                fontSize: "13px",
-                fontWeight: 600,
-                color: "#b42318",
-                cursor: !approving ? "pointer" : "not-allowed",
-                transition: "all 0.16s",
-              }}
-            >
-              <XIcon /> Return for Revision
-            </button>
-          </>
-        )}
 
         {canRaiseDispute && (
           <button
@@ -1706,11 +1590,13 @@ export function WorkplanSection({
                         {status === "MANAGER_REVIEW" && canEditManagerWorkplanRatings ? (
                           (() => {
                             const type = row.metric_type ?? "PERCENT";
-                            const mgrValue = type === "DATE" ? (row.mgr_completion_date ?? row.metric_completion_date) : (row.mgr_actual_raw ?? row.metric_actual_raw);
+                            const mgrValue = type === "DATE" ? row.mgr_completion_date : row.mgr_actual_raw;
                             const mgrChanged = type === "DATE"
                               ? row.mgr_completion_date != null && row.mgr_completion_date !== row.metric_completion_date
                               : row.mgr_actual_raw != null && row.mgr_actual_raw !== row.metric_actual_raw;
                             const mgrConfirmed = row.mgr_result != null;
+                            const employeeValue = type === "DATE" ? row.metric_completion_date : row.metric_actual_raw;
+                            const canAccept = !mgrConfirmed && employeeValue != null && employeeValue !== "";
                             const empActual = type === "DATE" ? (row.metric_completion_date ?? "") : (row.metric_actual_raw ?? 0);
                             const mgrActual = type === "DATE" ? (row.mgr_completion_date ?? row.metric_completion_date ?? "") : (row.mgr_actual_raw ?? row.metric_actual_raw ?? 0);
                             return (
@@ -1737,7 +1623,23 @@ export function WorkplanSection({
                                     isConfirmed={mgrConfirmed}
                                     isDate={type === "DATE"}
                                   />
+                                  {canAccept && (
+                                    <button
+                                      type="button"
+                                      data-mgr-accept
+                                      onClick={() => updateRow(row.id, type === "DATE" ? "mgr_completion_date" : "mgr_actual_raw", employeeValue ?? null)}
+                                      className="rounded-md border border-ds-border bg-white px-2 py-0.5 text-[10px] font-semibold text-ds-text-primary hover:bg-ds-surface"
+                                      title="Use the employee's figure as your verified result"
+                                    >
+                                      Accept
+                                    </button>
+                                  )}
                                 </div>
+                                {!mgrConfirmed && (
+                                  <span data-mgr-unverified className="text-[10px] font-medium text-ds-warning">
+                                    Not verified: enter a result or accept the employee&apos;s
+                                  </span>
+                                )}
                               </div>
                             );
                           })()
@@ -2061,75 +1963,6 @@ export function WorkplanSection({
           }}
           onClose={() => setShowUploadModal(false)}
         />
-      )}
-
-      {/* Reject Modal */}
-      {rejectModalOpen && (
-        <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000 }}>
-          <div style={{ background: "white", borderRadius: "8px", width: "100%", maxWidth: "480px", boxShadow: "var(--ds-shadow-dialog)" }}>
-            <div style={{ padding: "20px 24px", borderBottom: "1px solid #e7e7e7" }}>
-              <h3 style={{ fontFamily: "var(--ds-font-sans)", fontSize: "18px", fontWeight: 600, color: "#0d0d0d", margin: 0 }}>Return Workplan for Revision</h3>
-              <p style={{ fontSize: "13px", color: "#646f79", marginTop: "4px", marginBottom: 0 }}>Please provide feedback for the employee</p>
-            </div>
-            <div style={{ padding: "20px 24px" }}>
-              <label style={{ display: "block", fontSize: "11.5px", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.05em", color: "#646f79", marginBottom: "8px" }}>
-                Feedback / Reason for Revision
-              </label>
-              <textarea
-                value={rejectReason}
-                onChange={(e) => setRejectReason(e.target.value)}
-                placeholder="Explain what needs to be changed..."
-                style={{
-                  width: "100%",
-                  padding: "12px 14px",
-                  borderRadius: "8px",
-                  border: "1px solid #e7e7e7",
-                  fontSize: "13.5px",
-                  color: "#0d0d0d",
-                  background: "#f3f3f3",
-                  resize: "vertical",
-                  minHeight: "100px",
-                  outline: "none",
-                  fontFamily: "var(--ds-font-sans)",
-                  lineHeight: 1.6,
-                }}
-              />
-            </div>
-            <div style={{ padding: "16px 24px", borderTop: "1px solid #e7e7e7", display: "flex", justifyContent: "flex-end", gap: "10px" }}>
-              <button
-                onClick={() => { setRejectModalOpen(false); setRejectReason(""); }}
-                style={{
-                  padding: "9px 20px",
-                  borderRadius: "8px",
-                  background: "white",
-                  border: "1px solid #e7e7e7",
-                  fontSize: "13px",
-                  fontWeight: 500,
-                  color: "#646f79",
-                  cursor: "pointer",
-                }}
-              >
-                Cancel
-              </button>
-              <button
-                onClick={rejectWorkplan}
-                disabled={!rejectReason.trim() || approving}
-                style={{
-                  padding: "9px 20px",
-                  borderRadius: "8px",
-                  background: rejectReason.trim() && !approving ? "#b42318" : "#e7e7e7",
-                  border: "none",
-                  fontSize: "13px",
-                  fontWeight: 600,
-                  color: rejectReason.trim() && !approving ? "white" : "#646f79",
-                  cursor: rejectReason.trim() && !approving ? "pointer" : "not-allowed",
-                }}
-              >
-                {approving ? "Returning…" : "Return to Employee"}
-              </button>
-            </div>
-          </div>
-        </div>
       )}
 
       {picker.open && picker.field && typeof document !== "undefined" && createPortal(

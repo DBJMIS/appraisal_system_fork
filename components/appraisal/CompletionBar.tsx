@@ -17,6 +17,7 @@ const SUBMIT_LABELS: Record<AppraisalStatus, string> = {
   HOD_REVIEW: "Mark Complete →",
   HR_REVIEW: "Mark Complete →",
   COMPLETE: "",
+  CANCELLED: "",
 };
 
 /** Map blocker prefix to tab key (matches AppraisalTabs), tab label, and display label for messages. */

@@ -31,6 +31,8 @@ export const statusConfig: Record<string, { tone: StatusTone; label: string }> =
   SUBMITTED: { tone: "success", label: "Submitted" },
   MANAGER_REVIEW: { tone: "warning", label: "Manager Review" },
   PENDING_SIGNOFF: { tone: "warning", label: "Pending Sign-off" },
+  HOD_REVIEW: { tone: "warning", label: "HOD Review (legacy)" },
   HR_REVIEW: { tone: "warning", label: "HR Review" },
   COMPLETE: { tone: "success", label: "Complete" },
+  CANCELLED: { tone: "neutral", label: "Cancelled" },
 };

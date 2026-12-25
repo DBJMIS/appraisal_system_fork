@@ -91,6 +91,9 @@ export default async function AdminAppraisalsPage({
         title="All Appraisals"
         subtitle="View and search all appraisals across the organisation"
       />
+      <Link href="/admin/appraisals/exceptions" className="text-[13px] font-medium text-ds-accent underline">
+        Workflow exceptions →
+      </Link>
 
       {newWithoutAppraisal.length > 0 && (
         <div

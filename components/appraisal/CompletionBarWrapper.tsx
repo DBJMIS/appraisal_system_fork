@@ -37,7 +37,7 @@ export function CompletionBarWrapper({
     setLoading(true);
     try {
       const res = await fetch(
-        `/api/appraisals/${appraisalId}/completion?showLeadership=${showLeadership ? "true" : "false"}`
+        `/api/appraisals/${appraisalId}/completion`
       );
       const data = await res.json();
       if (res.ok && data?.sections) {
@@ -50,7 +50,7 @@ export function CompletionBarWrapper({
     } finally {
       setLoading(false);
     }
-  }, [appraisalId, showLeadership]);
+  }, [appraisalId]);
 
   useEffect(() => {
     fetchCompletion();
