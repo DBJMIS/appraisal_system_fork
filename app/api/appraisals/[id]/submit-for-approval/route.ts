@@ -1,12 +1,11 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getCurrentUser } from "@/lib/auth";
-import { transitionStatus } from "@/lib/appraisal-workflow";
-import { allowAppraisalTestBypass } from "@/lib/appraisal-test-bypass";
-import { isAppraisalStatus } from "@/types/appraisal";
+import { transitionHttpStatus, transitionStatus } from "@/lib/appraisal-workflow";
 import { fetchCompletionReport } from "@/lib/appraisal-completion-report";
+import { ManagementTrackError } from "@/lib/management-track";
 import { notifyEmployee, notifyManager } from "@/lib/notifications";
-import { resolveManagerAccessForAppraisal } from "@/lib/appraisal-manager-access";
+import { loadAppraisalForAction } from "@/lib/appraisal-access";
 
 function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -26,44 +25,29 @@ export async function POST(
     const { id: appraisalId } = await params;
     const supabase = getSupabaseAdmin();
 
-    const { data: appraisal, error: appErr } = await supabase
-      .from("appraisals")
-      .select("id, status, employee_id, manager_employee_id, is_management, cycle_id")
-      .eq("id", appraisalId)
-      .single();
+    const loaded = await loadAppraisalForAction(supabase, user, appraisalId, "submit_plan");
+    if (!loaded.ok) return loaded.response;
+    const { appraisal, relation } = loaded;
+    const isEmployee = relation.isEmployee;
+    const isManager = relation.isPrimaryManager || relation.isDelegate;
 
-    if (appErr || !appraisal) {
-      return NextResponse.json({ error: "Appraisal not found" }, { status: 404 });
+    let report;
+    try {
+      report = await fetchCompletionReport(supabase, appraisalId);
+    } catch (err) {
+      if (err instanceof ManagementTrackError) {
+        return NextResponse.json(
+          { error: "The employee's management track could not be confirmed from HR. Try again later.", code: "TRACK_UNAVAILABLE" },
+          { status: 503 }
+        );
+      }
+      throw err;
     }
-
-    const status = appraisal.status as string;
-    if (!isAppraisalStatus(status) || status !== "DRAFT") {
-      return NextResponse.json(
-        { error: "Appraisal must be in DRAFT to submit for approval" },
-        { status: 400 }
-      );
-    }
-
-    const isEmployee = appraisal.employee_id === user.employee_id;
-    const managerAccess = await resolveManagerAccessForAppraisal({
-      supabase,
-      appraisalId,
-      appraisalEmployeeId: appraisal.employee_id,
-      appraisalManagerEmployeeId: appraisal.manager_employee_id,
-      currentEmployeeId: user.employee_id ?? null,
-    });
-    const isManager = managerAccess.hasManagerAccess;
-    if (!allowAppraisalTestBypass() && !isEmployee && !isManager) {
-      return NextResponse.json({ error: "Only the employee or manager can submit the workplan for approval" }, { status: 403 });
-    }
-
-    const report = await fetchCompletionReport(supabase, appraisalId, {
-      showLeadershipParam: appraisal.is_management ?? false,
-    });
     if (!report?.canSubmit) {
       return NextResponse.json(
         {
           error: "Cannot submit for approval — not all sections are complete.",
+          code: "VALIDATION_FAILED",
           blockers: report?.blockers ?? [],
         },
         { status: 422 }
@@ -88,21 +72,17 @@ export async function POST(
     const totalWeight = (items ?? []).reduce((s, i) => s + (Number(i.weight) || 0), 0);
     if ((items?.length ?? 0) === 0 || Math.abs(totalWeight - 100) >= 0.01) {
       return NextResponse.json(
-        { error: "Workplan must have at least one objective and total weight must equal 100%" },
-        { status: 400 }
+        { error: "Workplan must have at least one objective and total weight must equal 100%", code: "VALIDATION_FAILED" },
+        { status: 422 }
       );
     }
 
-    const { error: transErr } = await transitionStatus(
-      supabase,
-      appraisalId,
-      "PENDING_APPROVAL",
-      user.id,
-      "Submitted for approval"
-    );
-
-    if (transErr) {
-      return NextResponse.json({ error: transErr }, { status: 400 });
+    const transition = await transitionStatus(supabase, appraisalId, "PENDING_APPROVAL", user.id, "Submitted for approval", {
+      expectedFrom: "DRAFT",
+      detail: { submitted_by_role: isEmployee ? "employee" : "supervisor" },
+    });
+    if (transition.error) {
+      return NextResponse.json({ error: transition.error, code: transition.code }, { status: transitionHttpStatus(transition.code) });
     }
 
     try {
@@ -172,7 +152,7 @@ export async function POST(
 
     return NextResponse.json({ success: true, status: "PENDING_APPROVAL" });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("[submit-for-approval]", err instanceof Error ? err.message : err);
+    return NextResponse.json({ error: "Could not submit the workplan. Please try again." }, { status: 500 });
   }
 }

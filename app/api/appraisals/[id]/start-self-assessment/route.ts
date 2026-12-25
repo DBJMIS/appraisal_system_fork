@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getCurrentUser } from "@/lib/auth";
-import { transitionStatus } from "@/lib/appraisal-workflow";
-import { allowAppraisalTestBypass } from "@/lib/appraisal-test-bypass";
-import { isAppraisalStatus } from "@/types/appraisal";
+import { transitionHttpStatus, transitionStatus } from "@/lib/appraisal-workflow";
 import { midyearSelfAssessmentBlocker } from "@/lib/midyear-lifecycle";
+import { loadAppraisalForAction } from "@/lib/appraisal-access";
+import { notifyAppraisalParties } from "@/lib/appraisal-notify";
 
 function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -27,51 +27,32 @@ export async function POST(
     const { id: appraisalId } = await params;
     const supabase = getSupabaseAdmin();
 
-    const { data: appraisal, error: appErr } = await supabase
-      .from("appraisals")
-      .select("id, status, employee_id, cycle_id")
-      .eq("id", appraisalId)
-      .single();
+    const loaded = await loadAppraisalForAction(supabase, user, appraisalId, "start_self_assessment");
+    if (!loaded.ok) return loaded.response;
+    const { appraisal } = loaded;
 
-    if (appErr || !appraisal) {
-      return NextResponse.json({ error: "Appraisal not found" }, { status: 404 });
-    }
-
-    const status = appraisal.status as string;
-    if (!isAppraisalStatus(status) || status !== "IN_PROGRESS") {
-      return NextResponse.json(
-        { error: "Appraisal must be in In progress to start self-assessment" },
-        { status: 400 }
-      );
-    }
-
-    if (!allowAppraisalTestBypass() && appraisal.employee_id !== user.employee_id) {
-      return NextResponse.json(
-        { error: "Only the employee can start self-assessment" },
-        { status: 403 }
-      );
-    }
-
-    const midyearBlocker = await midyearSelfAssessmentBlocker(supabase, appraisal);
+    const midyearBlocker = await midyearSelfAssessmentBlocker(supabase, appraisal as { id: string; cycle_id?: string | null });
     if (midyearBlocker) {
-      return NextResponse.json({ error: midyearBlocker }, { status: 409 });
+      return NextResponse.json({ error: midyearBlocker, code: "MIDYEAR_REQUIRED" }, { status: 409 });
     }
 
-    const transErr = await transitionStatus(
-      supabase,
-      appraisalId,
-      "SELF_ASSESSMENT",
-      user.id,
-      "Start self-assessment"
-    );
-
-    if (transErr.error) {
-      return NextResponse.json({ error: transErr.error }, { status: 400 });
+    const transition = await transitionStatus(supabase, appraisalId, "SELF_ASSESSMENT", user.id, "Start self-assessment", {
+      expectedFrom: "IN_PROGRESS",
+    });
+    if (transition.error) {
+      return NextResponse.json({ error: transition.error, code: transition.code }, { status: transitionHttpStatus(transition.code) });
     }
+
+    await notifyAppraisalParties(appraisal, {
+      type: "appraisal.self_assessment_started",
+      title: "Self-assessment started",
+      body: "The employee has started their self-assessment.",
+      to: ["manager"],
+    });
 
     return NextResponse.json({ success: true, status: "SELF_ASSESSMENT" });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("[start-self-assessment]", err instanceof Error ? err.message : err);
+    return NextResponse.json({ error: "Could not start the self-assessment. Please try again." }, { status: 500 });
   }
 }

@@ -25,7 +25,7 @@ export interface SignoffIntervention {
 
 const ACTIONS: Record<SignoffIssue, string> = {
   claim_without_agreement:
-    "Use Cancel sign-off to return the appraisal to Manager Review. Before resubmitting, ask HR to search Adobe Sign for an agreement whose external id is this appraisal id and cancel it.",
+    "Use Cancel sign-off to return the appraisal to Manager Review. An agreement may have been created in Adobe Sign without being recorded here; this report cannot tell. Before resubmitting, ask HR to search Adobe Sign for an agreement whose external id is this appraisal id and cancel any that is found.",
   closed_agreement_still_pending:
     "The agreement was cancelled, declined or expired. Use Cancel sign-off to return the appraisal to Manager Review.",
   completed_not_advanced:
@@ -35,7 +35,7 @@ const ACTIONS: Record<SignoffIssue, string> = {
   multiple_open_agreements:
     "More than one agreement is out for signature. HR should keep the most recent, cancel the others in Adobe Sign, then use Sync with Adobe Sign on each.",
   unrecorded_provider_agreement:
-    "Adobe Sign created this agreement but the appraisal system could not record or withdraw it. HR must cancel it in Adobe Sign.",
+    "Suspected: the audit trail shows Adobe Sign returned this agreement id but the appraisal system could not record or withdraw it. This report reads only the appraisal database and cannot confirm the agreement's current state. HR must look it up in Adobe Sign and cancel it if it is still open.",
 };
 
 const CLOSED = new Set(["CANCELLED", "DECLINED", "EXPIRED"]);

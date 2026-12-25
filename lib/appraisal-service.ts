@@ -80,6 +80,7 @@ export async function openCycle(cycleId: string): Promise<{
   status: string;
   appraisalsCreated: number;
   cycleName: string;
+  createdWithoutSupervisor: string[];
 }> {
   const supabase = getSupabaseAdmin();
   const { error: updateErr } = await supabase
@@ -92,6 +93,7 @@ export async function openCycle(cycleId: string): Promise<{
     status: "open",
     appraisalsCreated: result.appraisalsCreated,
     cycleName: result.cycleName,
+    createdWithoutSupervisor: result.createdWithoutSupervisor,
   };
 }
 

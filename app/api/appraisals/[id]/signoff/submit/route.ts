@@ -4,12 +4,14 @@ import { getCurrentUser } from "@/lib/auth";
 import { generateAppraisalPDFWithScore } from "@/lib/appraisal-pdf";
 import { persistScoreSnapshot } from "@/lib/appraisal-score-snapshot";
 import { uploadTransientDocument, createAgreement, cancelAgreement } from "@/lib/adobe-sign";
-import { transitionStatus } from "@/lib/appraisal-workflow";
+import { transitionHttpStatus, transitionStatus } from "@/lib/appraisal-workflow";
 import { ESIGN_SYSTEM_ACTOR, recordAgreementAudit } from "@/lib/signoff-agreements";
-import { resolveDepartmentHeadSystemUserId } from "@/lib/hrmis-approval-auth";
-import { resolveManagerAccessForAppraisal } from "@/lib/appraisal-manager-access";
 import { allowAppraisalTestBypass } from "@/lib/appraisal-test-bypass";
 import { fetchCompletionReport } from "@/lib/appraisal-completion-report";
+import { ManagementTrackError } from "@/lib/management-track";
+import { loadAppraisalForAction } from "@/lib/appraisal-access";
+import { resolveSignoffRouting } from "@/lib/signoff-routing";
+import { appraisalCycleLabel, cycleLabelForFileName } from "@/lib/appraisal-cycle-label";
 
 function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -31,30 +33,13 @@ export async function POST(
     const { id: appraisalId } = await params;
     const supabase = getSupabaseAdmin();
 
-    const { data: appraisal, error: appErr } = await supabase
-      .from("appraisals")
-      .select("id, employee_id, manager_employee_id, status, manager_comments")
-      .eq("id", appraisalId)
-      .single();
+    const loaded = await loadAppraisalForAction(supabase, currentUser, appraisalId, "submit_signoff");
+    if (!loaded.ok) return loaded.response;
+    const { appraisal } = loaded;
 
-    if (appErr || !appraisal) {
-      return NextResponse.json({ error: "Not found" }, { status: 404 });
-    }
-
-    const managerAccess = await resolveManagerAccessForAppraisal({
-      supabase,
-      appraisalId,
-      appraisalEmployeeId: appraisal.employee_id,
-      appraisalManagerEmployeeId: appraisal.manager_employee_id,
-      currentEmployeeId: currentUser.employee_id ?? null,
-    });
-    const isManager = managerAccess.hasManagerAccess;
-    const isHR = currentUser.roles?.some((r) => r === "hr" || r === "admin");
-    if (!isManager && !isHR) {
-      return NextResponse.json({ error: "Only the manager or HR may submit for sign-off" }, { status: 403 });
-    }
-    if (appraisal.status !== "MANAGER_REVIEW") {
-      return NextResponse.json({ error: "Appraisal must be in MANAGER_REVIEW status" }, { status: 400 });
+    const body = await req.json().catch(() => ({}));
+    if (body.managerComments != null && typeof body.managerComments !== "string") {
+      return NextResponse.json({ error: "managerComments must be text", code: "VALIDATION_FAILED" }, { status: 400 });
     }
 
     const { data: active, error: activeErr } = await supabase
@@ -68,76 +53,36 @@ export async function POST(
     }
     if (active && active.length > 0) {
       return NextResponse.json(
-        { error: "An active sign-off agreement already exists. Cancel it before sending a new one." },
+        { error: "An active sign-off agreement already exists. Cancel it before sending a new one.", code: "AGREEMENT_OPEN" },
         { status: 409 }
       );
     }
 
-    const report = await fetchCompletionReport(supabase, appraisalId);
+    let report;
+    try {
+      report = await fetchCompletionReport(supabase, appraisalId);
+    } catch (err) {
+      if (err instanceof ManagementTrackError) {
+        return NextResponse.json(
+          { error: "The employee's management track could not be confirmed from HR. Try again later.", code: "TRACK_UNAVAILABLE" },
+          { status: 503 }
+        );
+      }
+      throw err;
+    }
     if (!report?.canSubmit) {
       const message = report?.blockers?.length
         ? `Complete all required fields before sign-off: ${report.blockers.join("; ")}`
         : "Complete all required fields before sign-off.";
-      return NextResponse.json({ error: message, blockers: report?.blockers }, { status: 400 });
+      return NextResponse.json({ error: message, code: "VALIDATION_FAILED", blockers: report?.blockers }, { status: 422 });
     }
 
-    const { data: emp } = await supabase
-      .from("employees")
-      .select("full_name, email")
-      .eq("employee_id", appraisal.employee_id)
-      .single();
-    const { data: mgr } = await supabase
-      .from("employees")
-      .select("full_name, email")
-      .eq("employee_id", appraisal.manager_employee_id)
-      .single();
-
-    if (!emp?.email) return NextResponse.json({ error: "Employee email not found" }, { status: 400 });
-    if (!mgr?.email) return NextResponse.json({ error: "Manager email not found" }, { status: 400 });
-
-    const { data: managerUser } = await supabase
-      .from("app_users")
-      .select("role")
-      .eq("employee_id", appraisal.manager_employee_id)
-      .in("role", ["gm", "admin"])
-      .eq("is_active", true)
-      .limit(1)
-      .maybeSingle();
-
-    const hodEmployeeId = await resolveDepartmentHeadSystemUserId(appraisal.employee_id);
-    let hod = null as { full_name: string | null; email: string | null } | null;
-    if (hodEmployeeId) {
-      const { data: hodEmp } = await supabase
-        .from("employees")
-        .select("full_name, email")
-        .eq("employee_id", hodEmployeeId)
-        .single();
-      hod = hodEmp ?? null;
+    const routing = await resolveSignoffRouting(supabase, appraisal, { employeeOnly: allowAppraisalTestBypass() });
+    if (!routing.ok) {
+      return NextResponse.json({ error: routing.error, code: routing.code }, { status: 422 });
     }
-
-    const managerActsAsFinalApprover =
-      appraisal.manager_employee_id === hodEmployeeId || !!managerUser;
-
-    const testOnlyEmployeeSigner = allowAppraisalTestBypass();
-
-    const signers: { email: string; name: string }[] = [
-      { email: emp.email, name: emp.full_name ?? "Employee" },
-    ];
-
-    if (!testOnlyEmployeeSigner) {
-      if (!managerActsAsFinalApprover) {
-        signers.push({ email: mgr.email, name: mgr.full_name ?? "Manager" });
-      }
-
-      if (managerActsAsFinalApprover) {
-        signers.push({ email: mgr.email, name: mgr.full_name ?? "Manager" });
-      } else {
-        if (!hod?.email) return NextResponse.json({ error: "No HOD configured" }, { status: 500 });
-        signers.push({ email: hod.email, name: hod.full_name ?? "Head of Department" });
-      }
-    }
-
-    const body = await req.json().catch(() => ({}));
+    const signers = routing.signers.map((s) => ({ email: s.email as string, name: s.name }));
+    const employeeName = routing.signers[0].name;
 
     // Claim the appraisal first: only one concurrent request can move it out of MANAGER_REVIEW,
     // so only one agreement can be created.
@@ -147,11 +92,10 @@ export async function POST(
       "PENDING_SIGNOFF",
       currentUser.id,
       "Submitted for e-signature",
-      { expectedFrom: "MANAGER_REVIEW" }
+      { expectedFrom: "MANAGER_REVIEW", detail: { signer_roles: routing.signers.map((s) => s.role) } }
     );
     if (claim.error) {
-      const status = claim.code === "DB_ERROR" ? 500 : 409;
-      return NextResponse.json({ error: claim.error }, { status });
+      return NextResponse.json({ error: claim.error, code: claim.code }, { status: transitionHttpStatus(claim.code) });
     }
     const releaseClaim = (note: string) =>
       transitionStatus(supabase, appraisalId, "MANAGER_REVIEW", ESIGN_SYSTEM_ACTOR, note, {
@@ -159,12 +103,17 @@ export async function POST(
       });
 
     if (body.managerComments != null) {
-      await supabase
+      const { error: commentErr } = await supabase
         .from("appraisals")
-        .update({ manager_comments: body.managerComments })
+        .update({ manager_comments: String(body.managerComments).slice(0, 5000) })
         .eq("id", appraisalId);
+      if (commentErr) {
+        await releaseClaim("Sign-off comments could not be saved; returned to Manager Review");
+        return NextResponse.json({ error: "Your comments could not be saved. Please try again." }, { status: 500 });
+      }
     }
 
+    const cycleLabel = await appraisalCycleLabel(supabase, appraisal.cycle_id as string | null | undefined);
     let agreementId: string;
     let draftPath: string;
     let scoreSource: Awaited<ReturnType<typeof generateAppraisalPDFWithScore>>["scoreSource"];
@@ -178,11 +127,11 @@ export async function POST(
         .upload(draftPath, generated.pdf, { contentType: "application/pdf" });
       if (storageError) throw new Error("Draft PDF could not be stored");
 
-      const filename = `Appraisal_${(emp.full_name ?? "Employee").replace(/\s/g, "_")}_FY2026.pdf`;
+      const filename = `Appraisal_${employeeName.replace(/\s/g, "_")}_${cycleLabelForFileName(cycleLabel)}.pdf`;
       const transientId = await uploadTransientDocument(generated.pdf, filename);
       agreementId = await createAgreement({
         transientDocumentId: transientId,
-        agreementName: `FY 2026 Annual Appraisal — ${emp.full_name ?? "Employee"}`,
+        agreementName: `${cycleLabel === "current" ? "" : `${cycleLabel} `}Annual Appraisal — ${employeeName}`,
         signers,
         externalId: appraisalId,
       });
@@ -204,6 +153,7 @@ export async function POST(
       status: "OUT_FOR_SIGNATURE",
       draft_pdf_path: draftPath,
       initiated_by: currentUser.employee_id ?? null,
+      signer_chain: routing.signers,
     });
     if (insertErr) {
       // The agreement exists in Adobe but not here: withdraw it so it can never be signed unseen.
@@ -238,7 +188,7 @@ export async function POST(
       appraisalId,
       actor: currentUser.id,
       summary: `Sign-off agreement sent to ${signers.length} signer(s) through Adobe Sign`,
-      detail: { provider_agreement_id: agreementId, signer_count: signers.length },
+      detail: { provider_agreement_id: agreementId, signer_count: signers.length, signer_roles: routing.signers.map((s) => s.role) },
     });
 
     if (scoreSource) {
@@ -253,7 +203,15 @@ export async function POST(
           actor: currentUser.id,
         });
       } catch (snapshotErr) {
-        console.error("[signoff/submit] FINAL score snapshot not stored:", snapshotErr);
+        // A FINAL snapshot already exists after a dispute and resubmission; it is kept, never replaced (Batch 5)
+        console.error("[signoff/submit] FINAL score snapshot not stored:", snapshotErr instanceof Error ? snapshotErr.message : snapshotErr);
+        await supabase.from("appraisal_audit").insert({
+          appraisal_id: appraisalId,
+          action_type: "score_snapshot_not_stored",
+          actor_id: null,
+          summary: "FINAL score snapshot was not stored for this sign-off request",
+          detail: { actor: currentUser.id, provider_agreement_id: agreementId, reason: snapshotErr instanceof Error ? snapshotErr.message : "unknown" },
+        });
       }
     }
 

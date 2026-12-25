@@ -20,6 +20,7 @@ import {
 } from "@/lib/adobe-sign";
 import { transitionStatus } from "@/lib/appraisal-workflow";
 import { sendNotification, type SignoffNotificationType, type SupabaseLike } from "@/lib/notifications";
+import { appraisalCycleLabel } from "@/lib/appraisal-cycle-label";
 
 export const ESIGN_SYSTEM_ACTOR = "system:e-signature";
 export const SIGNED_PDF_BUCKET = "appraisal-pdfs";
@@ -47,6 +48,7 @@ interface AppraisalRow {
   status: string;
   employee_id: string;
   manager_employee_id: string | null;
+  cycle_id?: string | null;
 }
 
 export type SyncOutcome =
@@ -191,7 +193,7 @@ export async function syncAgreementWithProvider(
 
   const { data: appraisalData, error: appraisalErr } = await supabase
     .from("appraisals")
-    .select("id, status, employee_id, manager_employee_id")
+    .select("id, status, employee_id, manager_employee_id, cycle_id")
     .eq("id", agreement.appraisal_id)
     .maybeSingle();
   if (appraisalErr) throw new SignoffPersistenceError("Could not load the appraisal");
@@ -368,12 +370,13 @@ async function completeAgreement(step: LifecycleStep & { employeeEmail: string |
       const id = await employeeIdForEmail(supabase, participant.email);
       if (id) recipients.add(id);
     }
+    const cycleLabel = await appraisalCycleLabel(supabase, appraisal.cycle_id);
     for (const recipient of recipients) {
       await notifyEmployeeId(
         supabase,
         recipient,
         "SIGNOFF_COMPLETE",
-        `Sign-off is complete for ${employeeName}'s FY 2026 appraisal. The appraisal is now moving to HR Review.`,
+        `Sign-off is complete for ${employeeName}'s ${cycleLabel} appraisal. The appraisal is now moving to HR Review.`,
         appraisal.id
       );
     }

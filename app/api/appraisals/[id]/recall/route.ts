@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getCurrentUser } from "@/lib/auth";
-import { transitionStatus } from "@/lib/appraisal-workflow";
-import { isAppraisalStatus } from "@/types/appraisal";
+import { transitionHttpStatus, transitionStatus } from "@/lib/appraisal-workflow";
+import { loadAppraisalForAction } from "@/lib/appraisal-access";
+import { supervisorWorkRecorded } from "@/lib/appraisal-supervisor-work";
+import { notifyAppraisalParties } from "@/lib/appraisal-notify";
 
 function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -11,6 +13,10 @@ function getSupabaseAdmin() {
   return createClient(url, key);
 }
 
+/**
+ * POST /api/appraisals/[id]/recall — the employee takes back a submitted self-assessment, only while the supervisor
+ * has not started (docs/workflow-control-matrix.md section 7). Nothing is deleted.
+ */
 export async function POST(
   _req: Request,
   { params }: { params: Promise<{ id: string }> }
@@ -22,43 +28,44 @@ export async function POST(
     const { id: appraisalId } = await params;
     const supabase = getSupabaseAdmin();
 
-    const { data: appraisal, error: appErr } = await supabase
-      .from("appraisals")
-      .select("id, status, employee_id")
-      .eq("id", appraisalId)
-      .single();
+    const loaded = await loadAppraisalForAction(supabase, user, appraisalId, "recall_self_assessment");
+    if (!loaded.ok) return loaded.response;
 
-    if (appErr || !appraisal) {
-      return NextResponse.json({ error: "Appraisal not found" }, { status: 404 });
+    let work: string[];
+    try {
+      work = await supervisorWorkRecorded(supabase, appraisalId);
+    } catch (err) {
+      console.error("[recall] supervisor work check failed", err instanceof Error ? err.message : err);
+      return NextResponse.json({ error: "Could not check the supervisor's progress. Please try again." }, { status: 500 });
     }
-
-    const status = appraisal.status as string;
-    if (!isAppraisalStatus(status) || (status !== "MANAGER_REVIEW" && status !== "SUBMITTED")) {
+    if (work.length > 0) {
       return NextResponse.json(
-        { error: "Appraisal must be in MANAGER_REVIEW to recall" },
-        { status: 400 }
+        {
+          error: `Your supervisor has already started the review (${work.join(", ")}), so the self-assessment can no longer be recalled. Ask your supervisor if something needs to change.`,
+          code: "RECALL_BLOCKED",
+          recorded: work,
+        },
+        { status: 409 }
       );
     }
 
-    if (appraisal.employee_id !== user.employee_id) {
-      return NextResponse.json({ error: "Only the employee can recall submission" }, { status: 403 });
+    const transition = await transitionStatus(supabase, appraisalId, "SELF_ASSESSMENT", user.id, "Submission recalled", {
+      expectedFrom: "MANAGER_REVIEW",
+    });
+    if (transition.error) {
+      return NextResponse.json({ error: transition.error, code: transition.code }, { status: transitionHttpStatus(transition.code) });
     }
 
-    const { error: transErr } = await transitionStatus(
-      supabase,
-      appraisalId,
-      "SELF_ASSESSMENT",
-      user.id,
-      "Submission recalled"
-    );
-
-    if (transErr) {
-      return NextResponse.json({ error: transErr }, { status: 400 });
-    }
+    await notifyAppraisalParties(loaded.appraisal, {
+      type: "appraisal.self_assessment_recalled",
+      title: "Self-assessment recalled",
+      body: "The employee recalled their self-assessment to make changes. You will be notified when it is resubmitted.",
+      to: ["manager"],
+    });
 
     return NextResponse.json({ success: true, status: "SELF_ASSESSMENT" });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("[recall]", err instanceof Error ? err.message : err);
+    return NextResponse.json({ error: "Could not recall the self-assessment. Please try again." }, { status: 500 });
   }
 }

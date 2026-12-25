@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getCurrentUser } from "@/lib/auth";
-import { transitionStatus } from "@/lib/appraisal-workflow";
-import { isAppraisalStatus } from "@/types/appraisal";
+import { transitionHttpStatus, transitionStatus } from "@/lib/appraisal-workflow";
 import { recordAgreementAudit, withdrawCurrentAgreement } from "@/lib/signoff-agreements";
+import { loadAppraisalForAction } from "@/lib/appraisal-access";
+import { notifyAppraisalParties } from "@/lib/appraisal-notify";
 
 function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -26,27 +27,8 @@ export async function POST(
     const { id: appraisalId } = await params;
     const supabase = getSupabaseAdmin();
 
-    const { data: appraisal, error: appErr } = await supabase
-      .from("appraisals")
-      .select("id, status, employee_id")
-      .eq("id", appraisalId)
-      .single();
-
-    if (appErr || !appraisal) {
-      return NextResponse.json({ error: "Appraisal not found" }, { status: 404 });
-    }
-
-    const status = appraisal.status as string;
-    if (!isAppraisalStatus(status) || status !== "PENDING_SIGNOFF") {
-      return NextResponse.json(
-        { error: "Appraisal must be in PENDING_SIGNOFF to raise dispute" },
-        { status: 400 }
-      );
-    }
-
-    if (appraisal.employee_id !== user.employee_id) {
-      return NextResponse.json({ error: "Only the employee can raise a dispute" }, { status: 403 });
-    }
+    const loaded = await loadAppraisalForAction(supabase, user, appraisalId, "dispute");
+    if (!loaded.ok) return loaded.response;
 
     // The disputed agreement must not remain signable: withdraw it before returning to the manager.
     const withdrawal = await withdrawCurrentAgreement(supabase, appraisalId, {
@@ -57,18 +39,21 @@ export async function POST(
     if (!withdrawal.ok) return NextResponse.json({ error: withdrawal.error }, { status: withdrawal.status });
     if (!withdrawal.withdrawn && withdrawal.current?.status === "SIGNED") {
       return NextResponse.json(
-        { error: "All signatures have already been completed. Refresh the page." },
+        { error: "All signatures have already been completed. Refresh the page.", code: "ALREADY_SIGNED" },
         { status: 409 }
       );
     }
 
     const note = comment ? `Dispute: ${comment}` : "Returned to manager";
-    const { error: transErr, code } = await transitionStatus(supabase, appraisalId, "MANAGER_REVIEW", user.id, note, {
+    const transition = await transitionStatus(supabase, appraisalId, "MANAGER_REVIEW", user.id, note, {
       expectedFrom: "PENDING_SIGNOFF",
+      detail: { kind: "dispute" },
     });
 
-    if (transErr) {
-      if (code !== "STATUS_MISMATCH") return NextResponse.json({ error: transErr }, { status: 400 });
+    if (transition.error) {
+      if (transition.code !== "STATUS_MISMATCH" || transition.current !== "MANAGER_REVIEW") {
+        return NextResponse.json({ error: transition.error, code: transition.code }, { status: transitionHttpStatus(transition.code) });
+      }
       // The provider cancellation already returned the appraisal; keep the employee's dispute on record.
       await recordAgreementAudit(supabase, {
         appraisalId,
@@ -77,6 +62,15 @@ export async function POST(
         detail: { kind: "dispute" },
       });
     }
+
+    await notifyAppraisalParties(loaded.appraisal, {
+      type: "appraisal.disputed",
+      title: "Appraisal disputed",
+      body: comment
+        ? `The employee disputed the appraisal and it has returned to supervisor review: ${comment}`
+        : "The employee disputed the appraisal and it has returned to supervisor review.",
+      to: ["manager"],
+    });
 
     return NextResponse.json({ success: true, status: "MANAGER_REVIEW" });
   } catch (err) {

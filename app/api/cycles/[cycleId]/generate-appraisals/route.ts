@@ -28,6 +28,7 @@ export async function POST(
     return NextResponse.json({
       cycle: result.cycleName,
       appraisals_created: result.appraisalsCreated,
+      created_without_supervisor: result.createdWithoutSupervisor,
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Generate failed";

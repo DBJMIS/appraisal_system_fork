@@ -1,10 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getCurrentUser } from "@/lib/auth";
-import { transitionStatus } from "@/lib/appraisal-workflow";
-import { isAppraisalStatus } from "@/types/appraisal";
-import { allowAppraisalTestBypass } from "@/lib/appraisal-test-bypass";
-import { resolveManagerAccessForAppraisal } from "@/lib/appraisal-manager-access";
+import { transitionHttpStatus, transitionStatus } from "@/lib/appraisal-workflow";
+import { loadAppraisalForAction } from "@/lib/appraisal-access";
+import { notifyAppraisalParties } from "@/lib/appraisal-notify";
 
 function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -13,6 +12,7 @@ function getSupabaseAdmin() {
   return createClient(url, key);
 }
 
+/** POST /api/appraisals/[id]/request-changes — return the workplan to DRAFT; the database clears both approvals. */
 export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -22,66 +22,37 @@ export async function POST(
     if (!user?.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
     const body = await req.json().catch(() => ({}));
-    const reason = (body?.reason ?? body?.comment ?? "") as string;
+    const reason = String(body?.reason ?? body?.comment ?? "").trim().slice(0, 2000);
 
     const { id: appraisalId } = await params;
     const supabase = getSupabaseAdmin();
 
-    const { data: appraisal, error: appErr } = await supabase
-      .from("appraisals")
-      .select("id, status, employee_id, manager_employee_id")
-      .eq("id", appraisalId)
-      .single();
+    const loaded = await loadAppraisalForAction(supabase, user, appraisalId, "return_plan");
+    if (!loaded.ok) return loaded.response;
+    const { appraisal, relation } = loaded;
 
-    if (appErr || !appraisal) {
-      return NextResponse.json({ error: "Appraisal not found" }, { status: 404 });
-    }
-
-    const status = appraisal.status as string;
-    if (!isAppraisalStatus(status) || status !== "PENDING_APPROVAL") {
-      return NextResponse.json(
-        { error: "Appraisal must be in PENDING_APPROVAL to request changes" },
-        { status: 400 }
-      );
-    }
-
-    const managerAccess = await resolveManagerAccessForAppraisal({
-      supabase,
-      appraisalId,
-      appraisalEmployeeId: appraisal.employee_id,
-      appraisalManagerEmployeeId: appraisal.manager_employee_id,
-      currentEmployeeId: user.employee_id ?? null,
-    });
-    const isManager = managerAccess.hasManagerAccess;
-    const isEmployee = appraisal.employee_id === user.employee_id;
-    if (!allowAppraisalTestBypass() && !isManager && !isEmployee) {
-      return NextResponse.json({ error: "Only employee or manager can request changes" }, { status: 403 });
-    }
-
-    const { error: transErr } = await transitionStatus(
+    const transition = await transitionStatus(
       supabase,
       appraisalId,
       "DRAFT",
       user.id,
-      reason ? `Request changes: ${reason}` : "Returned for revision"
+      reason ? `Request changes: ${reason}` : "Returned for revision",
+      { expectedFrom: "PENDING_APPROVAL", detail: { reason: reason || null } }
     );
-
-    if (transErr) {
-      return NextResponse.json({ error: transErr }, { status: 400 });
+    if (transition.error) {
+      return NextResponse.json({ error: transition.error, code: transition.code }, { status: transitionHttpStatus(transition.code) });
     }
 
-    // A revised workplan needs fresh approval from both parties.
-    const { error: clearErr } = await supabase
-      .from("appraisal_approvals")
-      .delete()
-      .eq("appraisal_id", appraisalId);
-    if (clearErr) {
-      console.error("[request-changes] failed to clear approvals", { appraisalId, code: clearErr.code });
-    }
+    await notifyAppraisalParties(appraisal, {
+      type: "appraisal.workplan_returned",
+      title: "Work plan returned for changes",
+      body: reason ? `The work plan was returned for changes: ${reason}` : "The work plan was returned for changes.",
+      to: relation.isEmployee ? ["manager"] : ["employee"],
+    });
 
     return NextResponse.json({ success: true, status: "DRAFT" });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("[request-changes]", err instanceof Error ? err.message : err);
+    return NextResponse.json({ error: "Could not return the workplan. Please try again." }, { status: 500 });
   }
 }

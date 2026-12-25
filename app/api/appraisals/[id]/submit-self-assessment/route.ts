@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getCurrentUser } from "@/lib/auth";
-import { transitionStatus } from "@/lib/appraisal-workflow";
-import { allowAppraisalTestBypass } from "@/lib/appraisal-test-bypass";
-import { isAppraisalStatus } from "@/types/appraisal";
+import { transitionHttpStatus, transitionStatus } from "@/lib/appraisal-workflow";
 import { fetchCompletionReport } from "@/lib/appraisal-completion-report";
+import { ManagementTrackError } from "@/lib/management-track";
 import { notifyManager } from "@/lib/notifications";
+import { loadAppraisalForAction } from "@/lib/appraisal-access";
 
 function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -25,71 +25,57 @@ export async function POST(
     const { id: appraisalId } = await params;
     const supabase = getSupabaseAdmin();
 
-    const { data: appraisal, error: appErr } = await supabase
-      .from("appraisals")
-      .select("id, status, employee_id, manager_employee_id, cycle_id")
-      .eq("id", appraisalId)
-      .single();
+    const loaded = await loadAppraisalForAction(supabase, user, appraisalId, "submit_self_assessment");
+    if (!loaded.ok) return loaded.response;
+    const { appraisal } = loaded;
 
-    if (appErr || !appraisal) {
-      return NextResponse.json({ error: "Appraisal not found" }, { status: 404 });
+    let report;
+    try {
+      report = await fetchCompletionReport(supabase, appraisalId);
+    } catch (err) {
+      if (err instanceof ManagementTrackError) {
+        return NextResponse.json(
+          { error: "Your management track could not be confirmed from HR. Try again later.", code: "TRACK_UNAVAILABLE" },
+          { status: 503 }
+        );
+      }
+      throw err;
     }
-
-    const status = appraisal.status as string;
-    if (!isAppraisalStatus(status) || status !== "SELF_ASSESSMENT") {
-      return NextResponse.json(
-        { error: "Appraisal must be in SELF_ASSESSMENT to submit" },
-        { status: 400 }
-      );
-    }
-
-    if (!allowAppraisalTestBypass() && appraisal.employee_id !== user.employee_id) {
-      return NextResponse.json({ error: "Only the employee can submit self-assessment" }, { status: 403 });
-    }
-
-    const report = await fetchCompletionReport(supabase, appraisalId);
     if (!report?.canSubmit) {
       const message = report?.blockers?.length
         ? `Complete all required fields: ${report.blockers.join("; ")}`
         : "Complete all required fields before submitting.";
-      return NextResponse.json({ error: message, blockers: report?.blockers }, { status: 400 });
+      return NextResponse.json({ error: message, code: "VALIDATION_FAILED", blockers: report?.blockers }, { status: 422 });
     }
 
-    const { error: transErr } = await transitionStatus(
-      supabase,
-      appraisalId,
-      "MANAGER_REVIEW",
-      user.id,
-      "Self-assessment submitted"
-    );
-
-    if (transErr) {
-      return NextResponse.json({ error: transErr }, { status: 400 });
-    }
-
-    // Snapshot work plan: preserve employee's actual_result and points for manager view
+    // Keep the employee's own figures beside the supervisor's. Written before the transition so a submitted
+    // appraisal always has them; repeated after a recall, when the employee may have changed them.
     const { data: workplan } = await supabase
       .from("workplans")
       .select("id")
       .eq("appraisal_id", appraisalId)
       .maybeSingle();
-
     if (workplan?.id) {
       const { data: items } = await supabase
         .from("workplan_items")
         .select("id, actual_result, points")
         .eq("workplan_id", workplan.id);
-      if (items?.length) {
-        for (const item of items) {
-          await supabase
-            .from("workplan_items")
-            .update({
-              employee_actual_result: item.actual_result,
-              employee_points: item.points,
-            })
-            .eq("id", item.id);
+      for (const item of items ?? []) {
+        const { error: snapErr } = await supabase
+          .from("workplan_items")
+          .update({ employee_actual_result: item.actual_result, employee_points: item.points })
+          .eq("id", item.id);
+        if (snapErr) {
+          return NextResponse.json({ error: "Could not record your results. Please try again." }, { status: 500 });
         }
       }
+    }
+
+    const transition = await transitionStatus(supabase, appraisalId, "MANAGER_REVIEW", user.id, "Self-assessment submitted", {
+      expectedFrom: "SELF_ASSESSMENT",
+    });
+    if (transition.error) {
+      return NextResponse.json({ error: transition.error, code: transition.code }, { status: transitionHttpStatus(transition.code) });
     }
 
     // Snapshot development profile at submission time for manager/HOD/HR to see as-of submission
@@ -160,7 +146,7 @@ export async function POST(
 
     return NextResponse.json({ success: true, status: "MANAGER_REVIEW" });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("[submit-self-assessment]", err instanceof Error ? err.message : err);
+    return NextResponse.json({ error: "Could not submit the self-assessment. Please try again." }, { status: 500 });
   }
 }

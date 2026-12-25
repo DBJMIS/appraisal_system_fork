@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getCurrentUser } from "@/lib/auth";
+import { loadAppraisalForAction } from "@/lib/appraisal-access";
 import { AdobeSignConfigError, AdobeSignRequestError } from "@/lib/adobe-sign";
 import { getCurrentAgreement, syncAgreementWithProvider } from "@/lib/signoff-agreements";
 
@@ -9,21 +10,6 @@ function getSupabaseAdmin() {
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) throw new Error("Missing Supabase config");
   return createClient(url, key);
-}
-
-function canSyncAdobe(
-  user: { roles?: string[]; employee_id?: string | null; division_id?: string | null },
-  appraisal: { employee_id: string; manager_employee_id: string | null; division_id?: string | null }
-): boolean {
-  const roles = user.roles ?? [];
-  const empId = user.employee_id ?? null;
-  return Boolean(
-    roles.includes("hr") ||
-      roles.includes("admin") ||
-      (empId && appraisal.employee_id === empId) ||
-      (empId && appraisal.manager_employee_id === empId) ||
-      (roles.includes("gm") && user.division_id && appraisal.division_id === user.division_id)
-  );
 }
 
 /**
@@ -36,26 +22,11 @@ export async function POST(
 ) {
   try {
     const user = await getCurrentUser();
-    if (!user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
     const { id: appraisalId } = await params;
     const supabase = getSupabaseAdmin();
 
-    const { data: appraisal, error: appErr } = await supabase
-      .from("appraisals")
-      .select("id, employee_id, manager_employee_id, division_id, status")
-      .eq("id", appraisalId)
-      .single();
-
-    if (appErr || !appraisal) {
-      return NextResponse.json({ error: "Appraisal not found" }, { status: 404 });
-    }
-
-    if (!canSyncAdobe(user, appraisal)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
+    const loaded = await loadAppraisalForAction(supabase, user, appraisalId, "refresh_signoff");
+    if (!loaded.ok) return loaded.response;
 
     const current = await getCurrentAgreement(supabase, appraisalId);
     if (!current?.adobe_agreement_id) {
@@ -67,7 +38,7 @@ export async function POST(
 
     const result = await syncAgreementWithProvider(supabase, current.adobe_agreement_id, {
       source: "reconcile",
-      actorId: user.id,
+      actorId: user!.id,
     });
 
     const { data: updated, error: readErr } = await supabase
