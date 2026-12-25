@@ -37,10 +37,7 @@ export function MidyearSubStatus({ appraisalId, scoringEnabled, initialReview }:
   const showScore = state === "COMPLETE" && review?.review_mode === "FORMAL_SCORED";
 
   useEffect(() => {
-    if (!showScore) {
-      setScore(null);
-      return;
-    }
+    if (!showScore) return;
     let cancelled = false;
     fetch(`/api/appraisals/${appraisalId}/score-snapshots`)
       .then((res) => (res.ok ? res.json() : null))

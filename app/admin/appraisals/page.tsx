@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { createClient as createSupabaseClient } from "@supabase/supabase-js";
+import { createClient as createServiceClient } from "@/lib/supabase/server";
 import { getCurrentUser } from "@/lib/auth";
 import {
   getAppraisalsAll,
@@ -38,11 +38,7 @@ const SearchIcon = () => (
   </svg>
 );
 
-function getSupabaseAdmin() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
-  return createSupabaseClient(url, key);
-}
+const getSupabaseAdmin = createServiceClient;
 
 export default async function AdminAppraisalsPage({
   searchParams,

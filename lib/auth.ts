@@ -167,18 +167,3 @@ export async function getCurrentUser(): Promise<AuthUser | null> {
 
   return null;
 }
-
-/**
- * Sign in. Placeholder — no-op until Entra ID is configured.
- */
-export async function signIn(): Promise<{ success: boolean; error?: string }> {
-  // TODO: Redirect to Entra ID login or handle OAuth flow
-  return { success: true };
-}
-
-/**
- * Sign out. Placeholder — clear local state; will clear Entra ID session when integrated.
- */
-export async function signOut(): Promise<void> {
-  // TODO: Clear Entra ID session and redirect to logout endpoint
-}

@@ -47,7 +47,6 @@ export function NotificationBell({ className }: { className?: string }) {
   useEffect(() => {
     if (!open) return;
     void loadUnreadCount().then(setCount);
-    setLoading(true);
     fetch("/api/notifications?limit=20")
       .then((r) => r.json())
       .then((d: { notifications?: AppNotification[] }) => setNotifications(d.notifications ?? []))
@@ -82,7 +81,10 @@ export function NotificationBell({ className }: { className?: string }) {
     <div className={cn("relative", className)} ref={ref}>
       <button
         type="button"
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => {
+          if (!open) setLoading(true);
+          setOpen(!open);
+        }}
         className="relative flex h-8 w-8 items-center justify-center rounded-ds-button text-ds-text-secondary transition-colors duration-100 hover:bg-ds-surface-hover hover:text-ds-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ds-focus"
         aria-label="Notifications"
         title="Notifications"

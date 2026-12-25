@@ -49,10 +49,7 @@ export function AuditTrailTab({ appraisalId }: AuditTrailTabProps) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!appraisalId) {
-      setLoading(false);
-      return;
-    }
+    if (!appraisalId) return;
     let cancelled = false;
     fetch(`/api/appraisals/${appraisalId}/audit`)
       .then((res) => (res.ok ? res.json() : null))
@@ -68,7 +65,7 @@ export function AuditTrailTab({ appraisalId }: AuditTrailTabProps) {
     };
   }, [appraisalId]);
 
-  if (loading) {
+  if (appraisalId && loading) {
     return <p className="py-4 text-[13px] text-ds-text-secondary">Loading audit trail…</p>;
   }
 

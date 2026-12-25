@@ -30,7 +30,6 @@ export function CyclesTab() {
     load,
     setCycleModal,
     setCycleStatus,
-    openAssessmentPhase,
     emptyCycleForm,
   } = useAdminPanel();
 
@@ -130,7 +129,6 @@ export function CyclesTab() {
                 <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px" }}>
                   <IconButton onClick={() => setCycleModal({ open: true, mode: "edit", id: c.id, data: cycleToForm(c) })}><PencilIcon /></IconButton>
                   {c.status === "draft" && <ActionButton onClick={() => setCycleStatus(c.id, "open")}><PlayIcon /> Open</ActionButton>}
-                  {c.status === "open" && c.phase === "planning" && <ActionButton variant="primary" onClick={() => openAssessmentPhase(c.id)}><PlayIcon /> Start Assessment</ActionButton>}
                   {(c.status === "open" || c.status === "draft") && <ActionButton onClick={() => setCycleStatus(c.id, "closed")}><LockIcon /> Close</ActionButton>}
                 </div>
               </td>

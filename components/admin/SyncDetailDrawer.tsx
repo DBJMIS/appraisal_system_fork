@@ -94,7 +94,8 @@ export function SyncDetailDrawer({
   summary: SyncRowSummary;
   onClose: () => void;
 }) {
-  const [state, setState] = useState<LoadState>({ status: "loading" });
+  const [loaded, setLoaded] = useState<{ syncId: string; state: LoadState } | null>(null);
+  const state: LoadState = loaded?.syncId === syncId ? loaded.state : { status: "loading" };
   const closeRef = useRef<HTMLButtonElement>(null);
   const sectionRefs = useRef<Partial<Record<SyncDetailSection, HTMLElement | null>>>({});
   const onCloseRef = useRef(onClose);
@@ -105,12 +106,13 @@ export function SyncDetailDrawer({
 
   useEffect(() => {
     let cancelled = false;
-    setState({ status: "loading" });
     fetch(`/api/sync/employees/${encodeURIComponent(syncId)}`, { cache: "no-store" })
       .then(async (res) => (res.ok ? ((await res.json()) as SyncDetailResponse) : null))
       .catch(() => null)
       .then((data) => {
-        if (!cancelled) setState(data && typeof data === "object" ? { status: "ready", data } : { status: "error" });
+        if (!cancelled) {
+          setLoaded({ syncId, state: data && typeof data === "object" ? { status: "ready", data } : { status: "error" } });
+        }
       });
     return () => {
       cancelled = true;

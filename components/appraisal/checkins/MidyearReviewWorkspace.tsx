@@ -588,7 +588,6 @@ function lastSavedText(at: number, now: number): string {
 export function MidyearLastSaved({ at }: { at: number }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    setNow(Date.now());
     const timer = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(timer);
   }, [at]);

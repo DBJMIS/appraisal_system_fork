@@ -8,10 +8,7 @@ import type { MidyearFinalReviewContext, MidyearFinalReviewScore } from "@/lib/m
 export function useMidyearFinalReviewContext(appraisalId: string, enabled: boolean): MidyearFinalReviewContext | null {
   const [context, setContext] = useState<MidyearFinalReviewContext | null>(null);
   useEffect(() => {
-    if (!enabled) {
-      setContext(null);
-      return;
-    }
+    if (!enabled) return;
     let cancelled = false;
     fetch(`/api/appraisals/${appraisalId}/midyear-context`)
       .then(async (res) => (res.ok ? ((await res.json()) as MidyearFinalReviewContext) : null))
@@ -25,7 +22,7 @@ export function useMidyearFinalReviewContext(appraisalId: string, enabled: boole
       cancelled = true;
     };
   }, [appraisalId, enabled]);
-  return context;
+  return enabled ? context : null;
 }
 
 /** 60 → "60%", 72.5 → "72.5%", missing → "—". */

@@ -42,7 +42,7 @@ export async function GET(
 
     const { data: appraisal, error: appErr } = await supabase
       .from("appraisals")
-      .select("id, employee_id, manager_employee_id, division_id, is_management")
+      .select("id, employee_id, manager_employee_id, division_id, is_management, cycle_id")
       .eq("id", appraisalId)
       .single();
 
@@ -54,12 +54,19 @@ export async function GET(
     }
 
     const showLeadership = req.nextUrl.searchParams.get("showLeadership") === "true";
-    const input = await buildSummaryInput(appraisalId, supabase, { showLeadership });
+    const [input, employeeRes, cycleRes] = await Promise.all([
+      buildSummaryInput(appraisalId, supabase, { showLeadership }),
+      supabase.from("employees").select("full_name, employee_id, division_name").eq("employee_id", appraisal.employee_id).maybeSingle(),
+      supabase.from("appraisal_cycles").select("name, fiscal_year").eq("id", appraisal.cycle_id).maybeSingle(),
+    ]);
     const summaryResult = calcSummary(input);
 
-    return NextResponse.json(summaryResult);
+    return NextResponse.json({
+      ...summaryResult,
+      header: { employee: employeeRes.data ?? null, cycle: cycleRes.data ?? null },
+    });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("[summary] failed", { error: err instanceof Error ? err.message : "unknown" });
+    return NextResponse.json({ error: "The summary could not be loaded." }, { status: 500 });
   }
 }

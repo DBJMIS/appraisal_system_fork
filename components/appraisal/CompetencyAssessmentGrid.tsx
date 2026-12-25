@@ -175,19 +175,20 @@ function RatingScaleHelper() {
 
 /** "Saving…" while in flight, "Saved ✓" briefly after success, then the idle label; plus the last-saved time. */
 function useSaveFeedback(saveSuccess: boolean) {
-  const [justSaved, setJustSaved] = useState(false);
+  const [savedLabelExpired, setSavedLabelExpired] = useState(false);
   const [lastSavedAt, setLastSavedAt] = useState<number | null>(null);
   useEffect(() => {
     if (!saveSuccess) return;
+    // The save time is read from the clock when the success signal arrives; it cannot be derived during render.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setLastSavedAt(Date.now());
-    setJustSaved(true);
-    const timer = setTimeout(() => setJustSaved(false), DRAFT_SAVED_MS);
+    const timer = setTimeout(() => setSavedLabelExpired(true), DRAFT_SAVED_MS);
     return () => {
       clearTimeout(timer);
-      setJustSaved(false);
+      setSavedLabelExpired(false);
     };
   }, [saveSuccess]);
-  return { justSaved, lastSavedAt };
+  return { justSaved: saveSuccess && !savedLabelExpired, lastSavedAt };
 }
 
 export function CompetencyAssessmentGrid({

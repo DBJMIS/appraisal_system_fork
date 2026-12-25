@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 
+const NO_BLOCKERS: string[] = [];
+
 /**
  * Readiness for Submit for Approval, taken from GET /api/appraisals/[id]/completion.
  * `canSubmit` and `blockers` are exactly what the completion endpoint returns; nothing is recalculated here.
@@ -12,11 +14,7 @@ export function useDraftSubmitReadiness(appraisalId: string, enabled: boolean, s
   const [blockers, setBlockers] = useState<string[]>([]);
 
   useEffect(() => {
-    if (!enabled || !appraisalId) {
-      setCanSubmit(null);
-      setBlockers([]);
-      return;
-    }
+    if (!enabled || !appraisalId) return;
     let cancelled = false;
     const fetchCanSubmit = () => {
       fetch(`/api/appraisals/${appraisalId}/completion?showLeadership=${showLeadership ? "true" : "false"}`, { cache: "no-store" })
@@ -46,5 +44,6 @@ export function useDraftSubmitReadiness(appraisalId: string, enabled: boolean, s
     };
   }, [enabled, appraisalId, showLeadership]);
 
+  if (!enabled || !appraisalId) return { canSubmit: null, blockers: NO_BLOCKERS };
   return { canSubmit, blockers };
 }

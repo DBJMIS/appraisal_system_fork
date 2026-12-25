@@ -30,7 +30,9 @@ export function Toast({
   duration?: number | null;
 }) {
   const dismissRef = React.useRef(onDismiss);
-  dismissRef.current = onDismiss;
+  React.useEffect(() => {
+    dismissRef.current = onDismiss;
+  }, [onDismiss]);
 
   React.useEffect(() => {
     if (!message || !duration) return;

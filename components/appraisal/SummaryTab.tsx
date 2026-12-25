@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { createClient } from "@/lib/supabase";
 import { AppraisalData } from "./AppraisalTabs";
 import type { SummaryResult } from "@/lib/summary-calc";
 import SummaryTabContent from "./SummaryTabContent";
@@ -43,27 +42,19 @@ export function SummaryTab({
 
   const loadData = useCallback(async () => {
     setLoading(true);
-    const supabase = createClient();
     try {
-      const { data: appData } = await supabase
-        .from("appraisals")
-        .select("employee_id, cycle_id")
-        .eq("id", appraisalId)
-        .single();
-      const app = appData ?? { employee_id: appraisal.employee_id, cycle_id: appraisal.cycle_id };
+      const summaryRes = await fetch(
+        `/api/appraisals/${appraisalId}/summary?showLeadership=${showLeadership ? "true" : "false"}`,
+        { cache: "no-store" }
+      ).then((r) => (r.ok ? r.json() : null));
+      const header = summaryRes && !summaryRes.error ? summaryRes.header : null;
 
-      const [empRes, cycleRes, summaryRes] = await Promise.all([
-        supabase.from("employees").select("full_name, employee_id, division_name").eq("employee_id", app.employee_id).single(),
-        supabase.from("appraisal_cycles").select("name, fiscal_year").eq("id", app.cycle_id).single(),
-        fetch(`/api/appraisals/${appraisalId}/summary?showLeadership=${showLeadership ? "true" : "false"}`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)),
-      ]);
-
-      if (empRes.data) setEmployee(empRes.data);
-      else setEmployee({ full_name: appraisal.employeeName, employee_id: appraisal.employee_id, division_name: null });
-      if (cycleRes.data) setCycle(cycleRes.data);
-      else setCycle({ name: appraisal.cycleName, fiscal_year: "" });
-      if (summaryRes && !summaryRes.error) setSummaryResult(summaryRes as SummaryResult);
-      else setSummaryResult(null);
+      setEmployee(header?.employee ?? { full_name: appraisal.employeeName, employee_id: appraisal.employee_id, division_name: null });
+      setCycle(header?.cycle ?? { name: appraisal.cycleName, fiscal_year: "" });
+      if (summaryRes && !summaryRes.error) {
+        const { header: _header, ...result } = summaryRes;
+        setSummaryResult(result as SummaryResult);
+      } else setSummaryResult(null);
     } finally {
       setLoading(false);
     }

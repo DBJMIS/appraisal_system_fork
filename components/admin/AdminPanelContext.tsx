@@ -41,7 +41,6 @@ export interface AdminPanelContextValue {
   handleVisibilityChange: (cycleId: string, field: "peer_feedback_visible_to_reviewee" | "direct_report_feedback_visible_to_reviewee", value: boolean) => Promise<void>;
   saveCycle: () => Promise<void>;
   setCycleStatus: (id: string, status: string) => Promise<void>;
-  openAssessmentPhase: (cycleId: string) => Promise<void>;
   saveCategory: () => Promise<void>;
   deleteCategory: (id: string) => Promise<void>;
   saveFactor: () => Promise<void>;

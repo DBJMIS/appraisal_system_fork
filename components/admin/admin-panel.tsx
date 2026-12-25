@@ -208,19 +208,6 @@ export function AdminPanel() {
     load();
   };
 
-  const openAssessmentPhase = async (cycleId: string) => {
-    setError(null);
-    const res = await fetch(`/api/cycles/${cycleId}/open-assessment`, { method: "POST" });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      setError(data.error ?? "Failed to open assessment phase");
-      return;
-    }
-    const stats = data.stats ?? {};
-    showSuccess(`Assessment phase opened. ${stats.approved_workplans ?? 0} approved workplans ready for evaluation.`);
-    load();
-  };
-
   const saveCategory = async () => {
     const { data, mode, id } = categoryModal;
     if (!data.name.trim()) { setError("Name is required."); return; }
@@ -366,7 +353,6 @@ export function AdminPanel() {
     handleVisibilityChange,
     saveCycle,
     setCycleStatus,
-    openAssessmentPhase,
     saveCategory,
     deleteCategory,
     saveFactor,

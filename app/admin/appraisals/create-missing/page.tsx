@@ -1,14 +1,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { createClient as createSupabaseClient } from "@supabase/supabase-js";
+import { createClient as getSupabaseAdmin } from "@/lib/supabase/server";
 import { getCurrentUser } from "@/lib/auth";
 import { CreateMissingClient } from "./create-missing-client";
-
-function getSupabaseAdmin() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
-  return createSupabaseClient(url, key);
-}
 
 export default async function CreateMissingAppraisalsPage() {
   const user = await getCurrentUser();

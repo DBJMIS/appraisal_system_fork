@@ -45,8 +45,7 @@ async function canViewSummary(appraisalId: string): Promise<boolean> {
 async function getScoreSummary(appraisalId: string) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key =
-    process.env.SUPABASE_SERVICE_ROLE_KEY ??
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) return { scores: null, recommendation: null };
   const supabase = createClient(url, key);
 

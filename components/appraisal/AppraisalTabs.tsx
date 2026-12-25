@@ -337,18 +337,6 @@ export function AppraisalTabs({
   const showLeadership = showLeadershipProp ?? appraisal.is_management;
   const testBypass = !readOnly && allowAppraisalTestBypassClient();
 
-  // Troubleshooting: employee / Self Assessment editability
-  console.log("[AppraisalTabs] employee check", {
-    currentUserEmployeeId,
-    appraisalEmployeeId: appraisal.employee_id,
-    match: currentUserEmployeeId === appraisal.employee_id,
-    isEmployee,
-    currentUserLength: currentUserEmployeeId?.length,
-    appraisalLength: appraisal.employee_id?.length,
-    currentUserJson: JSON.stringify(currentUserEmployeeId),
-    appraisalJson: JSON.stringify(appraisal.employee_id),
-  });
-
   const status = ((appraisal.status ?? "DRAFT") as string).toUpperCase() as AppraisalStatus;
   const userRole: WorkflowRole = isHR ? "HR" : isAppraisalManager ? "MANAGER" : isEmployee ? "EMPLOYEE" : "MANAGER";
   const isInProgress = status === "IN_PROGRESS";

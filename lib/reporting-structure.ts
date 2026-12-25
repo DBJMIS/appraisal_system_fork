@@ -18,8 +18,7 @@ import {
 function getSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key =
-    process.env.SUPABASE_SERVICE_ROLE_KEY ??
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) throw new Error("Supabase URL and key required");
   return createClient(url, key);
 }
@@ -54,7 +53,7 @@ export interface ReportingStructure {
 
 /**
  * Get direct reports, managers, and current user profile (division, department, job, division head).
- * Uses reporting_lines + employees; division head from employees.department_head_system_user_id when set.
+ * Uses reporting_lines + employees; the division head is only available from Dynamics.
  */
 export async function getReportingStructure(
   employeeId: string | null | undefined
@@ -70,39 +69,23 @@ export async function getReportingStructure(
 
   const supabase = getSupabase();
 
-  // Current user's profile (division, department, job title, department head id)
+  // Current user's profile. The synced employees table has no division head: the
+  // department_head_system_user_id column from 0013 is never populated and is absent live.
   const { data: me } = await supabase
     .from("employees")
-    .select("employee_id, full_name, email, job_title, division_id, division_name, department_id, department_name, department_head_system_user_id")
+    .select("employee_id, full_name, email, job_title, division_id, division_name, department_id, department_name")
     .eq("employee_id", employeeId)
     .eq("is_active", true)
     .maybeSingle();
 
   if (me) {
-    let divisionHead: ReportingPerson | null = null;
-    if (me.department_head_system_user_id) {
-      const { data: headRow } = await supabase
-        .from("employees")
-        .select("employee_id, full_name, email, job_title")
-        .eq("employee_id", me.department_head_system_user_id)
-        .eq("is_active", true)
-        .maybeSingle();
-      if (headRow) {
-        divisionHead = {
-          employee_id: headRow.employee_id,
-          full_name: headRow.full_name ?? null,
-          email: headRow.email ?? null,
-          job_title: headRow.job_title ?? null,
-        };
-      }
-    }
     result.currentUserProfile = {
       division_id: me.division_id ?? null,
       division_name: me.division_name ?? null,
       department_id: me.department_id ?? null,
       department_name: me.department_name ?? null,
       job_title: me.job_title ?? null,
-      divisionHead,
+      divisionHead: null,
     };
   }
 

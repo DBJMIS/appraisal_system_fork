@@ -143,6 +143,9 @@ function formatRowNumbersForMessage(previewIndices0Based: number[]): string {
   return `${nums.slice(0, -1).join(", ")}, and ${last}`;
 }
 
+const NO_ROWS: Record<string, unknown>[] = [];
+const NO_HEADERS: string[] = [];
+
 export function WorkplanUploadModal({
   appraisalId,
   workplanId,
@@ -154,29 +157,26 @@ export function WorkplanUploadModal({
   const [selectedSheet, setSelectedSheet] = useState<string>("");
   const [allRows, setAllRows] = useState<Record<string, unknown>[]>([]);
   const [headers, setHeaders] = useState<string[]>([]);
-  const [sheetPreviewRows, setSheetPreviewRows] = useState<Record<string, unknown>[]>([]);
-  const [sheetPreviewHeaders, setSheetPreviewHeaders] = useState<string[]>([]);
   const [mappings, setMappings] = useState<ColumnMapping[]>([]);
   const [analysing, setAnalysing] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
-  const [templateMeta, setTemplateMeta] = useState<Record<string, string>>({});
+  const [selectedTemplateMeta, setTemplateMeta] = useState<Record<string, string>>({});
   /** 0-based sheet row where data headers were found; used to show B1:E3 metadata only for DBJ-style sheets. */
-  const [dataHeaderRowIndex, setDataHeaderRowIndex] = useState(0);
+  const [selectedHeaderRowIndex, setDataHeaderRowIndex] = useState(0);
   /** Step 4 only: `allRows` indices to omit from the import payload. */
   const [excludedSourceIndices, setExcludedSourceIndices] = useState<number[]>([]);
   /** Step 4: hierarchy-enriched rows (AI + carry-forward fallback). */
   const [enrichedRows, setEnrichedRows] = useState<Record<string, unknown>[] | null>(null);
   const [enriching, setEnriching] = useState(false);
 
-  useEffect(() => {
-    if (step !== "sheet" || !workbookState?.workbook || !selectedSheet) return;
-    const sheet = workbookState.workbook.Sheets[selectedSheet];
-    const { rows, headers, templateMeta: meta, headerRowIndex } = parseWorksheetToWorkplanRows(sheet);
-    setSheetPreviewRows(rows);
-    setSheetPreviewHeaders(headers);
-    setTemplateMeta(meta);
-    setDataHeaderRowIndex(headerRowIndex);
+  const sheetPreview = useMemo(() => {
+    if (step !== "sheet" || !workbookState?.workbook || !selectedSheet) return null;
+    return parseWorksheetToWorkplanRows(workbookState.workbook.Sheets[selectedSheet]);
   }, [step, workbookState, selectedSheet]);
+  const sheetPreviewRows = sheetPreview?.rows ?? NO_ROWS;
+  const sheetPreviewHeaders = sheetPreview?.headers ?? NO_HEADERS;
+  const templateMeta = sheetPreview?.templateMeta ?? selectedTemplateMeta;
+  const dataHeaderRowIndex = sheetPreview?.headerRowIndex ?? selectedHeaderRowIndex;
 
   const stepIndex = step === "upload" ? 0 : step === "sheet" ? 1 : step === "mapping" ? 2 : step === "review" ? 3 : 3;
 
@@ -225,9 +225,6 @@ export function WorkplanUploadModal({
     if (step !== "review" || allRows.length === 0 || mappings.length === 0) return;
 
     let cancelled = false;
-    setEnriching(true);
-    setEnrichedRows(null);
-
     fetch(`/api/appraisals/${appraisalId}/workplan/enrich-rows`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -328,6 +325,15 @@ export function WorkplanUploadModal({
     return base.filter((_, idx) => !ex.has(idx));
   }, [enrichedRows, allRows, excludedSet, excludedSourceIndices.length]);
 
+  /** Every entry to the review step re-runs enrichment (the effect above), so it starts in the enriching state. */
+  const enterReview = useCallback(() => {
+    if (allRows.length > 0 && mappings.length > 0) {
+      setEnriching(true);
+      setEnrichedRows(null);
+    }
+    setStep("review");
+  }, [allRows.length, mappings.length]);
+
   const handleConfirmImport = useCallback(async () => {
     setImportError(null);
     setStep("importing");
@@ -346,16 +352,16 @@ export function WorkplanUploadModal({
       const data = await res.json();
       if (!res.ok) {
         setImportError(data.errors?.join(" ") || data.error || "Import failed");
-        setStep("review");
+        enterReview();
         return;
       }
       onComplete(data.imported ?? 0, workbookState?.filename ?? "");
       onClose();
     } catch (e) {
       setImportError(e instanceof Error ? e.message : "Import failed");
-      setStep("review");
+      enterReview();
     }
-  }, [appraisalId, workplanId, rowsToSubmit, mappings, workbookState, selectedSheet, onComplete, onClose]);
+  }, [appraisalId, workplanId, rowsToSubmit, mappings, workbookState, selectedSheet, onComplete, onClose, enterReview]);
 
   const mappedCount = mappings.filter((m) => m.targetField && !shouldSkipMappingTarget(m.targetField)).length;
   const skipCount = mappings.length - mappedCount;
@@ -579,7 +585,7 @@ export function WorkplanUploadModal({
                       onClick={() => {
                         setEnrichedRows(null);
                         setExcludedSourceIndices([]);
-                        setStep("review");
+                        enterReview();
                       }}
                       className="px-3 py-2 rounded-[8px] bg-ds-accent text-white text-[11px] font-semibold hover:bg-ds-accent-hover"
                     >
