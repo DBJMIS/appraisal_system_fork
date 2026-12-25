@@ -86,6 +86,8 @@ describe("form primitives", () => {
 
   it("Tabs switches panels via onValueChange", async () => {
     const onValueChange = vi.fn();
+    // The Tabs prop types require children in the props object, so createElement cannot take them positionally.
+    /* eslint-disable react/no-children-prop */
     await render(
       createElement(Tabs, {
         value: "a",
@@ -103,6 +105,7 @@ describe("form primitives", () => {
         ],
       }),
     );
+    /* eslint-enable react/no-children-prop */
     expect(container.querySelector('[role="tablist"]')).not.toBeNull();
     expect(container.textContent).toContain("Panel A");
     expect(container.textContent).not.toContain("Panel B");

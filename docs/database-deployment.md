@@ -1,0 +1,131 @@
+# Database deployment, pre-flight and recovery
+
+This page covers how to bring a Supabase database up to the schema the application expects, how to check it before and after, how to back out, and which database objects are planned for retirement. Nothing here has been run against production; every statement about the live database is marked with how it was established.
+
+## Rules
+
+- **Never run `supabase db push` or `supabase db reset` against a shared environment.** Two migration versions are duplicated (below), so the CLI cannot apply the chain correctly, and `db reset` drops the database.
+- Apply each pending migration **individually, in filename order**, each in its own transaction (the Supabase SQL editor does this per run; with psql use `-1 -v ON_ERROR_STOP=1 -f <file>`).
+- Migrations are **forward-only**. An applied migration is never edited to change what it does; corrections are new migrations. The one exception, `0049_5`, is explained below and does not change any existing environment.
+- Run the read-only pre-flight (`supabase/preflight/preflight.sql`) before and after every deployment.
+- Do not start until a backup has been confirmed restorable (see the procedure).
+
+## Current state of the live database
+
+Established from a read-only schema snapshot taken through the PostgREST API on 2026-09-28 (`scripts/db/fetch-live-schema-metadata.mjs`). The Supabase migration history table was **not** readable that way, so the applied version list is inferred from which objects exist. **Status: externally unverified. Confirm with pre-flight check A3 before deploying.**
+
+- Every object created by 0001-0068 exists, including `uat_login_credentials` (0067).
+- No object created by 0069-0078 exists: `employee_sync_log.details`, `appraisal_score_snapshots`, the mid-year and reminder columns on `appraisal_cycles`, `check_in_competency_ratings`, `midyear_window_notices`, `midyear_review_revisions`, `appraisal_notification_deliveries`.
+- `app_users.roles` exists as `text[]` although no migration created it before 0080 (added by hand). `app_users.role` is the `user_role` enum.
+- `employees.department_head_system_user_id` does not exist live. The application no longer reads it.
+
+The live database therefore appears to be at **0068**, with **0069-0081 pending**. The application in this repository needs all of them.
+
+## Duplicate versions: 0049 and 0063
+
+The Supabase CLI takes the version from the numeric filename prefix, so these pairs share a version:
+
+| Version | Files | Live effect |
+| --- | --- | --- |
+| 0049 | `0049_360_manager_and_audit.sql`, `0049_5_reset_appraisal_data.sql` | `feedback_audit_log` from the first file exists live |
+| 0063 | `0063_appraisal_delegations.sql`, `0063_employee_sync_log.sql` | Both tables exist live |
+
+Both files of each pair were evidently applied, but `schema_migrations` can hold only one row per version. Renumbering is deliberately **deferred**: renaming an applied file makes the CLI see a new, unapplied migration and try to run it again. Once the recorded names have been read (pre-flight check A5), the options are documented in the remediation register (R-F08-2). Until then the files stay as they are and are applied by hand, never with `db push`.
+
+`0049_5_reset_appraisal_data.sql` used to truncate every appraisal table. It is now a no-op (`SELECT 1`):
+
+- In any existing environment, version 0049 is already recorded, so the file never runs again; changing its content has no effect there.
+- In a new installation, the truncation ran against empty tables, so removing it changes nothing either.
+
+The destructive reset is preserved, for deliberate manual use only, as `supabase/admin/reset_appraisal_data.sql`. It refuses to run unless the session sets `app.confirm_destructive_reset` to the exact phrase in the file, runs as one block, and is not in the migration chain. The unguarded `supabase/scripts/purge_cycles_and_appraisals.sql` was removed.
+
+## Pending migrations (0069-0081)
+
+All of them are additive: no table, column or row is removed, except that 0074 and 0077 remove permissive policies and anon privileges.
+
+| Version | Change | Notes |
+| --- | --- | --- |
+| 0069 | `employee_sync_log.details` (jsonb, nullable) | |
+| 0070 | `appraisal_score_snapshots` | FINAL score copy written at sign-off |
+| 0071 | Mid-year settings on `appraisal_cycles`; `check_ins.review_mode` | Defaults keep current behaviour |
+| 0072 | Mid-year assessment inputs | Writes no rows |
+| 0073 | `midyear_window_notices` | |
+| 0074 | Check-in RLS hardening and the mid-year lock trigger | Removes anon access to `check_ins` and `check_in_responses` |
+| 0075 | `midyear_review_revisions`, `reopen_midyear_review()` | Needs 0070 and 0074 |
+| 0076 | `appraisal_notification_deliveries` | Reminder ledger; needed before the daily reminder job runs with this release |
+| 0077 | RLS hardening for `appraisal_agreements` and `workplan_item_evidence` | Removes anon access |
+| 0078 | Reminder settings on `appraisal_cycles` | Defaults equal the previous policy |
+| 0079 | Partial unique index: one open agreement per appraisal | Stops without changes if duplicates exist (pre-flight D1) |
+| 0080 | `app_users.roles` brought into the chain | No-op where the column exists, as it does live |
+| 0081 | `admin_create_app_user`, `admin_update_app_user` (atomic user administration plus audit) | Needs 0080. Service role only |
+
+### Compatibility with the application
+
+- **The new application requires every migration to 0081.** Without 0070-0078 the mid-year, snapshot and reminder features fail. Without 0081, user administration returns 503 ("User administration is unavailable until the database is updated"), and no unaudited change is made.
+- **The application currently deployed must keep working while migrations are applied.** The additive migrations do not affect it. **0074 and 0077 remove anon access.** An older build that reads those tables from the browser with the anon key, or whose server falls back to the anon key when `SUPABASE_SERVICE_ROLE_KEY` is missing, would lose that access. Before applying 0074 and 0077, confirm `SUPABASE_SERVICE_ROLE_KEY` is set in the production Vercel environment. Then either apply them immediately before deploying the new build, or accept that workplan evidence counts in the old build show zero until the deployment.
+- **The new application never uses the anon key.** Its server fails closed without the service key (see [Production configuration](production-configuration.md)).
+
+## Deployment procedure
+
+1. **Freeze and back up.**
+   - Announce a maintenance window, and pause HR sign-off activity so no agreement is sent mid-deployment.
+   - Take a fresh backup, either from the Supabase dashboard (Database, then Backups; point-in-time recovery if the plan includes it) or with `pg_dump --format=custom`.
+   - Record the backup identifier and time, and confirm it is restorable, for example by restoring it to a scratch project.
+2. **Pre-flight before.** Run `supabase/preflight/preflight.sql` and save the output with the change record.
+   - Any **FAIL** stops the deployment. Resolve it and run the pre-flight again.
+   - **Expected WARNs** before deployment: A3 (0069-0081 pending), A6-0069 to A6-0081 ("not applied yet"), B1 only if `roles` is absent (not the case live), B7 (0081 absent), and C2 (the open policies that 0077 removes).
+   - **Review every other WARN**, especially D8/D9 (sign-off inconsistencies, see [Operations and recovery](operations-and-recovery.md)), D11 (HR or admin users with empty `roles`) and D13 (UAT personas and unmatched identities).
+3. **Specific checks.**
+   - D1 must be 0, or 0079 will stop.
+   - D10 must be at least 1.
+   - Confirm `SUPABASE_SERVICE_ROLE_KEY` is set in Vercel production before 0074/0077.
+4. **Apply 0069 to 0081 one at a time, in order.**
+   - After each one, confirm it succeeded and that its A6 row now reads "applied".
+   - If a migration fails, stop. Its transaction has rolled back and the earlier migrations stand; do not continue to later files.
+   - If the history table is maintained by hand, record each version in `supabase_migrations.schema_migrations` as it is applied.
+5. **Pre-flight after.** Run it again.
+   - The result must have no FAIL; A3 and every A6 row must PASS; B1 and B7 must PASS; C1 to C6 must PASS.
+   - Remaining WARNs must match those accepted at step 2.
+6. **Deploy the application** to Vercel production. Then smoke-test:
+   - sign-in;
+   - opening an appraisal as employee, manager and HR;
+   - the user administration list and one role change on a test account (it must appear in the audit trail);
+   - `GET /api/admin/signoff-reconciliation` as HR;
+   - a manual reminder run with body `{ "dryRun": true }`, which previews without creating deliveries, emails or notifications.
+7. **Resume activity** and keep the pre-flight outputs and backup identifier with the change record.
+
+## Rollback
+
+- **The application** rolls back independently: redeploy the previous Vercel build. Every migration in this release is additive, so the previous build still works with the new schema, except for the anon-key caveat above.
+- **A failed migration** needs no rollback; it ran in its own transaction.
+- **Backing out an applied migration** is a last resort. Restoring the backup is safer once users have written data. Per-migration rollback statements:
+  - 0079: `drop index if exists public.appraisal_agreements_one_open_per_appraisal;`
+  - 0080: nothing to roll back where `roles` pre-existed (live). On a new installation only: `alter table public.app_users drop column roles;`
+  - 0081: drop the four functions listed in the file header. User administration then returns 503 until the application is rolled back too.
+  - 0074 and 0077: re-creating the removed permissive policies would re-open the data to the anon key. **Do not do this**; fix forward instead.
+  - 0069-0073, 0075, 0076, 0078: drop the added table, column or function only if it holds no rows written since deployment. Otherwise restore the backup.
+- **Full restore:** restore the step 1 backup and redeploy the previous build. Writes made after the backup are lost and must be reconciled from the application audit logs.
+
+## Planned retirement of database objects
+
+None of these objects is removed in this release. Each removal needs its own migration, a backup, a pre-flight showing the row counts (check D15), and HR confirmation that the historical data is either not needed or has been archived. Historical data is never deleted as a side effect.
+
+| Object | Kind | Why it can go | Precondition |
+| --- | --- | --- | --- |
+| `can_edit_workplan`, `can_edit_assessment` | functions | No caller in the application | None beyond the backup |
+| `submit_workplan_for_approval` | function | Its only caller, the retired workplan/submit route, was removed in this release | None |
+| `approve_workplan`, `reject_workplan` | functions | Still called by the workplan approve/reject routes | Workplan consolidation (Batch 4) retires those routes first |
+| `get_360_anonymous_report` | function | No caller; SECURITY DEFINER | Revoke execute from anon/authenticated now (C6 confirms whether exposed); drop later |
+| `appraisal_summary`, `workplan_approval_queue` | views | No reader | None |
+| `user_signatures`, `workplan_change_requests`, `workplan_item_change_proposals`, `development_profiles`, `development_skills`, `career_aspirations` | tables | No reader or writer | Archive any rows (D15) |
+| `employees.department_head_system_user_id` | column | No longer read; absent live | Drop where present |
+| `appraisal_section_scores`, `appraisal_recommendations`, `appraisal_signoffs`, `rating_bands`, `recommendation_rules`, `appraisal_summary_data`, `cycle_review_types` | tables | Read by legacy scoring and reporting code still in use | **Retain** until scoring consolidation (Batch 4) removes the readers |
+| `reporting_lines` | table | No writer remains, but about eight readers do | Retain; HRMIS work decides whether a sync repopulates it or the readers move to `employees` |
+| `appraisal_delegations` | table | Delegation is hidden until Phase 3 | Retain |
+
+## Testing the chain locally
+
+- `node scripts/db/replay-migrations.mjs` replays every migration on an empty PGlite database and reports each file.
+- `npm test` runs the replay suites, including:
+  - `tests/db/migration-replay.test.ts`: the reconciliation, roles, 0079, 0080 and 0081 behaviour on new and existing installations;
+  - `tests/db/preflight.test.ts`: the pre-flight on a fully migrated database and on a 0068-era database with a migration history table.

@@ -20,7 +20,7 @@ There are three layers, and they take effect at different times:
 
 ## User administration audit
 
-Creating a user, changing roles and activating or deactivating an account each write a row to `audit_log`. If that row cannot be written, the change is undone (an update is reverted, a new user is removed) and the administrator sees an error asking them to try again. No user-administration change is left in place without an audit record. If even the undo fails, the response says so and the event is logged for a system administrator.
+Creating a user, changing roles and activating or deactivating an account each write a row to `audit_log`. The change and its audit row are written by one database function (`admin_create_app_user` or `admin_update_app_user`, migration 0081) in a single transaction: either both are saved or neither is, so no user-administration change can exist without its audit record. The same function enforces "at least one active admin must remain" under a lock, so two simultaneous changes cannot both remove a last admin. Until 0081 is applied, user administration returns 503 and changes nothing.
 
 ## Required environment variables
 
@@ -30,7 +30,7 @@ Creating a user, changing roles and activating or deactivating an account each w
 | `NEXTAUTH_URL` | Public base URL for sign-in callbacks | Sign-in fails |
 | `AZURE_AD_CLIENT_ID`, `AZURE_AD_CLIENT_SECRET`, `AZURE_AD_TENANT_ID` | Entra ID sign-in | Sign-in fails |
 | `SESSION_MAX_AGE_HOURS` | Session lifetime (recommended 12) | 30-day default |
-| `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Server database access | No user can be resolved; webhooks return 503 |
+| `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Server database access (the only database access path; the browser never calls Supabase) | Every database operation fails closed: the request fails and the server log names the missing variable (never a value); no user can be resolved; webhooks return 503. The anon key is never used as a fallback |
 | `ADOBE_SIGN_INTEGRATION_KEY` | Adobe Sign REST access | No Adobe call is made; sign-off fails safely and webhooks return 503 |
 | `ADOBE_SIGN_API_BASE` | REST v6 base URL for the account's shard | Defaults to the `na2` shard |
 | `ADOBE_SIGN_WEBHOOK_CLIENT_IDS` | Client (application) ids allowed to deliver webhooks, comma-separated | Both webhook URLs refuse every request (503) |

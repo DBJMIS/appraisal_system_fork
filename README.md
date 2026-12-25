@@ -1,99 +1,65 @@
-# Employee Performance Appraisal Portal
+# DBJ Ascend: Employee Performance Appraisal Portal
 
-Internal Next.js application for employee performance appraisals, workplans, and development profiles. Built with the App Router, TypeScript, Tailwind CSS, shadcn/ui, and placeholder auth (Microsoft Entra ID to be integrated).
+Internal Next.js application for the DBJ appraisal cycle: workplans, check-ins, mid-year review, self and manager assessment, competency scoring, Adobe Sign sign-off, HR administration, 360 feedback and reporting.
 
 ## Stack
 
-- **Next.js 14** (App Router)
-- **TypeScript**
-- **Tailwind CSS**
-- **shadcn/ui** (Radix-based components)
-- **Supabase** (PostgreSQL + client; schema not yet implemented)
-- **Microsoft Entra ID** (placeholder auth; integration planned)
-- **Role-based access control** (employee, manager, hr, admin)
+- **Next.js 16** (App Router) and **TypeScript**
+- **Tailwind CSS** with shadcn-style components
+- **NextAuth v4** (JWT sessions): Microsoft Entra ID sign-in; an optional username and password login exists for UAT only and is disabled in production
+- **Supabase** PostgreSQL. All database access runs on the server with the service-role key; the browser never talks to Supabase directly
+- **Dynamics 365 / Dataverse** as the HR source (employees and reporting lines)
+- **Adobe Acrobat Sign** for appraisal sign-off; **Microsoft Graph** for email
+- **Vitest** for unit, route and component tests; **PGlite** to replay every migration on a scratch database
 
 ## Project structure
 
 ```
-/app
-  /dashboard     Dashboard with placeholder cards
-  /appraisals    My Appraisals + /team (manager)
-  /workplans     My Workplans
-  /development   Development Profile
-  /admin         HR Administration (admin role)
-  /api           API routes (e.g. health)
-/components
-  /ui            shadcn-style components
-  /layout        AppShell, Sidebar, TopNav
-  /forms         Form components (placeholder)
-/lib
-  supabase.ts    Browser Supabase client
-  supabase-server.ts  Server Supabase client
-  auth.ts        Placeholder auth (Entra ID later)
-  dynamics.ts    Dynamics 365 / Dataverse placeholder
-  permissions.ts RBAC helpers
-/types           Shared TypeScript types
-/hooks           useAuth, usePermissions
-/utils           cn() and helpers
+/app             Pages and API routes (App Router)
+  /appraisals    Appraisal list and the appraisal workspace (/appraisals/[id]); older per-stage URLs redirect here
+  /admin         HR Administration
+  /hr            HR reporting pages
+  /feedback      360 feedback
+  /api           Server routes; each checks the caller's role and relationship to the appraisal
+/components      UI components by area (appraisal, admin, dashboard, feedback, layout, ui, ...)
+/lib             Server and shared logic
+  supabase/server.ts   Service-role Supabase client (server only; fails closed without configuration)
+  auth.ts, auth-options.ts, route-guards.ts   Session, current user and role guards
+  appraisal-workflow.ts                       Appraisal status transitions
+  adobe-sign*.ts, signoff-*.ts                E-signature lifecycle and reconciliation
+  dynamics-*.ts, reporting-structure.ts       HRMIS (Dataverse) access
+/supabase
+  /migrations    Forward-only schema history (see docs/database-deployment.md before applying)
+  /preflight     Read-only production pre-flight checks
+  /admin         Guarded manual scripts (never part of the migration chain)
+/scripts/db      Migration replay and schema register tooling
+/tests           Vitest suites (api, lib, components, db, static)
+/docs            Operational documentation
 ```
 
 ## Setup
 
-1. **Install dependencies**
+1. `npm install`
+2. Copy `.env.example` to `.env.local` and fill in the values. `NEXT_PUBLIC_SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are required; without them the server returns a configuration error rather than running with reduced privileges.
+3. `npm run dev`, then sign in at [/login](http://localhost:3000/login) with Microsoft.
 
-   ```bash
-   npm install
-   ```
+In development only, `SEED_USER_EMAIL` lets you act as an existing `app_users` row without signing in. It is ignored in every other environment.
 
-2. **Environment**
+## Documentation
 
-   Copy `.env.example` to `.env.local` and fill in values when you implement Supabase, Entra ID, and Dynamics.
-
-3. **Run development server**
-
-   ```bash
-   npm run dev
-   ```
-
-   Open [http://localhost:3000](http://localhost:3000). The app redirects to `/dashboard`.
-
-   **Sign in:** Go to [/login](http://localhost:3000/login) and use **Sign in with Microsoft** (Azure AD / Entra ID). Set `NEXTAUTH_URL`, `NEXTAUTH_SECRET`, and the Azure AD env vars in `.env`. **Sign out:** Use the user menu (avatar) in the top nav and choose **Sign out**.
-
-## Navigation and roles
-
-- **Dashboard** – All roles
-- **My Appraisals** – All roles
-- **My Workplans** – All roles
-- **Development Profile** – All roles
-- **Team Reviews** – Manager (and admin)
-- **HR Administration** – Admin (and hr for view/reports)
-
-The sidebar shows only links the current user is allowed to see. When `SEED_USER_EMAIL` is set (e.g. `delano.walters@dbankjm.com`), the app loads that user from `app_users`; see "Seeded users and Dynamics sync" below.
-
-### Seeded users and Dynamics sync
-
-Two app users are seeded (migration `0011_seed_app_users.sql`): **GM** `delano.walters@dbankjm.com` (role `gm`) and **Admin** `admin@dbankjm.com` (role `admin`). To use them: (1) Run Dynamics sync: `POST /api/sync/employees`. (2) Apply migrations so the seed runs; if you run the migration after sync, the GM gets `employee_id` and `division_id` from `employees`. (3) Set `SEED_USER_EMAIL=delano.walters@dbankjm.com` or `admin@dbankjm.com` in `.env`. If the GM was seeded before sync, re-run the migration or run: `UPDATE app_users SET employee_id = (SELECT employee_id FROM employees WHERE email = 'delano.walters@dbankjm.com' LIMIT 1), division_id = (SELECT division_id FROM employees WHERE email = 'delano.walters@dbankjm.com' LIMIT 1) WHERE email = 'delano.walters@dbankjm.com';`
-
-## What’s included (no DB yet)
-
-- App Router layout with responsive sidebar + top nav
-- Placeholder auth returning a fixed user (no Entra ID)
-- RBAC permission checks for nav and future features
-- Placeholder Supabase and Dynamics clients
-- Dashboard with placeholder cards: Active Appraisal Cycle, Pending Self Assessments, Manager Reviews Pending, Recent Performance Scores
-- Placeholder pages for appraisals, workplans, development, team reviews, admin
-- Health API: `GET /api/health`
-
-## Next steps
-
-1. Integrate **Microsoft Entra ID** in `lib/auth.ts` and protect routes (e.g. middleware).
-2. Define **Supabase** schema and replace placeholder data with real queries.
-3. Implement **Dynamics 365 / Dataverse** calls in `lib/dynamics.ts` for employees and reporting lines.
-4. Add forms and API routes for appraisals, workplans, and admin.
+- [Production configuration](docs/production-configuration.md): environment variables, sessions, Adobe Sign webhook registration
+- [Database deployment](docs/database-deployment.md): migration state, pre-flight, deployment order, rollback, retirement plan
+- [Architecture register](docs/architecture-register.md): the authoritative implementation of each capability and the legacy register
+- [Operations and recovery](docs/operations-and-recovery.md): audit authority, transaction boundaries, e-signature recovery
+- [HRMIS readiness](docs/hrmis-readiness.md): Dynamics dependencies and the path to another HR system
+- [Remediation register](docs/remediation-register.md): production-readiness findings and their status
 
 ## Scripts
 
-- `npm run dev` – Development server
-- `npm run build` – Production build
-- `npm run start` – Start production server
-- `npm run lint` – Run ESLint
+- `npm run dev`: development server
+- `npm run build`: production build
+- `npm run start`: start the production build
+- `npm run lint`: ESLint (flat config, `eslint.config.mjs`)
+- `npm run typecheck`: TypeScript without emitting
+- `npm test`: the full Vitest suite, including the migration replay
+- `node scripts/db/replay-migrations.mjs`: replay every migration on an empty scratch database and report the result
