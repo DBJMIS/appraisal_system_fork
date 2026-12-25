@@ -21,7 +21,8 @@ vi.mock("@/lib/adobe-sign", () => ({
   createAgreement: mocks.createAgreement,
 }));
 vi.mock("@/lib/hrmis-approval-auth", () => ({ resolveDepartmentHeadSystemUserId: vi.fn().mockResolvedValue("mgr-1") }));
-vi.mock("@/lib/appraisal-manager-access", () => ({
+vi.mock("@/lib/appraisal-manager-access", async (orig) => ({
+  ...(await orig<object>()),
   resolveManagerAccessForAppraisal: vi.fn().mockResolvedValue({ hasManagerAccess: true }),
 }));
 vi.mock("@/lib/appraisal-test-bypass", () => ({ allowAppraisalTestBypass: () => false }));
@@ -151,7 +152,7 @@ describe("POST /api/appraisals/[id]/signoff/submit — FINAL score snapshot", ()
     db.tables.appraisal_score_snapshots.push({ id: "s-1", appraisal_id: APPRAISAL_ID, score_type: "FINAL", total_points: 80.6 });
     pdfWithScore(MGMT_INPUT);
     const res = await submit();
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(409);
     expect(mocks.generateAppraisalPDFWithScore).not.toHaveBeenCalled();
     expect(db.tables.appraisal_score_snapshots).toEqual([
       { id: "s-1", appraisal_id: APPRAISAL_ID, score_type: "FINAL", total_points: 80.6 },
@@ -162,7 +163,7 @@ describe("POST /api/appraisals/[id]/signoff/submit — FINAL score snapshot", ()
     mocks.fetchCompletionReport.mockResolvedValue({ canSubmit: false, blockers: ["Manager ratings incomplete"] });
     pdfWithScore(NON_MGMT_INPUT);
     const res = await submit();
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(422);
     expect((await res.json()).blockers).toEqual(["Manager ratings incomplete"]);
     expect(mocks.generateAppraisalPDFWithScore).not.toHaveBeenCalled();
     expect(mocks.createAgreement).not.toHaveBeenCalled();
@@ -188,7 +189,7 @@ describe("POST /api/appraisals/[id]/signoff/submit — FINAL score snapshot", ()
     expect(db.tables.appraisal_score_snapshots).toHaveLength(0);
     expect(console.error).toHaveBeenCalledWith(
       expect.stringContaining("FINAL score snapshot not stored"),
-      expect.any(Error)
+      expect.any(String)
     );
   });
 });

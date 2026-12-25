@@ -454,22 +454,15 @@ describe.each([
 
   it("returns 500 when the status transition cannot be written; the agreement stays open for the retry", async () => {
     mocks.getAgreementState.mockResolvedValue(fullySigned());
-    const realFrom = db.from.bind(db);
+    const realTransition = db.rpcHandlers.transition_appraisal_status;
     let failNext = true;
-    vi.spyOn(db, "from").mockImplementation((table: string) => {
-      const q = realFrom(table);
-      if (table !== "appraisals" || !failNext) return q;
-      const realUpdate = q.update.bind(q);
-      return Object.assign(q, {
-        update: (payload: Record<string, unknown>) => {
-          if (payload.status === "HR_REVIEW" && failNext) {
-            failNext = false;
-            return { eq: () => ({ eq: () => ({ select: async () => ({ data: null, error: { message: "db down", code: "XX000" } }) }) }) };
-          }
-          return realUpdate(payload);
-        },
-      });
-    });
+    db.rpcHandlers.transition_appraisal_status = (args, d) => {
+      if (args.p_to_status === "HR_REVIEW" && failNext) {
+        failNext = false;
+        return { data: null, error: { message: "db down", code: "XX000" } };
+      }
+      return realTransition(args, d);
+    };
     expect((await post(event("AGREEMENT_WORKFLOW_COMPLETED"))).status).toBe(500);
     expect(appraisalStatus()).toBe("PENDING_SIGNOFF");
     expect(agreement().status).toBe("OUT_FOR_SIGNATURE");

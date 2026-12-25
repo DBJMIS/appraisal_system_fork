@@ -6,7 +6,7 @@ vi.mock("@/lib/hrmis-approval-auth", () => ({ resolveManagerSystemUserId: async 
 const getCurrentUser = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/auth", () => ({ getCurrentUser }));
 
-import { MANAGER_DELEGATION_ENABLED } from "@/lib/manager-delegation";
+import { isManagerDelegationEnabled } from "@/lib/manager-delegation";
 import { resolveManagerAccessForAppraisal } from "@/lib/appraisal-manager-access";
 import { DELETE, GET, POST } from "@/app/api/appraisals/[id]/delegation/route";
 
@@ -26,9 +26,9 @@ const args = (currentEmployeeId: string) => ({
   currentEmployeeId,
 });
 
-describe("manager delegation is withdrawn", () => {
-  it("is switched off", () => {
-    expect(MANAGER_DELEGATION_ENABLED).toBe(false);
+describe("manager delegation is switched off by default", () => {
+  it("is off unless NEXT_PUBLIC_MANAGER_DELEGATION_ENABLED is \"true\"", () => {
+    expect(isManagerDelegationEnabled()).toBe(false);
   });
 
   it("an existing delegation row no longer grants manager access", async () => {

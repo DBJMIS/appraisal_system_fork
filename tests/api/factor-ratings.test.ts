@@ -9,7 +9,10 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/lib/auth", () => ({ getCurrentUser: mocks.getCurrentUser }));
 vi.mock("@supabase/supabase-js", () => ({ createClient: mocks.createClient }));
-vi.mock("@/lib/hrmis-approval-auth", () => ({ resolveManagerSystemUserId: vi.fn().mockResolvedValue(null) }));
+vi.mock("@/lib/hrmis-approval-auth", () => ({
+  resolveManagerSystemUserId: vi.fn().mockResolvedValue(null),
+  resolveDepartmentHeadSystemUserId: async () => null,
+}));
 
 import { GET, POST } from "@/app/api/appraisals/[id]/factor-ratings/route";
 

@@ -336,14 +336,20 @@ describe("Final Review workplan: Save Assessment action", () => {
     expect(container.querySelector("[data-midyear-last-saved]")).toBeNull();
   });
 
-  it("manager save still PATCHes each item's manager assessment", async () => {
+  it("manager save PATCHes only the objectives the supervisor verified, with the verified figure", async () => {
     stubFetch(CONTEXT, (url, init) => (url.includes("/api/workplan-items/") && init?.method === "PATCH" ? jsonResponse({ ok: true }) : undefined));
     await renderWorkplan("MANAGER_REVIEW", "manager");
     expect(saveButton()!.textContent).toContain("Save Assessment");
+    // i-3 has no employee figure, so it cannot be accepted and stays unverified
+    expect(container.querySelectorAll("[data-mgr-accept]")).toHaveLength(2);
+    expect(container.querySelectorAll("[data-mgr-unverified]")).toHaveLength(3);
+    const accepts = [...container.querySelectorAll<HTMLButtonElement>("[data-mgr-accept]")];
+    for (const b of accepts) await act(async () => b.click());
     await act(async () => saveButton()!.click());
     await flush();
-    const patches = fetchMock.mock.calls.filter(([, i]) => i?.method === "PATCH").map(([u]) => String(u));
-    expect(patches).toEqual(["/api/workplan-items/i-1/manager", "/api/workplan-items/i-2/manager", "/api/workplan-items/i-3/manager"]);
+    const patches = fetchMock.mock.calls.filter(([, i]) => i?.method === "PATCH");
+    expect(patches.map(([u]) => String(u))).toEqual(["/api/workplan-items/i-1/manager", "/api/workplan-items/i-2/manager"]);
+    expect(patches.map(([, i]) => JSON.parse(String(i!.body)).mgr_actual_raw)).toEqual([40, 90]);
     expect(saveButton()!.textContent).toContain("Saved ✓");
   });
 

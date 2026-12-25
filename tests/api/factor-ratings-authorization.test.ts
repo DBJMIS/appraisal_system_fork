@@ -10,7 +10,10 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/lib/auth", () => ({ getCurrentUser: mocks.getCurrentUser }));
 vi.mock("@supabase/supabase-js", () => ({ createClient: mocks.createClient }));
-vi.mock("@/lib/hrmis-approval-auth", () => ({ resolveManagerSystemUserId: mocks.resolveManagerSystemUserId }));
+vi.mock("@/lib/hrmis-approval-auth", () => ({
+  resolveManagerSystemUserId: mocks.resolveManagerSystemUserId,
+  resolveDepartmentHeadSystemUserId: async () => null,
+}));
 
 import { POST } from "@/app/api/appraisals/[id]/factor-ratings/route";
 
@@ -185,16 +188,16 @@ describe("manager-owned fields", () => {
     expect(snapshot()).toEqual(before);
   });
 
-  it("uses the existing manager resolution (HRMIS manager takes precedence over the stored manager)", async () => {
+  it("treats the stored supervisor as the supervisor of record even when HRMIS now names someone else", async () => {
     mocks.resolveManagerSystemUserId.mockResolvedValue("mgr-2");
     seed("MANAGER_REVIEW");
     as("otherManager");
-    expect((await post(componentPayload(CORE_IDS, { [CORE_IDS[0]]: { manager_rating_code: "4" } }))).status).toBe(200);
-    expect(row(CORE_IDS[0]).manager_rating_code).toBe("4");
+    expect((await post(componentPayload(CORE_IDS, { [CORE_IDS[0]]: { manager_rating_code: "4" } }))).status).toBe(403);
+    expect(row(CORE_IDS[0]).manager_rating_code).toBeNull();
 
     as("manager");
-    expect((await post(componentPayload(CORE_IDS, { [CORE_IDS[0]]: { manager_rating_code: "5" } }))).status).toBe(403);
-    expect(row(CORE_IDS[0]).manager_rating_code).toBe("4");
+    expect((await post(componentPayload(CORE_IDS, { [CORE_IDS[0]]: { manager_rating_code: "5" } }))).status).toBe(200);
+    expect(row(CORE_IDS[0]).manager_rating_code).toBe("5");
   });
 });
 
@@ -248,7 +251,7 @@ describe("HR, admin and GM", () => {
     }
   });
 
-  it.each(["hr", "admin", "gm"] as const)("%s saving an unchanged round-trip payload succeeds and writes nothing", async (key) => {
+  it.each(["hr", "gm"] as const)("%s saving an unchanged round-trip payload succeeds and writes nothing", async (key) => {
     seed("MANAGER_REVIEW", CORE_IDS.map((id) => storedRow(id, { self_rating_code: "6", manager_rating_code: "7" })));
     as(key);
     const before = snapshot();
@@ -266,13 +269,22 @@ describe("HR, admin and GM", () => {
     expect(snapshot()).toEqual(before);
   });
 
-  it.each(["hr", "admin"] as const)("%s keeps the DRAFT weight editing the UI already offers", async (key) => {
+  it("admin without the hr role has no access to appraisal content, even for an unchanged payload", async () => {
+    seed("MANAGER_REVIEW", CORE_IDS.map((id) => storedRow(id, { self_rating_code: "6", manager_rating_code: "7" })));
+    as("admin");
+    const before = snapshot();
+    expect((await post(componentPayload(CORE_IDS))).status).toBe(403);
+    expect(snapshot()).toEqual(before);
+  });
+
+  it.each(["hr", "admin"] as const)("%s cannot change the weights the employee and supervisor agree in DRAFT", async (key) => {
     seed("DRAFT");
     as(key);
+    const before = snapshot();
     const weights = [30, 25, 20, 15, 10];
     const res = await post(componentPayload(CORE_IDS).map((r, i) => ({ ...r, weight: weights[i] })));
-    expect(res.status).toBe(200);
-    expect(CORE_IDS.map((id) => row(id).weight)).toEqual(weights);
+    expect(res.status).toBe(403);
+    expect(snapshot()).toEqual(before);
   });
 });
 

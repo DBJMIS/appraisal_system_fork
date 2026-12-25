@@ -52,7 +52,9 @@ describe("Start Self Assessment and the Mid-Year Review", () => {
     seed(false);
     const res = await start();
     expect(res.status).toBe(200);
-    expect(mocks.transitionStatus).toHaveBeenCalledWith(db, "a-1", "SELF_ASSESSMENT", "u-emp", "Start self-assessment");
+    expect(mocks.transitionStatus).toHaveBeenCalledWith(db, "a-1", "SELF_ASSESSMENT", "u-emp", "Start self-assessment", {
+      expectedFrom: "IN_PROGRESS",
+    });
   });
 
   it("is unchanged when disabled even if an unfinished formal review exists", async () => {
@@ -95,7 +97,9 @@ describe("Start Self Assessment and the Mid-Year Review", () => {
 
   it("keeps the existing status and employee checks ahead of the Mid-Year check", async () => {
     seed(true, [], "DRAFT");
-    expect((await start()).status).toBe(400);
+    const wrongStage = await start();
+    expect(wrongStage.status).toBe(409);
+    expect((await wrongStage.json()).code).toBe("INVALID_STAGE");
     seed(true);
     mocks.getCurrentUser.mockResolvedValue({ id: "u-mgr", roles: ["manager"], employee_id: "mgr-1" });
     expect((await start()).status).toBe(403);

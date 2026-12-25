@@ -13,6 +13,8 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/lib/auth", () => ({ getCurrentUser: mocks.getCurrentUser }));
 vi.mock("@/lib/appraisal-oversight", () => ({ hasOversightReadAccess: async () => false }));
+vi.mock("@/lib/hrmis-approval-auth", () => ({ resolveDepartmentHeadSystemUserId: async () => null }));
+vi.mock("@/lib/appraisal-test-bypass", () => ({ allowAppraisalTestBypass: () => false }));
 
 function query(table: string) {
   let filtered = [...(mocks.tables[table] ?? [])];
@@ -21,6 +23,9 @@ function query(table: string) {
     order: () => b,
     eq: (c: string, v: unknown) => ((filtered = filtered.filter((r) => r[c] === v)), b),
     single: async () => (filtered[0] ? { data: filtered[0], error: null } : { data: null, error: { message: "none" } }),
+    maybeSingle: async () => ({ data: filtered[0] ?? null, error: null }),
+    limit: () => b,
+    in: (c: string, v: unknown[]) => ((filtered = filtered.filter((r) => v.includes(r[c]))), b),
     insert: (row: Row) => {
       mocks.inserts.push(row);
       return { select: () => ({ single: async () => ({ data: { id: "ev-new" }, error: null }) }) };
@@ -64,6 +69,9 @@ beforeEach(() => {
   mocks.getCurrentUser.mockResolvedValue(EMPLOYEE);
   mocks.tables = {
     appraisals: [{ id: "a-1", status: "SELF_ASSESSMENT", employee_id: "sys-e1", manager_employee_id: "sys-m1", division_id: null }],
+    workplans: [{ id: "wp-1", appraisal_id: "a-1" }],
+    workplan_items: [{ id: "w-1", workplan_id: "wp-1" }],
+    appraisal_delegations: [],
     workplan_item_evidence: [
       { id: "f1", appraisal_id: "a-1", workplan_item_id: "w-1", evidence_type: "FILE", file_name: "report.pdf", storage_bucket: "workplan-evidence", storage_path: "a-1/w-1/1-report.pdf", uploaded_by: "sys-e1", created_at: "1" },
       { id: "l1", appraisal_id: "a-1", workplan_item_id: "w-1", evidence_type: "LINK", link_url: "javascript:alert(1)", link_title: "bad", uploaded_by: "sys-e1", created_at: "2" },

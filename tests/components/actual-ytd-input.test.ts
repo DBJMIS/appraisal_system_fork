@@ -324,20 +324,22 @@ describe("Actual YTD (number) input", () => {
 });
 
 describe("Manager Actual YTD input (MANAGER_REVIEW)", () => {
-  it("can be cleared and retyped without the employee value reappearing mid-edit", async () => {
+  it("starts unverified and can be cleared and retyped without the employee value reappearing mid-edit", async () => {
     await renderWorkplan(
       [item("i-1", "Task one", { actual_result: 40, metric_actual_raw: 40 })],
       "MANAGER_REVIEW",
       "manager"
     );
-    const input = rowOf("Task one").querySelector<HTMLInputElement>("[data-mgr-actual]")!;
-    expect(input.value).toBe("40");
+    const row = rowOf("Task one");
+    const input = row.querySelector<HTMLInputElement>("[data-mgr-actual]")!;
+    expect(input.value).toBe("");
+    expect(row.querySelector("[data-mgr-unverified]")).not.toBeNull();
     await focus(input);
     await keystrokes(input, ["4", "", "3", "35"]);
     expect(input.value).toBe("35");
   });
 
-  it("an emptied manager field still means 'use the employee value' after blur, as before", async () => {
+  it("an emptied manager field stays empty: the employee's figure is only used once the supervisor accepts it", async () => {
     await renderWorkplan(
       [item("i-1", "Task one", { actual_result: 40, metric_actual_raw: 40 })],
       "MANAGER_REVIEW",
@@ -346,9 +348,24 @@ describe("Manager Actual YTD input (MANAGER_REVIEW)", () => {
     const input = rowOf("Task one").querySelector<HTMLInputElement>("[data-mgr-actual]")!;
     await focus(input);
     await keystrokes(input, ["4", ""]);
-    expect(input.value).toBe("");
     await blur(input);
-    expect(input.value).toBe("40");
+    expect(input.value).toBe("");
+
+    const accept = rowOf("Task one").querySelector<HTMLButtonElement>("[data-mgr-accept]")!;
+    await act(async () => accept.click());
+    expect(rowOf("Task one").querySelector<HTMLInputElement>("[data-mgr-actual]")!.value).toBe("40");
+  });
+
+  it("accepts a zero result as a verified figure", async () => {
+    await renderWorkplan(
+      [item("i-1", "Task one", { actual_result: 0, metric_actual_raw: 0 })],
+      "MANAGER_REVIEW",
+      "manager"
+    );
+    const accept = rowOf("Task one").querySelector<HTMLButtonElement>("[data-mgr-accept]")!;
+    expect(accept).not.toBeNull();
+    await act(async () => accept.click());
+    expect(rowOf("Task one").querySelector<HTMLInputElement>("[data-mgr-actual]")!.value).toBe("0");
   });
 });
 

@@ -6,7 +6,8 @@ const mocks = vi.hoisted(() => ({ getCurrentUser: vi.fn(), createClient: vi.fn()
 
 vi.mock("@/lib/auth", () => ({ getCurrentUser: mocks.getCurrentUser }));
 vi.mock("@supabase/supabase-js", () => ({ createClient: mocks.createClient }));
-vi.mock("@/lib/appraisal-manager-access", () => ({
+vi.mock("@/lib/appraisal-manager-access", async (orig) => ({
+  ...(await orig<object>()),
   resolveManagerAccessForAppraisal: vi.fn(async ({ currentEmployeeId }: { currentEmployeeId: string | null }) => ({
     hasManagerAccess: currentEmployeeId === "mgr-1",
   })),

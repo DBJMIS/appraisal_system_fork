@@ -20,7 +20,8 @@ vi.mock("@supabase/supabase-js", () => ({ createClient: mocks.createClient }));
 vi.mock("@/lib/notifications", () => ({ sendNotification: mocks.sendNotification }));
 vi.mock("@/lib/hrmis-approval-auth", () => ({ resolveDepartmentHeadSystemUserId: vi.fn().mockResolvedValue("hod-1") }));
 vi.mock("@/lib/appraisal-test-bypass", () => ({ allowAppraisalTestBypass: () => false }));
-vi.mock("@/lib/appraisal-manager-access", () => ({
+vi.mock("@/lib/appraisal-manager-access", async (orig) => ({
+  ...(await orig<object>()),
   resolveManagerAccessForAppraisal: mocks.resolveManagerAccessForAppraisal,
 }));
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect, notFound: () => { throw new Error("NOT_FOUND"); } }));
@@ -92,44 +93,40 @@ describe("transitionStatus — atomic transitions", () => {
     });
   });
 
-  it("applies a valid transition once and records timeline and audit after the update", async () => {
-    const res = await transitionStatus(db as never, "a-1", "COMPLETE", "u-hr", "Closed by HR");
+  it("applies a valid transition once, with timeline and audit, through the single database function", async () => {
+    const res = await transitionStatus(db as never, "a-1", "COMPLETE", "u-hr", "Closed by HR", { expectedFrom: "HR_REVIEW" });
     expect(res.error).toBeNull();
     expect(db.tables.appraisals[0].status).toBe("COMPLETE");
     expect(db.tables.appraisal_timeline).toHaveLength(1);
     expect(db.tables.appraisal_audit).toHaveLength(1);
-    const order = db.writes.map((w) => w.table);
-    expect(order.indexOf("appraisals")).toBeLessThan(order.indexOf("appraisal_timeline"));
+    // the status, timeline and audit rows are written in one transaction by transition_appraisal_status (0082)
+    expect(db.rpcCalls.map((c) => c.name)).toEqual(["transition_appraisal_status"]);
+    expect(db.rpcCalls[0].args).toMatchObject({ p_appraisal_id: "a-1", p_expected_from: "HR_REVIEW", p_to_status: "COMPLETE" });
+  });
+
+  it("reports a missing database function as unavailable instead of writing anything", async () => {
+    delete (db.rpcHandlers as Record<string, unknown>).transition_appraisal_status;
+    const res = await transitionStatus(db as never, "a-1", "COMPLETE", "u-hr", undefined, { expectedFrom: "HR_REVIEW" });
+    expect(res.code).toBe("WORKFLOW_UNAVAILABLE");
+    expect(db.tables.appraisals[0].status).toBe("HR_REVIEW");
+    expect(db.writes).toEqual([]);
   });
 
   it("a request that lost the race changes nothing and writes no history", async () => {
-    const realFrom = db.from.bind(db);
-    let first = true;
-    vi.spyOn(db, "from").mockImplementation((table: string) => {
-      const q = realFrom(table);
-      if (table === "appraisals" && first) {
-        first = false;
-        const realSingle = q.single.bind(q);
-        // Another request completes the same transition between this request's read and write.
-        Object.assign(q, {
-          single: async () => {
-            const r = await realSingle();
-            db.tables.appraisals[0].status = "COMPLETE";
-            return r;
-          },
-        });
-      }
-      return q;
-    });
-    const res = await transitionStatus(db as never, "a-1", "COMPLETE", "u-hr");
+    // Another request already completed the same transition.
+    db.tables.appraisals[0].status = "COMPLETE";
+    const res = await transitionStatus(db as never, "a-1", "COMPLETE", "u-hr", undefined, { expectedFrom: "HR_REVIEW" });
+    expect(res.code).toBe("STATUS_MISMATCH");
     expect(res.error).toMatch(/updated by someone else/);
     expect(db.tables.appraisal_timeline).toHaveLength(0);
     expect(db.tables.appraisal_audit).toHaveLength(0);
   });
 
   it("still rejects transitions outside the workflow map", async () => {
-    await expect(transitionStatus(db as never, "a-1", "DRAFT", "u-hr")).rejects.toThrow(/Invalid appraisal status transition/);
+    const res = await transitionStatus(db as never, "a-1", "DRAFT", "u-hr", undefined, { expectedFrom: "HR_REVIEW" });
+    expect(res.code).toBe("INVALID_TRANSITION");
     expect(db.tables.appraisals[0].status).toBe("HR_REVIEW");
+    expect(db.writes).toEqual([]);
   });
 });
 
@@ -178,7 +175,9 @@ describe("POST /api/appraisals/[id]/workplan — scope and lock", () => {
       saveBody("wp-1", [{ id: "it-2", weight: 100, major_task: "Hijacked" }], ["it-2"]),
       ctx("a-1")
     );
-    expect(res.status).toBe(200);
+    // an id from another workplan is refused outright rather than silently skipped
+    expect(res.status).toBe(409);
+    expect((await res.json()).code).toBe("STALE_WORKPLAN");
     const foreign = db.tables.workplan_items.find((r) => r.id === "it-2");
     expect(foreign).toMatchObject({ workplan_id: "wp-2", major_task: "Someone else's" });
   });
@@ -189,6 +188,25 @@ describe("POST /api/appraisals/[id]/workplan — scope and lock", () => {
     const res = await saveWorkplan(saveBody("wp-1", [{ id: "it-1", weight: 100, actual_result: 80 }]), ctx("a-1"));
     expect(res.status).toBe(200);
     expect(db.tables.workplan_items.find((r) => r.id === "it-1")).toMatchObject({ actual_result: 80, points: 80 });
+  });
+
+  it("refuses plan changes during self-assessment and writes nothing", async () => {
+    seedWorkplan("SELF_ASSESSMENT");
+    mocks.getCurrentUser.mockResolvedValue(EMPLOYEE);
+    const res = await saveWorkplan(saveBody("wp-1", [{ id: "it-1", weight: 50, actual_result: 80 }]), ctx("a-1"));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: "FIELD_LOCKED", fields: ["weight"] });
+    expect(db.tables.workplan_items.find((r) => r.id === "it-1")).toMatchObject({ weight: 100 });
+    expect(db.tables.workplan_items.find((r) => r.id === "it-1")?.actual_result).toBeUndefined();
+  });
+
+  it("refuses results from anyone but the employee during self-assessment", async () => {
+    seedWorkplan("SELF_ASSESSMENT");
+    mocks.getCurrentUser.mockResolvedValue(MANAGER);
+    mocks.resolveManagerAccessForAppraisal.mockResolvedValue({ hasManagerAccess: true, isPrimaryManager: true });
+    const res = await saveWorkplan(saveBody("wp-1", [{ id: "it-1", actual_result: 10 }]), ctx("a-1"));
+    expect(res.status).toBe(403);
+    expect(db.tables.workplan_items.find((r) => r.id === "it-1")?.actual_result).toBeUndefined();
   });
 });
 
@@ -215,7 +233,9 @@ describe("POST /api/appraisals/[id]/request-changes", () => {
 describe("GET evidence — storage path guard", () => {
   it("only signs files in the evidence bucket under the appraisal's own prefix", async () => {
     seedDb({
-      appraisals: [{ id: "a-1", employee_id: "emp-1", manager_employee_id: "mgr-1", division_id: null }],
+      appraisals: [{ id: "a-1", employee_id: "emp-1", manager_employee_id: "mgr-1", division_id: null, status: "SELF_ASSESSMENT" }],
+      workplans: [{ id: "wp-1", appraisal_id: "a-1" }],
+      workplan_items: [{ id: "it-1", workplan_id: "wp-1", weight: 100 }],
       workplan_item_evidence: [
         { id: "ev-1", appraisal_id: "a-1", workplan_item_id: "it-1", evidence_type: "FILE", storage_bucket: "workplan-evidence", storage_path: "a-1/it-1/1-file.pdf", created_at: "1" },
         { id: "ev-2", appraisal_id: "a-1", workplan_item_id: "it-1", evidence_type: "FILE", storage_bucket: "appraisal-pdfs", storage_path: "a-9/signed.pdf", created_at: "2" },
@@ -228,6 +248,23 @@ describe("GET evidence — storage path guard", () => {
     });
     expect(res.status).toBe(200);
     expect(signedUrls).toEqual(["workplan-evidence:a-1/it-1/1-file.pdf"]);
+  });
+
+  it("refuses an objective that belongs to another appraisal", async () => {
+    seedDb({
+      appraisals: [{ id: "a-1", employee_id: "emp-1", manager_employee_id: "mgr-1", division_id: null, status: "SELF_ASSESSMENT" }],
+      workplans: [{ id: "wp-1", appraisal_id: "a-1" }, { id: "wp-9", appraisal_id: "a-9" }],
+      workplan_items: [{ id: "it-9", workplan_id: "wp-9", weight: 100 }],
+      workplan_item_evidence: [
+        { id: "ev-9", appraisal_id: "a-9", workplan_item_id: "it-9", evidence_type: "FILE", storage_bucket: "workplan-evidence", storage_path: "a-9/it-9/x.pdf", created_at: "1" },
+      ],
+    });
+    mocks.getCurrentUser.mockResolvedValue(EMPLOYEE);
+    const res = await listEvidence(new Request("http://localhost/e") as unknown as NextRequest, {
+      params: Promise.resolve({ id: "a-1", itemId: "it-9" }),
+    });
+    expect(res.status).toBe(404);
+    expect(signedUrls).toEqual([]);
   });
 });
 

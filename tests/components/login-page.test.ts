@@ -51,7 +51,8 @@ describe("login page", () => {
     expect(card.querySelector("header")?.textContent).toContain("Development Bank of Jamaica");
     expect(card.querySelector("h1")?.textContent).toBe("Welcome back");
     expect(card.querySelector("footer")?.textContent).toContain("Azure AD (Entra ID)");
-    expect(card.querySelector("footer")?.textContent).toContain("FY 2026 – 2027");
+    // no hardcoded cycle name: the active cycle is not known before sign-in
+    expect(card.querySelector("footer")?.textContent).not.toMatch(/FY \d{4}/);
     expect(container.querySelector("[data-uat-section]")).toBeNull();
 
     const ms = [...container.querySelectorAll("button")].find((b) => b.textContent === "Sign in with Microsoft")!;

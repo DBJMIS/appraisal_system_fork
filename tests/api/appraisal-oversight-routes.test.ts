@@ -12,7 +12,10 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/lib/auth", () => ({ getCurrentUser: mocks.getCurrentUser }));
 vi.mock("@supabase/supabase-js", () => ({ createClient: mocks.createClient }));
-vi.mock("@/lib/hrmis-approval-auth", () => ({ resolveManagerSystemUserId: vi.fn(async () => "mgr-1") }));
+vi.mock("@/lib/hrmis-approval-auth", () => ({
+  resolveManagerSystemUserId: vi.fn(async () => "mgr-1"),
+  resolveDepartmentHeadSystemUserId: async () => null,
+}));
 vi.mock("@/lib/dynamics-org-service", () => ({
   getManagerChainSystemUserIds: vi.fn(async (employeeId: string, maxDepth: number) => {
     mocks.chainCalls++;
@@ -79,7 +82,7 @@ const reads = {
 const mutations = {
   "POST workplan": () => workplan.POST(req("POST", { workplanId: "wp-1", items: [], idsToDelete: ["wi-1"] }), ctx()),
   "POST factor-ratings": () =>
-    factorRatings.POST(req("POST", { ratings: [{ factor_id: ACTIVE_FACTORS[0].id, manager_rating_code: "A" }] }), ctx()),
+    factorRatings.POST(req("POST", { ratings: [{ factor_id: ACTIVE_FACTORS[0].id, manager_rating_code: "7" }] }), ctx()),
   "POST technical-competencies": () => technical.POST(req("POST", { name: "New", required_level: "2" }), ctx()),
   "PUT technical-competencies": () =>
     technical.PUT(req("PUT", { competencies: [{ id: "tc-1", name: "Renamed", required_level: "4" }] }), ctx()),
@@ -173,18 +176,31 @@ describe("unrelated managers", () => {
 });
 
 describe("existing direct access is unchanged", () => {
-  it("direct manager keeps mutation permissions", async () => {
+  it("direct manager rates during manager review, but the approved plan is locked", async () => {
     as(USERS.manager);
     const rating = await mutations["POST factor-ratings"]();
     expect(rating.status).toBe(200);
-    expect(db.tables.appraisal_factor_ratings[0].manager_rating_code).toBe("A");
+    expect(db.tables.appraisal_factor_ratings[0].manager_rating_code).toBe("7");
 
-    const added = await mutations["POST technical-competencies"]();
-    expect(added.status).toBe(200);
+    expect((await mutations["POST technical-competencies"]()).status).toBe(409);
+    expect((await mutations["POST workplan"]()).status).toBe(409);
+    expect(db.tables.appraisal_technical_competencies).toHaveLength(1);
+    expect(db.tables.workplan_items).toHaveLength(1);
+  });
 
-    const saved = await mutations["POST workplan"]();
-    expect(saved.status).toBe(200);
+  it("direct manager edits the plan in DRAFT", async () => {
+    seed("DRAFT");
+    as(USERS.manager);
+    expect((await mutations["POST technical-competencies"]()).status).toBe(200);
+    expect((await mutations["POST workplan"]()).status).toBe(200);
     expect(db.tables.workplan_items).toHaveLength(0);
+  });
+
+  it("refuses a rating code that is not on the scale before writing", async () => {
+    as(USERS.manager);
+    const res = await factorRatings.POST(req("POST", { ratings: [{ factor_id: ACTIVE_FACTORS[0].id, manager_rating_code: "A" }] }), ctx());
+    expect(res.status).toBe(422);
+    expect(db.tables.appraisal_factor_ratings[0].manager_rating_code).toBeNull();
   });
 
   it("direct manager reads without a hierarchy lookup", async () => {
@@ -200,14 +216,25 @@ describe("existing direct access is unchanged", () => {
     expect(mocks.chainCalls).toBe(0);
   });
 
-  it.each([["hr"], ["admin"]] as const)("%s reads and edits as before, without a hierarchy lookup", async (role) => {
-    as(USERS[role]);
+  it("hr reads everything without a hierarchy lookup but cannot edit the employee's plan", async () => {
+    as(USERS.hr);
     expect((await reads.workplan()).status).toBe(200);
     expect((await reads.factorRatings()).status).toBe(200);
     expect((await reads.technical()).status).toBe(200);
     expect((await audit.GET(req(), ctx())).status).toBe(200);
-    expect((await mutations["POST technical-competencies"]()).status).toBe(200);
+    seed("DRAFT");
+    expect((await mutations["POST technical-competencies"]()).status).toBe(403);
+    expect(db.tables.appraisal_technical_competencies).toHaveLength(1);
     expect(mocks.chainCalls).toBe(0);
+  });
+
+  it("admin without the hr role sees no appraisal content", async () => {
+    as(USERS.admin);
+    expect((await reads.workplan()).status).toBe(403);
+    expect((await reads.factorRatings()).status).toBe(403);
+    expect((await reads.technical()).status).toBe(403);
+    expect((await audit.GET(req(), ctx())).status).toBe(403);
+    expect(db.writes).toEqual([]);
   });
 
   it("an HR user who opens an appraisal with no workplan still gets one created, as before", async () => {

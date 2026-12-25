@@ -10,7 +10,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/auth", () => ({ getCurrentUser: mocks.getCurrentUser }));
 vi.mock("@/lib/dynamics-org-service", async (orig) => ({ ...(await orig<object>()), ...(await import("../helpers/fake-dynamics-org")).fakeDynamicsOrg }));
 vi.mock("@supabase/supabase-js", () => ({ createClient: mocks.createClient }));
-vi.mock("@/lib/appraisal-manager-access", () => ({
+vi.mock("@/lib/appraisal-manager-access", async (orig) => ({
+  ...(await orig<object>()),
   resolveManagerAccessForAppraisal: vi.fn(async ({ currentEmployeeId }: { currentEmployeeId: string | null }) => ({
     hasManagerAccess: currentEmployeeId === "mgr-1",
   })),
@@ -175,7 +176,8 @@ describe("formal Mid-Year creation", () => {
     fakeHr.error = new Error("Dataverse unavailable");
     const res = await create({ check_in_type: "MIDYEAR" });
     expect(res.status).toBe(500);
-    expect((await res.json()).error).toBe("Could not determine management track: HR lookup failed (Dataverse unavailable)");
+    // the cause is logged on the server; the response is generic
+    expect((await res.json()).error).toBe("Could not prepare the Mid-Year Review. Please try again.");
     expect(db.tables.check_ins).toEqual([]);
     expect(db.tables.check_in_competency_ratings).toEqual([]);
   });

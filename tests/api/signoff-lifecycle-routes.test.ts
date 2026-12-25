@@ -29,8 +29,11 @@ vi.mock("@/lib/adobe-sign", async (importOriginal) => ({
   downloadSignedPDF: mocks.downloadSignedPDF,
 }));
 vi.mock("@/lib/hrmis-approval-auth", () => ({ resolveDepartmentHeadSystemUserId: async () => "hod-1" }));
-vi.mock("@/lib/appraisal-manager-access", () => ({
-  resolveManagerAccessForAppraisal: async () => ({ hasManagerAccess: mocks.hasManagerAccess() }),
+vi.mock("@/lib/appraisal-manager-access", async (orig) => ({
+  ...(await orig<object>()),
+  resolveManagerAccessForAppraisal: async ({ currentEmployeeId }: { currentEmployeeId: string | null }) => ({
+    hasManagerAccess: currentEmployeeId === "mgr-1" && mocks.hasManagerAccess(),
+  }),
 }));
 vi.mock("@/lib/appraisal-test-bypass", () => ({ allowAppraisalTestBypass: () => false }));
 vi.mock("@/lib/notifications/create", () => ({ createNotificationForEmployeeId: async () => undefined }));
@@ -127,13 +130,14 @@ afterEach(() => {
 
 describe("workflow transition table", () => {
   it("allows MANAGER_REVIEW → PENDING_SIGNOFF (the sign-off submission) and still only HR_REVIEW or MANAGER_REVIEW out of PENDING_SIGNOFF", () => {
-    expect(VALID_TRANSITIONS.MANAGER_REVIEW).toEqual(["SELF_ASSESSMENT", "PENDING_SIGNOFF"]);
+    expect(VALID_TRANSITIONS.MANAGER_REVIEW).toEqual(["SELF_ASSESSMENT", "PENDING_SIGNOFF", "CANCELLED"]);
     expect(VALID_TRANSITIONS.PENDING_SIGNOFF).toEqual(["HR_REVIEW", "MANAGER_REVIEW"]);
   });
 
   it("refuses unauthorized jumps to HR_REVIEW", async () => {
     seed("MANAGER_REVIEW");
-    await expect(transitionStatus(db as never, "a-1", "HR_REVIEW", MANAGER.id)).rejects.toThrow(/Invalid appraisal status transition/);
+    const res = await transitionStatus(db as never, "a-1", "HR_REVIEW", MANAGER.id, undefined, { expectedFrom: "MANAGER_REVIEW" });
+    expect(res.code).toBe("INVALID_TRANSITION");
     expect(db.tables.appraisals[0].status).toBe("MANAGER_REVIEW");
   });
 
@@ -367,7 +371,8 @@ describe("legacy POST /signoff", () => {
     seed("PENDING_SIGNOFF", [openAgreement()]);
     mocks.getCurrentUser.mockResolvedValue(EMPLOYEE);
     const res = await legacySignoff(req({ role: "EMPLOYEE", stage: "PENDING_SIGNOFF" }), ctx);
-    expect(res.status).toBe(409);
+    expect(res.status).toBe(410);
+    expect((await res.json()).code).toBe("ENDPOINT_RETIRED");
     expect(db.tables.appraisal_signoffs).toHaveLength(0);
     expect(db.tables.appraisals[0].status).toBe("PENDING_SIGNOFF");
   });

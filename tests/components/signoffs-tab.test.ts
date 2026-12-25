@@ -390,7 +390,8 @@ describe("static guards", () => {
     const src = read("components/appraisal/SignoffsTab.tsx");
     expect(src).toContain("`/api/appraisals/${appraisalId}/signoff/submit`");
     expect(src).toContain("body: JSON.stringify({ managerComments: managerComments || undefined })");
-    expect(src).toContain("`/api/appraisals/${appraisalId}/signoff/status?showLeadership=");
+    expect(src).toContain("`/api/appraisals/${appraisalId}/signoff/status`");
+    expect(src).not.toContain("showLeadership=");
     expect(src).toContain("`/api/appraisals/${appraisalId}/check-adobe-status`");
     expect(src).toContain('if (status === "MANAGER_REVIEW") return "READY_TO_SUBMIT";');
     expect(src).toContain('const canSubmit = (isAppraisalManager || isHR) && status === "MANAGER_REVIEW";');

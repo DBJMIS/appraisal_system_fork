@@ -117,7 +117,8 @@ describe("completion-driven readiness (same wiring as AppraisalTabs)", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     await render(createElement(Harness));
-    expect(fetchMock).toHaveBeenCalledWith("/api/appraisals/a-1/completion?showLeadership=true", { cache: "no-store" });
+    // the server derives the management track from the appraisee; the client no longer sends it
+    expect(fetchMock).toHaveBeenCalledWith("/api/appraisals/a-1/completion", { cache: "no-store" });
     expect(container.textContent).toContain(BLOCKER);
     expect(button().disabled).toBe(true);
 
@@ -182,8 +183,8 @@ describe("no duplicated completion logic", () => {
     expect(missingWorkplanItemFields({ ...complete, weight: 0 })).toEqual(["Weighting"]);
 
     const items = [
-      { id: "1", ...complete },
-      { id: "2", ...complete, key_output: "" },
+      { id: "1", ...complete, weight: 60 },
+      { id: "2", ...complete, key_output: "", weight: 40 },
       { id: "3", ...complete, weight: 0 },
     ];
     const report = calcCompletion({

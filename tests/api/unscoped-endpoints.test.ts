@@ -19,7 +19,8 @@ vi.mock("@/lib/reporting-structure", () => ({
   getReportingStructureFromDynamics: mocks.getReportingStructureFromDynamics,
   getDirectReportsForEmployee: mocks.getDirectReportsForEmployee,
 }));
-vi.mock("@/lib/appraisal-manager-access", () => ({
+vi.mock("@/lib/appraisal-manager-access", async (orig) => ({
+  ...(await orig<object>()),
   resolveManagerAccessForAppraisal: mocks.resolveManagerAccessForAppraisal,
 }));
 

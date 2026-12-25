@@ -7,7 +7,8 @@ const mocks = vi.hoisted(() => ({ getCurrentUser: vi.fn(), createClient: vi.fn()
 vi.mock("@/lib/auth", () => ({ getCurrentUser: mocks.getCurrentUser }));
 vi.mock("@/lib/dynamics-org-service", async (orig) => ({ ...(await orig<object>()), ...(await import("../helpers/fake-dynamics-org")).fakeDynamicsOrg }));
 vi.mock("@supabase/supabase-js", () => ({ createClient: mocks.createClient }));
-vi.mock("@/lib/appraisal-manager-access", () => ({
+vi.mock("@/lib/appraisal-manager-access", async (orig) => ({
+  ...(await orig<object>()),
   resolveManagerAccessForAppraisal: vi.fn(async ({ currentEmployeeId }: { currentEmployeeId: string | null }) => ({
     isPrimaryManager: currentEmployeeId === "mgr-1",
     isDelegated: currentEmployeeId === "del-1",
@@ -138,7 +139,7 @@ describe("authorization matrix for formal Mid-Year actions", () => {
     { action: "EMPLOYEE_SUBMIT", state: "OPEN", allowed: ["EMPLOYEE"], body: employeeBody },
     { action: "MANAGER_RESPOND", state: "EMPLOYEE_SUBMITTED", allowed: ["MANAGER", "DELEGATE"], body: managerBody },
     { action: "MANAGER_COMPLETE", state: "EMPLOYEE_SUBMITTED", allowed: ["MANAGER", "DELEGATE"], body: managerBody },
-    { action: "CANCEL", state: "OPEN", allowed: ["MANAGER", "DELEGATE", "HR", "ADMIN"], body: (a) => ({ action: a }) },
+    { action: "CANCEL", state: "OPEN", allowed: ["MANAGER", "DELEGATE", "HR"], body: (a) => ({ action: a }) },
   ];
 
   for (const c of cases) {
@@ -173,7 +174,7 @@ describe("authorization matrix for formal Mid-Year actions", () => {
   it.each(ALL)("initiating a formal review: %s", async (actor) => {
     as(actor);
     const res = await create({ check_in_type: "MIDYEAR" });
-    expect(res.status).toBe(["MANAGER", "DELEGATE", "HR", "ADMIN"].includes(actor) ? 200 : 403);
+    expect(res.status).toBe(["MANAGER", "DELEGATE", "HR"].includes(actor) ? 200 : 403);
   });
 
   it("unauthenticated requests are rejected everywhere", async () => {
@@ -235,8 +236,9 @@ describe("field ownership", () => {
 
   it.each([
     ["EMPLOYEE", 200],
-    ["HR", 200],
-    ["ADMIN", 200],
+    // HR does not enter the employee's content; the admin role alone grants no appraisal access
+    ["HR", 403],
+    ["ADMIN", 403],
     ["MANAGER", 403],
     ["DELEGATE", 403],
     ["GM", 403],

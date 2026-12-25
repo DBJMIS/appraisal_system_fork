@@ -47,6 +47,13 @@ vi.mock("@/lib/dynamics-sync", () => ({
   createDataverseApiClient: async () => ({ get: async () => ({ data: { value: state.dynamicsRows } }) }),
 }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: () => fakeClient() }));
+vi.mock("@/lib/dynamics-org-service", async (orig) => ({
+  ...(await orig<object>()),
+  getEligibleEmployeesForAppraisal: async () => [
+    { xrm1_employeeid: "x-N", _xrm1_employee_user_id_value: "N", _dbjhr_divisions_value: "d1", _xrm1_manager_employee_id_value: "x-M" },
+    { xrm1_employeeid: "x-M", _xrm1_employee_user_id_value: "M", _dbjhr_divisions_value: "d1", _xrm1_manager_employee_id_value: null },
+  ],
+}));
 vi.mock("@supabase/supabase-js", () => ({ createClient: () => fakeClient() }));
 
 import { POST as runSync, GET as syncHistory } from "@/app/api/sync/employees/route";
@@ -288,13 +295,15 @@ describe("sync detail persistence", () => {
     expect(await res.json()).toEqual({ log: rows });
   });
 
-  it("create-missing clears new_employee_ids only and never touches details", async () => {
+  it("create-missing removes only the employees it handled from new_employee_ids and never touches details", async () => {
     state.getCurrentUser.mockResolvedValue(HR);
     state.handler = (q) => {
       if (q.table === "appraisal_cycles") return { data: { id: "cycle-1" }, error: null };
-      if (q.table === "employees") return { data: { employee_id: "N", division_id: "d1" }, error: null };
-      if (q.table === "appraisals") return op(q, "insert") ? { error: null } : { data: null, error: null };
-      if (q.table === "employee_sync_log") return op(q, "update") ? { error: null } : { data: { id: LOG_ID }, error: null };
+      if (q.table === "employees") return { data: [{ employee_id: "N" }, { employee_id: "M" }], error: null };
+      if (q.table === "appraisals") return op(q, "insert") ? { error: null } : { data: [], error: null };
+      if (q.table === "employee_sync_log") {
+        return op(q, "update") ? { error: null } : { data: { id: LOG_ID, new_employee_ids: ["N", "LATER"] }, error: null };
+      }
       return { data: null, error: null };
     };
     const res = await createMissing(
@@ -307,7 +316,7 @@ describe("sync detail persistence", () => {
     const logUpdates = state.queries
       .filter((q) => q.table === "employee_sync_log" && op(q, "update"))
       .map((q) => op(q, "update")![1][0]);
-    expect(logUpdates).toEqual([{ new_employee_ids: [] }]);
+    expect(logUpdates).toEqual([{ new_employee_ids: ["LATER"] }]);
   });
 });
 

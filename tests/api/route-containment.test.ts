@@ -27,6 +27,10 @@ vi.mock("@/lib/recommendation-engine", () => ({
 vi.mock("@supabase/supabase-js", () => ({
   createClient: mocks.createClient,
 }));
+vi.mock("@/lib/hrmis-approval-auth", () => ({ resolveDepartmentHeadSystemUserId: async () => null }));
+vi.mock("@/lib/appraisal-oversight", () => ({ hasOversightReadAccess: async () => false }));
+vi.mock("@/lib/appraisal-test-bypass", () => ({ allowAppraisalTestBypass: () => false }));
+import { FakeSupabase } from "../helpers/fake-supabase";
 
 import { PATCH as statusPATCH } from "@/app/api/appraisals/[id]/status/route";
 import { POST as generatePOST } from "@/app/api/cycles/[cycleId]/generate-appraisals/route";
@@ -109,50 +113,90 @@ describe("POST /api/cycles/[cycleId]/generate-appraisals", () => {
 
   it.each(ALLOWED)("allows %s", async (key) => {
     asUser(key);
-    mocks.generateAppraisalsForCycle.mockResolvedValue({ cycleName: "FY 2026", appraisalsCreated: 3 });
+    mocks.generateAppraisalsForCycle.mockResolvedValue({ cycleName: "FY 2026", appraisalsCreated: 3, createdWithoutSupervisor: ["emp-9"] });
     const res = await call();
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ cycle: "FY 2026", appraisals_created: 3 });
+    expect(await res.json()).toEqual({ cycle: "FY 2026", appraisals_created: 3, created_without_supervisor: ["emp-9"] });
     expect(mocks.generateAppraisalsForCycle).toHaveBeenCalledWith("cycle-1");
   });
 });
 
+/** Scoring tools are HR's: the admin role alone has no appraisal content, and nobody runs them on their own appraisal. */
+const SCORING_DENIED: [UserKey, number][] = [
+  ["unauthenticated", 401],
+  ["placeholder", 403],
+  ["employee", 403],
+  ["manager", 403],
+  ["gm", 403],
+  ["admin", 403],
+];
+const SCORING_ALLOWED: UserKey[] = ["hr"];
+
+function seedScoringAppraisal(employeeId = "emp-1") {
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://supabase.test");
+  vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "service-key");
+  mocks.createClient.mockReturnValue(
+    new FakeSupabase({
+      appraisals: [{ id: "a-1", employee_id: employeeId, manager_employee_id: "mgr-1", division_id: null, status: "HR_REVIEW" }],
+      appraisal_delegations: [],
+    })
+  );
+}
+
 describe("POST /api/appraisals/[id]/calculate-score", () => {
+  beforeEach(() => seedScoringAppraisal());
   const call = () =>
     calculateScorePOST(post("http://localhost/api/appraisals/a-1/calculate-score"), {
       params: Promise.resolve({ id: "a-1" }),
     });
 
-  it.each(DENIED)("rejects %s with %i", async (key, status) => {
+  it.each(SCORING_DENIED)("rejects %s with %i", async (key, status) => {
     asUser(key);
     const res = await call();
     expect(res.status).toBe(status);
     expect(mocks.calculateAppraisalScore).not.toHaveBeenCalled();
   });
 
-  it.each(ALLOWED)("allows %s", async (key) => {
+  it.each(SCORING_ALLOWED)("allows %s", async (key) => {
     asUser(key);
     mocks.calculateAppraisalScore.mockResolvedValue({ total: 80 });
     const res = await call();
     expect(res.status).toBe(200);
     expect(mocks.calculateAppraisalScore).toHaveBeenCalledWith("a-1");
   });
+
+  it("refuses HR on their own appraisal", async () => {
+    seedScoringAppraisal("hr-emp");
+    asUser("hr");
+    expect((await call()).status).toBe(403);
+    expect(mocks.calculateAppraisalScore).not.toHaveBeenCalled();
+  });
+
+  it("returns a generic error without engine details", async () => {
+    asUser("hr");
+    mocks.calculateAppraisalScore.mockRejectedValue(new Error("relation appraisal_section_scores does not exist"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const res = await call();
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: "Calculate score failed" });
+  });
 });
 
 describe("POST /api/appraisals/[id]/recommendation", () => {
+  beforeEach(() => seedScoringAppraisal());
   const call = () =>
     recommendationPOST(post("http://localhost/api/appraisals/a-1/recommendation"), {
       params: Promise.resolve({ id: "a-1" }),
     });
 
-  it.each(DENIED)("rejects %s with %i", async (key, status) => {
+  it.each(SCORING_DENIED)("rejects %s with %i", async (key, status) => {
     asUser(key);
     const res = await call();
     expect(res.status).toBe(status);
     expect(mocks.generateRecommendation).not.toHaveBeenCalled();
   });
 
-  it.each(ALLOWED)("allows %s", async (key) => {
+  it.each(SCORING_ALLOWED)("allows %s", async (key) => {
     asUser(key);
     mocks.generateRecommendation.mockResolvedValue({
       appraisalId: "a-1",

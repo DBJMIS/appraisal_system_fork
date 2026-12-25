@@ -10,7 +10,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/auth", () => ({ getCurrentUser: mocks.getCurrentUser }));
 vi.mock("@/lib/dynamics-org-service", async (orig) => ({ ...(await orig<object>()), ...(await import("../helpers/fake-dynamics-org")).fakeDynamicsOrg }));
 vi.mock("@supabase/supabase-js", () => ({ createClient: mocks.createClient }));
-vi.mock("@/lib/appraisal-manager-access", () => ({
+vi.mock("@/lib/appraisal-manager-access", async (orig) => ({
+  ...(await orig<object>()),
   resolveManagerAccessForAppraisal: vi.fn(async ({ currentEmployeeId }: { currentEmployeeId: string | null }) => ({
     hasManagerAccess: currentEmployeeId === "mgr-1",
   })),
@@ -32,7 +33,7 @@ type CycleSettings = Partial<{
   midyear_due_date: string | null;
 }>;
 
-function seed(cycle: CycleSettings = {}, checkIns: Record<string, unknown>[] = []) {
+function seed(cycle: CycleSettings = {}, checkIns: Record<string, unknown>[] = [], technical: Record<string, unknown>[] = [{ id: "t-1", appraisal_id: APPRAISAL_ID, name: "SQL", weight: 100, display_order: 1 }]) {
   db = new FakeSupabase({
     appraisals: [
       { id: APPRAISAL_ID, employee_id: "emp-1", manager_employee_id: "mgr-1", division_id: "d-1", cycle_id: "c-1", status: "IN_PROGRESS" },
@@ -47,6 +48,7 @@ function seed(cycle: CycleSettings = {}, checkIns: Record<string, unknown>[] = [
     check_ins: checkIns,
     check_in_responses: [],
     appraisal_audit: [],
+    appraisal_technical_competencies: technical,
   });
   mocks.createClient.mockReturnValue(db);
 }
@@ -131,6 +133,24 @@ describe("POST /api/appraisals/[id]/checkins — review mode", () => {
     const res = await post({ check_in_type: "MIDYEAR" });
     expect(res.status).toBe(200);
     expect(db.tables.check_ins[0]).toMatchObject({ review_mode: "FORMAL_SCORED", title: "Mid-Year Review – 2026" });
+  });
+
+  it("refuses a scored review for an appraisal without technical competencies and creates nothing", async () => {
+    seed({ ...ENABLED, midyear_scoring_enabled: true }, [], []);
+    const res = await post({ check_in_type: "MIDYEAR" });
+    expect(res.status).toBe(409);
+    const body = await res.json();
+    expect(body.code).toBe("MIDYEAR_TECHNICAL_MISSING");
+    expect(body.error).toMatch(/no technical competencies/);
+    expect(body.error).toMatch(/Nothing already entered is lost/);
+    expect(db.tables.check_ins).toEqual([]);
+  });
+
+  it("an unscored formal review does not need technical competencies", async () => {
+    seed(ENABLED, [], []);
+    const res = await post({ check_in_type: "MIDYEAR" });
+    expect(res.status).toBe(200);
+    expect(db.tables.check_ins[0]).toMatchObject({ review_mode: "FORMAL" });
   });
 
   it("uses the manager's due date when the cycle has none", async () => {

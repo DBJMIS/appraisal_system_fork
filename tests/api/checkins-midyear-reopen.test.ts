@@ -14,7 +14,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/auth", () => ({ getCurrentUser: mocks.getCurrentUser }));
 vi.mock("@/lib/dynamics-org-service", async (orig) => ({ ...(await orig<object>()), ...(await import("../helpers/fake-dynamics-org")).fakeDynamicsOrg }));
 vi.mock("@supabase/supabase-js", () => ({ createClient: mocks.createClient }));
-vi.mock("@/lib/appraisal-manager-access", () => ({
+vi.mock("@/lib/appraisal-manager-access", async (orig) => ({
+  ...(await orig<object>()),
   resolveManagerAccessForAppraisal: vi.fn(async ({ currentEmployeeId }: { currentEmployeeId: string | null }) => ({
     isPrimaryManager: currentEmployeeId === "mgr-1",
     isDelegated: false,
@@ -207,10 +208,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("who can reopen a completed Mid-Year Review", () => {
-  it.each([
-    ["HR", HR],
-    ["an administrator", ADMIN],
-  ])("%s can reopen it", async (_label, user) => {
+  it.each([["HR", HR]])("%s can reopen it", async (_label, user) => {
     seed();
     const id = await completedReview();
     const res = await reopen(id, user);
@@ -221,6 +219,7 @@ describe("who can reopen a completed Mid-Year Review", () => {
 
   it.each([
     ["the employee", EMPLOYEE, 403],
+    ["a system administrator without the HR role", ADMIN, 403],
     ["the employee's own manager", MANAGER, 403],
     ["an unrelated manager", { id: "u-mgr9", roles: ["manager"], employee_id: "mgr-9" }, 403],
     ["HR reviewing their own appraisal", { id: "u-hr-emp", roles: ["hr", "employee"], employee_id: "emp-1" }, 403],
@@ -683,7 +682,7 @@ describe("re-completion", () => {
   it("a second reopen creates revision 3 and preserves revisions 1 and 2", async () => {
     seed();
     const id = await revised(10);
-    expect((await reopen(id, ADMIN, "Second correction")).status).toBe(200);
+    expect((await reopen(id, HR, "Second correction")).status).toBe(200);
     expect(revisions().map((r) => [r.revision_number, r.previous_score_revision])).toEqual([
       [2, 1],
       [3, 2],

@@ -186,10 +186,11 @@ describe("direct manager view is unchanged", () => {
 describe("appraisal page wiring", () => {
   const page = read("app/appraisals/[id]/page.tsx");
 
-  it("allows oversight only as a fallback after the existing access check", () => {
-    expect(page).toContain("const directAccess = canAccessAppraisal(");
-    expect(page).toContain("const oversight = !directAccess && (await hasOversightReadAccess(user, appraisal));");
-    expect(page).toMatch(/if \(!directAccess && !oversight\) \{\s*notFound\(\);/);
+  it("decides access with the same relation model as the API routes", () => {
+    expect(page).toContain("const relation = user?.id ? await resolveAppraisalRelation(supabase, user, appraisal) : null;");
+    expect(page).toMatch(/if \(!relation \|\| !hasAnyAccess\(relation\)\) \{\s*notFound\(\);/);
+    expect(page).toContain("const oversight = isReadOnlyRelation(relation);");
+    expect(page).not.toContain("canAccessAppraisal(");
   });
 
   it("shows the neutral read-only banner and hides the completion bar for oversight", () => {
@@ -201,11 +202,30 @@ describe("appraisal page wiring", () => {
     expect(page).toContain("readOnly={oversight}");
   });
 
-  it("never grants manager, HR or head-of-department roles to an oversight viewer", () => {
-    expect(page).toMatch(/const isManager = !oversight &&/);
-    expect(page).toMatch(/const isHR = !oversight &&/);
-    expect(page).toMatch(/const isHOD =\s*!oversight &&/);
-    expect(page).toContain("isDelegated={!oversight && managerAccess.isDelegated}");
-    expect(page).toContain("isPrimaryManager={!oversight && managerAccess.isPrimaryManager}");
+  it("takes manager and HR flags from the relation, so hierarchy viewers never receive them", async () => {
+    expect(page).toContain("const isManager = relation.isPrimaryManager || relation.isDelegate;");
+    expect(page).toContain("const isHR = relation.isHr;");
+    expect(page).toContain("isDelegated={relation.isDelegate}");
+    expect(page).toContain("isPrimaryManager={relation.isPrimaryManager}");
+
+    const { appraisalPermissions, isReadOnlyRelation } = await import("@/lib/appraisal-access");
+    const none = {
+      isEmployee: false, isPrimaryManager: false, isDelegate: false, isHod: false, isGm: false,
+      isHr: false, isSystemAdmin: false, isOversight: false, testBypass: false, hierarchyResolved: true,
+    };
+    for (const viewer of [{ isHod: true }, { isGm: true }, { isOversight: true }]) {
+      const relation = { ...none, ...viewer };
+      expect(isReadOnlyRelation(relation)).toBe(true);
+      for (const status of ["DRAFT", "PENDING_APPROVAL", "SELF_ASSESSMENT", "MANAGER_REVIEW", "PENDING_SIGNOFF", "HR_REVIEW"]) {
+        const granted = Object.entries(appraisalPermissions(relation, status))
+          .filter(([, allowed]) => allowed)
+          .map(([action]) => action);
+        // the HOD signs in the sign-off chain: as a signer they may re-read Adobe's status and, when it is their turn,
+        // resend their own signing email (docs/workflow-control-matrix.md); neither changes appraisal content
+        const signerAction = (a: string) => a === "refresh_signoff" || a === "resend_signoff";
+        const readOnly = (a: string) => a.startsWith("view") || ("isHod" in viewer && signerAction(a));
+        expect(granted.every(readOnly), `${JSON.stringify(viewer)} ${status}: ${granted}`).toBe(true);
+      }
+    }
   });
 });

@@ -10,7 +10,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/auth", () => ({ getCurrentUser: mocks.getCurrentUser }));
 vi.mock("@/lib/dynamics-org-service", async (orig) => ({ ...(await orig<object>()), ...(await import("../helpers/fake-dynamics-org")).fakeDynamicsOrg }));
 vi.mock("@supabase/supabase-js", () => ({ createClient: mocks.createClient }));
-vi.mock("@/lib/appraisal-manager-access", () => ({
+vi.mock("@/lib/appraisal-manager-access", async (orig) => ({
+  ...(await orig<object>()),
   resolveManagerAccessForAppraisal: vi.fn(async ({ currentEmployeeId }: { currentEmployeeId: string | null }) => ({
     isPrimaryManager: currentEmployeeId === "mgr-1",
     isDelegated: currentEmployeeId === "del-1",
@@ -357,12 +358,13 @@ describe("role gates", () => {
     expect(checkInRow(id).status).toBe("CANCELLED");
   });
 
-  it("HR keeps the existing informal permissions", async () => {
+  it("HR completes informal check-ins but never submits for the employee", async () => {
     seed();
     await create({ title: "Q2", check_in_type: "QUARTERLY" });
     const id = db.tables.check_ins[0].id as string;
     as(HR);
-    expect((await patch(id, { action: "EMPLOYEE_SUBMIT", responses: [] })).status).toBe(200);
+    expect((await patch(id, { action: "EMPLOYEE_SUBMIT", responses: [] })).status).toBe(403);
+    db.tables.check_ins[0].status = "EMPLOYEE_SUBMITTED";
     expect((await patch(id, { action: "MANAGER_COMPLETE", responses: [] })).status).toBe(200);
   });
 });

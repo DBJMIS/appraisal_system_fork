@@ -35,8 +35,7 @@ function seed(isManagement: boolean, status = "SELF_ASSESSMENT") {
   });
 }
 
-const report = (db: FakeSupabase, options?: { showLeadershipParam?: boolean }) =>
-  fetchCompletionReport(db as unknown as SupabaseClient, APPRAISAL_ID, options);
+const report = (db: FakeSupabase) => fetchCompletionReport(db as unknown as SupabaseClient, APPRAISAL_ID);
 const leadership = (r: Awaited<ReturnType<typeof report>>) => r!.sections.find((s) => s.key === "leadership");
 
 beforeEach(() => fakeHr.reset());
@@ -65,10 +64,30 @@ describe("fetchCompletionReport management track", () => {
     expect(r!.canSubmit).toBe(true);
   });
 
-  it("a caller that already knows Leadership applies skips the HR lookup", async () => {
-    const r = await report(seed(false), { showLeadershipParam: true });
+  it("the track frozen at workplan approval wins over the live HR position, with no HR lookup", async () => {
+    const db = seed(false);
+    db.tables.appraisals[0].management_track = true;
+    const r = await report(db);
     expect(leadership(r)?.total).toBe(1);
     expect(fakeHr.calls).toEqual([]);
+
+    fakeHr.directReports["emp-1"] = 3;
+    db.tables.appraisals[0].management_track = false;
+    expect(leadership(await report(db))).toBeUndefined();
+  });
+
+  it("supervisor review needs the supervisor's own result for each objective, not the employee's", async () => {
+    const db = seed(false, "MANAGER_REVIEW");
+    for (const r of db.tables.appraisal_factor_ratings) r.manager_rating_code = "7";
+    db.tables.appraisal_technical_competencies[0].manager_rating = "7";
+    let r = await report(db);
+    expect(r!.blockers).toContain("Workplan: 1 objective(s) not yet verified by the supervisor");
+    expect(r!.canSubmit).toBe(false);
+
+    db.tables.workplan_items[0].mgr_result = 0;
+    r = await report(db);
+    expect(r!.blockers).toEqual([]);
+    expect(r!.canSubmit).toBe(true);
   });
 
   it("a failed Dynamics lookup is a controlled error, not a silent non-management result", async () => {

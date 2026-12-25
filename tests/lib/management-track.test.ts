@@ -60,10 +60,16 @@ describe("one management-track source", () => {
     }
   });
 
-  it("Mid-Year creation, annual completion and the PDF all use resolveManagementTrack", () => {
-    for (const file of ["app/api/appraisals/[id]/checkins/route.ts", "lib/appraisal-completion-report.ts", "lib/pdf/fetch-appraisal-pdf-data.ts"]) {
-      expect(read(file), file).toContain('import { resolveManagementTrack } from "@/lib/management-track";');
-      expect(read(file), file).toContain("await resolveManagementTrack(");
+  it("Mid-Year creation, annual completion, the PDF and the appraisal page all use the appraisal's frozen track", () => {
+    for (const file of [
+      "app/api/appraisals/[id]/checkins/route.ts",
+      "lib/appraisal-completion-report.ts",
+      "lib/pdf/fetch-appraisal-pdf-data.ts",
+      "app/appraisals/[id]/page.tsx",
+    ]) {
+      expect(read(file), file).toContain('import { resolveAppraisalManagementTrack } from "@/lib/management-track";');
+      expect(read(file), file).toContain("await resolveAppraisalManagementTrack(");
+      expect(read(file), file).not.toMatch(/\bresolveManagementTrack\(/);
     }
   });
 
@@ -71,7 +77,7 @@ describe("one management-track source", () => {
     expect(read("lib/management-track.ts")).toMatch(/import \{ getDirectReports, getEmployeeBySystemUserId \} from "@\/lib\/dynamics-org-service"/);
     expect(read("lib/reporting-structure.ts")).toMatch(/getEmployeeBySystemUserId\(systemUserId\)/);
     expect(read("lib/reporting-structure.ts")).toMatch(/getDirectReports\(emp\.xrm1_employeeid\)/);
-    expect(read("app/appraisals/[id]/page.tsx")).toContain("const showLeadership = appraisal.is_management || hasDirectReports;");
+    expect(read("app/appraisals/[id]/page.tsx")).not.toContain("hasDirectReports;");
   });
 
   it("stays out of modules that browser components import", () => {
