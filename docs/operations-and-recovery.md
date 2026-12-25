@@ -55,6 +55,7 @@ HR sees the open problems for the current cycle at **Admin, Appraisals, Workflow
 | `INACTIVE_EMPLOYEE_OPEN_APPRAISAL` | The employee is inactive in the employee table but the appraisal is open | HR confirms the departure. The appraisal and its history are kept; cancellation is switched off until HR confirms the policy |
 | `NO_TECHNICAL_COMPETENCIES` | The cycle scores the Mid-Year Review but the appraisal has no technical competency, so a scored Mid-Year could never be completed | Before approval: add competencies in Draft. After approval: **Reopen planning** (below) |
 | `MIDYEAR_WITHOUT_TECHNICAL` | A scored Mid-Year Review created before Batch 4 has no technical section and can never be completed | Cancel the Mid-Year Review (HR or the supervisor), then **Reopen planning**, add competencies, approve again and start a new Mid-Year Review. The cancelled review is kept |
+| `ANNUAL_SCORE_NO_TECHNICAL` | An approved appraisal (from Pending Approval to HR Review) has no technical competency, so no annual score can be calculated and sign-off will be refused | In Progress: **Reopen planning** and add one. Later stages: HR decides (scoring specification, question Q2). Nothing is scored with a guessed rule |
 | `AGREEMENT_OPEN_OUTSIDE_SIGNOFF` | An e-signature request is open while the appraisal is not awaiting signatures | Check it in Adobe Sign; cancel it there if obsolete; then **Sync with Adobe Sign** |
 | `AGREEMENT_OPEN_TOO_LONG` | Out for signature for more than 14 days | Remind the signers, or cancel and resend |
 
@@ -77,7 +78,12 @@ Both actions appear on the appraisal page only for HR, never on HR's own apprais
 | Someone else moved the appraisal (`STATUS_MISMATCH`) | 409 with the current status | Unchanged | Refresh the page |
 | HRMIS cannot confirm the management track at approval (`TRACK_UNAVAILABLE`) | 503 | The approval just recorded is withdrawn | Approve again later |
 | HRMIS names no head of department (`HOD_UNAVAILABLE`) | 422 before anything is sent | Still in Manager Review | HR corrects the HRMIS record |
-| Adobe fails to create the agreement | Error | Back in Manager Review, nothing open | Resend |
+| Adobe fails to create the agreement | Error | Back in Manager Review, nothing open; that attempt's FINAL superseded (`SIGNOFF_NOT_SENT`) | Resend |
+| Score incomplete at sign-off (`SCORE_INCOMPLETE`) | 422 listing what is missing | Still in Manager Review; nothing stored or sent | The supervisor completes the listed items |
+| FINAL score could not be stored (`SNAPSHOT_FAILED`) | 500 "nothing was sent" | Back in Manager Review; no agreement; `score_snapshot_not_stored` audited | Retry. If it persists, check that 0083 is applied and read the audit detail |
+| Assessment changed while sending (`INPUTS_CHANGED`) | 409 | Back in Manager Review; that attempt's FINAL superseded | Review and send again |
+| Agreement sent with a different score (`SCORE_SNAPSHOT_MISMATCH`) | 409 at HR completion | Unchanged (HR Review) | Usually an agreement sent by the pre-Batch 5 build (pre-flight D21): cancel and re-send. Never edit the link by hand |
+| Signer chain not satisfied (`SIGNER_CHAIN_INVALID`) | 409 at HR completion | Unchanged | Check the signers in Adobe Sign. If the wrong people signed, cancel the request and re-send |
 | Adobe unreachable during cancel | 502 | Unchanged | Retry (see e-signature scenario 3) |
 | Notification fails | Success | Transition kept | None; the failure is logged |
 
@@ -114,6 +120,16 @@ Both actions appear on the appraisal page only for HR, never on HR's own apprais
    - If the cancel lands first, the agreement can no longer be signed, and the local compare-and-set marks it cancelled exactly once.
    - **A completed agreement is never cancelled:** only `OUT_FOR_SIGNATURE` rows are withdrawn, and a signed agreement is completed, not withdrawn.
 5. **`PENDING_SIGNOFF` with no agreement at all** (for example, data from before Batch 2). This is handled as scenario 1. Pre-flight D8 counts these cases.
+
+### Score snapshot recovery
+
+The rules are in [Scoring specification](scoring-specification.md), section 8. FINAL snapshots are never deleted or edited. Recovery always means a new revision, never a repair of an old one.
+
+- **The score shown is wrong.** The supervisor's inputs are wrong: cancel the sign-off (or the employee disputes). The database supersedes the current FINAL in the same transaction (`SIGNOFF_WITHDRAWN`). Correct the inputs and send again, which writes the next revision.
+- **Scenarios 1 and 2 above (a crash during sending).** A FINAL revision may be current with no agreement. *Cancel sign-off* returns the appraisal, and the database supersedes that revision. Adobe events for an agreement that was never recorded answer `unknown_agreement` and can never complete the appraisal.
+- **A completed appraisal.** Its score is the current FINAL and is never recalculated, whatever later configuration changes. `COMPLETE` has no onward transition, and no tool edits a stored score. Correcting a completed appraisal needs an HR policy decision and a new, reviewed procedure. If such a procedure ever moves the appraisal back, the database supersedes the FINAL (`APPRAISAL_REOPENED`) and keeps it.
+- **Pre-flight D14** lists appraisals back before sign-off that still have a current FINAL (from before 0083). These rows are history; the next sign-off attempt supersedes them. Do not delete them.
+- **Management track backfill.** `GET /api/admin/management-track-backfill?cycleId=…[&includeHrmis=true]` (HR only) is a preview. It writes nothing and proposes a track only where the evidence agrees or the record was signed. The procedure is in the scoring specification.
 
 ### Webhook authentication and live verification
 

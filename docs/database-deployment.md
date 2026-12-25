@@ -19,7 +19,7 @@ Established from a read-only schema snapshot taken through the PostgREST API on 
 - `app_users.roles` exists as `text[]` although no migration created it before 0080 (added by hand). `app_users.role` is the `user_role` enum.
 - `employees.department_head_system_user_id` does not exist live. The application no longer reads it.
 
-The live database therefore appears to be at **0068**, with **0069-0082 pending**. The application in this repository needs all of them. Local replay of the full chain passing does **not** establish anything about the live database; every live statement here stays unverified until pre-flight runs there.
+The live database therefore appears to be at **0068**, with **0069-0083 pending**. The application in this repository needs all of them. Local replay of the full chain passing does **not** establish anything about the live database; every live statement here stays unverified until pre-flight runs there.
 
 ## Duplicate versions: 0049 and 0063
 
@@ -39,7 +39,7 @@ Both files of each pair were evidently applied, but `schema_migrations` can hold
 
 The destructive reset is preserved, for deliberate manual use only, as `supabase/admin/reset_appraisal_data.sql`. It refuses to run unless the session sets `app.confirm_destructive_reset` to the exact phrase in the file, runs as one block, and is not in the migration chain. The unguarded `supabase/scripts/purge_cycles_and_appraisals.sql` was removed.
 
-## Pending migrations (0069-0082)
+## Pending migrations (0069-0083)
 
 All of them are additive: no table, column or row is removed, except that 0074 and 0077 remove permissive policies and anon privileges.
 
@@ -59,6 +59,7 @@ All of them are additive: no table, column or row is removed, except that 0074 a
 | 0080 | `app_users.roles` brought into the chain | No-op where the column exists, as it does live |
 | 0081 | `admin_create_app_user`, `admin_update_app_user` (atomic user administration plus audit) | Needs 0080. Service role only |
 | 0082 | Workflow integrity (Batch 4): `transition_appraisal_status`, `appraisal_transition_allowed`, `reassign_appraisal_supervisor`; `appraisal_approvals.workplan_fingerprint`; `appraisals.management_track` and `management_track_frozen_at`; delegation expiry and revocation columns, with the one-row-per-appraisal constraint replaced by a partial unique index on active delegations; `appraisal_agreements.signer_chain`; EXECUTE on `approve_workplan`, `reject_workplan` and `submit_workplan_for_approval` revoked from anon and authenticated | Service role only. Adds nullable columns and functions; changes no existing row. See below |
+| 0083 | Score integrity (Batch 5): FINAL snapshot revisions (drops the 0075 single-revision check), `superseded_reason`, `calculation_rules`, `inputs_sha256`, `document_path`, `document_sha256`; triggers `guard_final_score_snapshot` (FINAL rows immutable except being superseded once) and `supersede_final_score_on_reopen`; `appraisal_agreements.score_snapshot_id`; `workplan_items.mgr_assessment`, `mgr_assessed_at`, `mgr_assessed_by` | Needs 0070, 0075 and 0082. Adds nullable columns and triggers; changes no existing row. See below |
 
 ### Migration 0082 (workflow integrity)
 
@@ -71,10 +72,27 @@ All of them are additive: no table, column or row is removed, except that 0074 a
   - **D17** (after 0082): appraisals past planning with no frozen management track.
 - **Management-track backfill (deployment requirement, not done).** Appraisals approved before 0082 have no frozen track. A one-off backfill, reviewed by HR, should set `management_track` from the live HRMIS resolution at the time of deployment, with an audit row per appraisal. Until then those appraisals behave as before (live resolution). This is a Batch 5 dependency because it affects scoring.
 - **Rollback.** Statements are in the file header. After dropping the functions, the new build answers 503 for every workflow action, so roll the application back first. Re-adding the old delegation constraint fails if any appraisal has more than one delegation row; in that case keep the partial index.
+- **Management-track backfill.** Batch 5 adds a read-only preview (`GET /api/admin/management-track-backfill`, HR only); nothing writes tracks yet. The procedure and the HR decision needed are in [Scoring specification](scoring-specification.md#management-track-backfill).
+
+### Migration 0083 (score integrity)
+
+- **Why the application needs it.** Sign-off writes a FINAL revision for every attempt and links it to the agreement (`score_snapshot_id`). The supervisor-result route records acceptance or override (`mgr_assessment`). Without 0083, a second sign-off attempt for the same appraisal fails the 0075 single-revision check (`SNAPSHOT_FAILED`, nothing sent), and supervisor results cannot be saved because the new columns are missing. **Apply 0083 before deploying the Batch 5 build.**
+- **What it does to existing data.** Nothing is rewritten or deleted. Existing FINAL rows (all revision 1) stay current and become immutable. Rows written before 0083 have no reproducibility columns; they keep their stored figures and are shown as stored.
+- **Triggers.**
+  - `guard_final_score_snapshot` rejects any change to a FINAL row except setting the superseded fields once (error `final_score_snapshot_immutable`).
+  - `supersede_final_score_on_reopen` supersedes the current FINAL when an appraisal moves back out of Pending Sign-off, HOD Review, HR Review or Complete, in the same transaction as the status change. The reason is `SIGNOFF_WITHDRAWN` from Pending Sign-off, otherwise `APPRAISAL_REOPENED`, by `system:workflow`. Other appraisals and MIDYEAR rows are untouched (replay-tested).
+- **Old builds.** The previously deployed build writes FINAL with revision 1 through an upsert. After 0083, that upsert can no longer overwrite an existing FINAL row, so an old build's resubmission after a dispute fails to store its score instead of silently replacing it. Deploy the new build promptly after 0083.
+- **Pre-flight.** A6-0083 reads "applied" afterwards. Review before deploying:
+  - **D14**: appraisals back in Manager Review (or earlier) that still have a current FINAL. Before 0083 this is every disputed or cancelled sign-off. The new build supersedes such a row on the next sign-off attempt; it is history, not an error. After 0083 the count should only fall.
+  - **D18**: open objectives with a result outside 0-100 or a negative raw figure. The new build refuses to score them; the supervisor must correct the figure.
+  - **D19**: workplans or competency rows past planning whose weights do not total 100. They are scored as a weighted average and flagged (HR question Q3).
+  - **D20**: appraisals in supervisor review or sign-off with no technical, core or productivity rows. **No official score can be calculated and sign-off is refused** until HR decides (question Q2). Resolve or communicate these before go-live.
+  - **D21** (after 0083): agreements awaiting signature with no snapshot link. These were sent by the old build; HR completion refuses them (`SCORE_SNAPSHOT_MISMATCH`) until they are cancelled and re-sent.
+- **Rollback.** The statements are in the file header. They are safe only while no FINAL revision 2 exists; check with `select count(*) from appraisal_score_snapshots where score_type = 'FINAL' and revision > 1;`. Superseded FINAL rows are history: never delete them to make a rollback possible. Fix forward instead.
 
 ### Compatibility with the application
 
-- **The new application requires every migration to 0082.** Without 0070-0078 the mid-year, snapshot and reminder features fail. Without 0081, user administration returns 503 ("User administration is unavailable until the database is updated"), and no unaudited change is made. Without 0082, every workflow action returns 503 and no status changes.
+- **The new application requires every migration to 0083.** Without 0070-0078 the mid-year, snapshot and reminder features fail. Without 0081, user administration returns 503 ("User administration is unavailable until the database is updated"), and no unaudited change is made. Without 0082, every workflow action returns 503 and no status changes. Without 0083, supervisor results cannot be saved and a second sign-off attempt cannot store its score, so nothing is sent.
 - **The application currently deployed must keep working while migrations are applied.** The additive migrations do not affect it. **0074 and 0077 remove anon access.** An older build that reads those tables from the browser with the anon key, or whose server falls back to the anon key when `SUPABASE_SERVICE_ROLE_KEY` is missing, would lose that access. Before applying 0074 and 0077, confirm `SUPABASE_SERVICE_ROLE_KEY` is set in the production Vercel environment. Then either apply them immediately before deploying the new build, or accept that workplan evidence counts in the old build show zero until the deployment.
 - **The new application never uses the anon key.** Its server fails closed without the service key (see [Production configuration](production-configuration.md)).
 
@@ -86,13 +104,13 @@ All of them are additive: no table, column or row is removed, except that 0074 a
    - Record the backup identifier and time, and confirm it is restorable, for example by restoring it to a scratch project.
 2. **Pre-flight before.** Run `supabase/preflight/preflight.sql` and save the output with the change record.
    - Any **FAIL** stops the deployment. Resolve it and run the pre-flight again.
-   - **Expected WARNs** before deployment: A3 (0069-0082 pending), A6-0069 to A6-0082 ("not applied yet"), B1 only if `roles` is absent (not the case live), B7 (0081 absent), and C2 (the open policies that 0077 removes).
-   - **Review every other WARN**, especially D8/D9 (sign-off inconsistencies, see [Operations and recovery](operations-and-recovery.md)), D11 (HR or admin users with empty `roles`), D13 (UAT personas and unmatched identities) and D16 (appraisals HR could not finalise after 0082).
+   - **Expected WARNs** before deployment: A3 (0069-0083 pending), A6-0069 to A6-0083 ("not applied yet"), B1 only if `roles` is absent (not the case live), B7 (0081 absent), and C2 (the open policies that 0077 removes).
+   - **Review every other WARN**, especially D8/D9 (sign-off inconsistencies, see [Operations and recovery](operations-and-recovery.md)), D11 (HR or admin users with empty `roles`), D13 (UAT personas and unmatched identities), D16 (appraisals HR could not finalise after 0082), and D14 and D18-D20 (scoring; see "Migration 0083" above).
 3. **Specific checks.**
    - D1 must be 0, or 0079 will stop.
    - D10 must be at least 1.
    - Confirm `SUPABASE_SERVICE_ROLE_KEY` is set in Vercel production before 0074/0077.
-4. **Apply 0069 to 0082 one at a time, in order.**
+4. **Apply 0069 to 0083 one at a time, in order.**
    - After each one, confirm it succeeded and that its A6 row now reads "applied".
    - If a migration fails, stop. Its transaction has rolled back and the earlier migrations stand; do not continue to later files.
    - If the history table is maintained by hand, record each version in `supabase_migrations.schema_migrations` as it is applied.
@@ -105,6 +123,8 @@ All of them are additive: no table, column or row is removed, except that 0074 a
    - one workflow action on a test appraisal (for example submitting a test workplan), which must succeed and appear in the audit trail; a 503 "workflow unavailable" means 0082 is missing;
    - the user administration list and one role change on a test account (it must appear in the audit trail);
    - `GET /api/admin/signoff-reconciliation` as HR;
+   - the Summary tab of a completed appraisal (its stored score, marked Official) and of an appraisal in progress (marked Provisional);
+   - `GET /api/admin/management-track-backfill?cycleId=…` as HR (read-only preview);
    - a manual reminder run with body `{ "dryRun": true }`, which previews without creating deliveries, emails or notifications.
 7. **Resume activity** and keep the pre-flight outputs and backup identifier with the change record.
 
@@ -117,6 +137,7 @@ All of them are additive: no table, column or row is removed, except that 0074 a
   - 0080: nothing to roll back where `roles` pre-existed (live). On a new installation only: `alter table public.app_users drop column roles;`
   - 0081: drop the four functions listed in the file header. User administration then returns 503 until the application is rolled back too.
   - 0082: the statements in the file header. Roll the application back first; the new build needs the functions.
+  - 0083: the statements in the file header, only while no FINAL revision 2 exists. Otherwise fix forward; superseded FINAL rows are history and are never deleted.
   - 0074 and 0077: re-creating the removed permissive policies would re-open the data to the anon key. **Do not do this**; fix forward instead.
   - 0069-0073, 0075, 0076, 0078: drop the added table, column or function only if it holds no rows written since deployment. Otherwise restore the backup.
 - **Full restore:** restore the step 1 backup and redeploy the previous build. Writes made after the backup are lost and must be reconciled from the application audit logs.
@@ -134,7 +155,8 @@ None of these objects is removed in this release. Each removal needs its own mig
 | `appraisal_summary`, `workplan_approval_queue` | views | No reader | None |
 | `user_signatures`, `workplan_change_requests`, `workplan_item_change_proposals`, `development_profiles`, `development_skills`, `career_aspirations` | tables | No reader or writer | Archive any rows (D15) |
 | `employees.department_head_system_user_id` | column | No longer read; absent live | Drop where present |
-| `appraisal_section_scores`, `appraisal_recommendations`, `appraisal_signoffs`, `rating_bands`, `recommendation_rules`, `appraisal_summary_data`, `cycle_review_types` | tables | Read by legacy scoring and reporting code still in use | **Retain** until scoring consolidation (Batch 4) removes the readers |
+| `appraisal_section_scores` | table | Its writer (the second engine) was retired in Batch 5 | **Retain permanently, read-only**: it is the official score of appraisals completed before score snapshots existed (`lib/official-scores.ts`, `LEGACY_SECTION_SCORES`) |
+| `appraisal_recommendations`, `appraisal_signoffs`, `rating_bands`, `recommendation_rules`, `appraisal_summary_data`, `cycle_review_types` | tables | Legacy scoring and reporting. `rating_bands` is not read; the grade thresholds are in `lib/summary-calc.ts`, and its ranges overlap (see the scoring specification) | **Retain** until the reporting decision (R-24) removes the remaining readers; archive first |
 | `reporting_lines` | table | No writer remains, but about eight readers do | Retain; HRMIS work decides whether a sync repopulates it or the readers move to `employees` |
 | `appraisal_delegations` | table | Delegation is repaired but stays behind its switch (Batch 4) | **Retain**: it holds delegation history |
 | `appraisal_timeline` | table | Duplicates the status rows in `appraisal_audit`; 0082 still writes both in one transaction | Retain until the HR activity feed reads `appraisal_audit` |
@@ -144,6 +166,7 @@ None of these objects is removed in this release. Each removal needs its own mig
 - `node scripts/db/replay-migrations.mjs` replays every migration on an empty PGlite database and reports each file.
 - `npm test` runs the replay suites, including:
   - `tests/db/migration-replay.test.ts`: the reconciliation, roles, 0079, 0080 and 0081 behaviour on new and existing installations;
-  - `tests/db/preflight.test.ts`: the pre-flight on a fully migrated database and on a 0068-era database with a migration history table.
+  - `tests/db/preflight.test.ts`: the pre-flight on a fully migrated database and on a 0068-era database with a migration history table, including WARN scenarios for D14 and D18-D21;
+  - the "score integrity (0083)" suite in `tests/db/migration-replay.test.ts`: FINAL immutability, revisions, the one-current index, supersession on every backwards move (and not on forward moves), the agreement link and the `mgr_assessment` check, on synthetic rows.
 - `tests/static/workflow-guards.test.ts` keeps the transition table in 0082 equal to `VALID_TRANSITIONS` and fails if any application file writes `appraisals.status` directly.
 - The in-memory test database (`tests/helpers/fake-supabase.ts`) mirrors `transition_appraisal_status` and `reassign_appraisal_supervisor` for route and end-to-end tests. It is a stand-in: the real functions are exercised only by the PGlite replay.

@@ -32,6 +32,19 @@ Batch 4 consolidated the workflow. The capability sections below keep the findin
 | 12. Notifications | Approve, return, recall, dispute, complete, reopen planning, reassignment and delegation notify the parties in-app (`lib/appraisal-notify.ts`); failures never reverse a transition | Template consolidation and in-app delivery without `app_users` (Batch 5) |
 | 14. Audit | Status changes, reassignment and their audit rows are atomic | Actor names for employees without `app_users`; timeline retirement |
 
+## Batch 5 status
+
+Batch 5 consolidated scoring. The definitive rules, the lifecycle and the HR questions are in [the scoring specification](scoring-specification.md).
+
+| Capability | Batch 5 change | Still open |
+| --- | --- | --- |
+| 6. Competencies | Rating labels from one module (`lib/rating-scale.ts`, equal to 0054); legend corrected | Label confirmation (Q9) **(P)** |
+| 7. Completion | An empty scored section blocks sign-off with a named blocker; `ANNUAL_SCORE_NO_TECHNICAL` exception; pre-flight D20 | Exemption or reweighting (Q2) **(P)** |
+| 8. Scoring | One engine (`calcSummary`, `summary-calc/v2`) and one KPI rule (`calcKpiResult`). The second engine, `recommendation-engine` and their routes are retired (410); the legacy summary page redirects. Supervisor results only, no fallback; missing means no points and no total; decimal-exact rounding; one display format | Floor, caps, DATE rule and thresholds await confirmation (Q1, Q4, Q6, Q7) **(P)** |
+| 9. Snapshots | FINAL revisions with reasons, immutable rows and supersession in the status transaction (0083); a failed snapshot blocks sign-off; agreement and PDF hash linked; rules and input fingerprint stored; reports read `lib/official-scores.ts` (OFFICIAL, AWAITING_FINALISATION or IN_PROGRESS) | 0083 live **(E)**; HR Review has no return route (R-B5-2) |
+| 11. Signatures | Provider completion must match the stored chain; finalisation re-checks the chain and the snapshot link | Live signer emails **(E)** |
+| 2. Supervisor relationships | The track is the same for every viewer and output; read-only backfill preview | Reviewed backfill and classification (Q10) **(P)** |
+
 ## 1. Authentication and identity
 
 - **Authoritative:**
@@ -136,6 +149,7 @@ Batch 4 consolidated the workflow. The capability sections below keep the findin
   - None has a UI caller since Batch 3 removed `SummarySection`. They are kept because `appraisal_section_scores` history is still read through `lib/official-scores.ts`.
 - **Conflicts:** described above **(L)**. The PDF's per-table rows recompute section scores inline; its headline uses `calcSummary`.
 - **Action:** retire `score-engine`, `calculate-score`, `recommendation-engine` and the routes together, keeping the read-only historical fallback. **Batch 4.** Scoring formulas themselves are out of scope.
+- **Batch 5 outcome:** done. See the Batch 5 status table above and [the scoring specification](scoring-specification.md).
 
 ## 9. Score snapshots
 
@@ -145,6 +159,7 @@ Batch 4 consolidated the workflow. The capability sections below keep the findin
   - A failure to write FINAL is logged and ignored **(L)**.
   - The employee dashboard strip reads `appraisal_section_scores` directly, so it shows no score for modern appraisals **(L)**.
 - **Action:** decide the FINAL lifecycle on withdrawal **(P)**; switch the dashboard strip to `loadOfficialScores`. **Batch 4.**
+- **Batch 5 outcome:** withdrawal supersedes the FINAL (0083 trigger), a failed write blocks sign-off, and the dashboard strip, history and HR review read the official-score interface.
 
 ## 10. Mid-year assessments
 
