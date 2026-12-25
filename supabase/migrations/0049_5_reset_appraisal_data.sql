@@ -1,49 +1,15 @@
--- --------------------------------------------------
--- RESET APPRAISAL DATA (run before 0050_annual_only_appraisal)
--- Removes all appraisal-related data so 0050 runs on empty tables.
--- --------------------------------------------------
+-- 0049_5: RETIRED. Intentionally performs no operation.
+--
+-- This file originally TRUNCATEd every appraisal, workplan, 360 feedback and cycle table so that
+-- 0050_annual_only_appraisal could run on empty tables. That one-off reset has already served its purpose,
+-- and on a new installation the tables are empty anyway, so the chain's resulting schema is unchanged.
+--
+-- The filename and version are kept so that recorded migration history stays valid: the Supabase CLI
+-- tracks migrations by version only and never re-executes a version it has recorded, so environments
+-- that already ran the reset are unaffected. Environments that never recorded it now run this no-op
+-- instead of wiping their data.
+--
+-- The original statements are preserved verbatim, behind an explicit confirmation guard, in
+-- supabase/admin/reset_appraisal_data.sql (not a migration; never run by the CLI).
 
--- Workplan children (reference workplans)
-TRUNCATE workplan_items CASCADE;
-TRUNCATE workplan_change_requests CASCADE;
-
--- Workplans (reference appraisals)
-TRUNCATE workplans CASCADE;
-
--- Appraisal children (reference appraisals)
-TRUNCATE appraisal_approvals CASCADE;
-TRUNCATE appraisal_signoffs CASCADE;
-TRUNCATE appraisal_timeline CASCADE;
-TRUNCATE appraisal_audit CASCADE;
-TRUNCATE appraisal_technical_competencies CASCADE;
-TRUNCATE appraisal_summary_data CASCADE;
-TRUNCATE appraisal_hr_recommendations CASCADE;
-TRUNCATE appraisal_section_scores CASCADE;
-TRUNCATE appraisal_recommendations CASCADE;
-TRUNCATE appraisal_factor_ratings CASCADE;
-
--- Tables that reference appraisals (if they exist)
-DO $$
-BEGIN
-  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'achievement_suggestions') THEN
-    TRUNCATE achievement_suggestions CASCADE;
-  END IF;
-  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'development_profile_snapshots') THEN
-    TRUNCATE development_profile_snapshots CASCADE;
-  END IF;
-  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'employee_development_profiles') THEN
-    TRUNCATE employee_development_profiles CASCADE;
-  END IF;
-END $$;
-
--- Appraisals
-TRUNCATE appraisals CASCADE;
-
--- Feedback cycles reference appraisal_cycles; truncate feedback_cycle and its children first
-TRUNCATE feedback_cycle CASCADE;
-
--- Cycle review types (reference appraisal_cycles)
-TRUNCATE cycle_review_types CASCADE;
-
--- Appraisal cycles
-TRUNCATE appraisal_cycles CASCADE;
+SELECT 1;

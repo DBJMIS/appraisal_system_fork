@@ -3,12 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createScratchDb, introspect, replayMigrations } from "@/scripts/db/replay-migrations.mjs";
 import { extractUsage } from "@/scripts/db/extract-app-schema-usage.mjs";
-import {
-  FUNCTION_REGISTER,
-  KNOWN_APP_SCHEMA_DRIFT,
-  KNOWN_REPLAY_FAILURES,
-  liveCompatibleTransform,
-} from "@/scripts/db/baseline-register.mjs";
+import { FUNCTION_REGISTER, KNOWN_APP_SCHEMA_DRIFT } from "@/scripts/db/baseline-register.mjs";
 import { APPRAISAL_STATUS } from "@/types/appraisal";
 
 type Replay = Awaited<ReturnType<typeof replayMigrations>>;
@@ -17,22 +12,20 @@ type Schema = Awaited<ReturnType<typeof introspect>>;
 const RESET_FILE = "0049_5_reset_appraisal_data.sql";
 const PGLITE_BOOT_TIMEOUT_MS = 60_000;
 
-let asIs: Replay;
+/** The chain exactly as committed, applied to an empty database. */
 let live: Replay;
 let liveSchema: Schema;
 let liveSchemaWithoutReset: Schema;
 
 beforeAll(async () => {
-  asIs = await replayMigrations();
-  live = await replayMigrations({ transform: liveCompatibleTransform });
+  live = await replayMigrations();
   liveSchema = await introspect(live.db);
-  const withoutReset = await replayMigrations({ transform: liveCompatibleTransform, exclude: [RESET_FILE] });
+  const withoutReset = await replayMigrations({ exclude: [RESET_FILE] });
   liveSchemaWithoutReset = await introspect(withoutReset.db);
   await withoutReset.db.close();
 }, 180_000);
 
 afterAll(async () => {
-  await asIs?.db.close();
   await live?.db.close();
 });
 
@@ -41,14 +34,14 @@ function columnsOf(schema: Schema, table: string): Set<string> {
 }
 
 describe("fresh replay of the migration chain", () => {
-  it("fails only in the registered files when replayed as-is", () => {
-    const failed = asIs.results.filter((r) => r.status === "failed").map((r) => r.file);
-    expect(failed).toEqual(Object.keys(KNOWN_REPLAY_FAILURES));
+  it("applies every file as committed, with no in-memory corrections", () => {
+    const failed = live.results.filter((r) => r.status !== "applied").map((r) => `${r.file}: ${r.error?.message ?? r.status}`);
+    expect(failed).toEqual([]);
   });
 
-  it("applies every file once user_roles exposes role as text, as in the live project", () => {
-    const failed = live.results.filter((r) => r.status !== "applied").map((r) => r.file);
-    expect(failed).toEqual([]);
+  it("exposes user_roles.role as text, as in the live project", () => {
+    const role = liveSchema.columns.find((c) => c.table_name === "user_roles" && c.column_name === "role");
+    expect(role?.data_type).toBe("text");
   });
 
   it("the reset migration contributes no schema objects", () => {
@@ -1086,6 +1079,161 @@ describe("one open agreement per appraisal (0079) on synthetic rows", () => {
     await live.db.query(`update appraisal_agreements set status = 'CANCELLED' where adobe_agreement_id = 'sig-5'`);
     await live.db.exec(MIGRATION);
     await expect(addAgreement("sig-6")).rejects.toThrow(/appraisal_agreements_one_open_per_appraisal/);
+  });
+});
+
+describe("app_users.roles reconciliation (0080)", () => {
+  const MIGRATION_0080 = fs.readFileSync(
+    path.join(process.cwd(), "supabase/migrations/0080_reconcile_app_users_roles.sql"),
+    "utf8"
+  );
+
+  it("new installations get roles as text[] NOT NULL, backfilled with admin or hr from the legacy role", async () => {
+    const col = liveSchema.columns.find((c) => c.table_name === "app_users" && c.column_name === "roles");
+    expect(col).toMatchObject({ data_type: "ARRAY", udt_name: "_text", is_nullable: "NO" });
+    const rows = await live.db.query<{ role: string; roles: string[] }>(`select role::text as role, roles from app_users`);
+    expect(rows.rows.length).toBeGreaterThan(0);
+    for (const r of rows.rows) expect(r.roles).toEqual(["admin", "hr"].includes(r.role) ? [r.role] : []);
+  });
+
+  it("changes nothing on an existing installation where the column was added by hand", async () => {
+    const existing = await replayMigrations({
+      exclude: ["0080_reconcile_app_users_roles.sql", "0081_atomic_app_user_admin.sql"],
+    });
+    try {
+      await existing.db.exec(`
+        alter table app_users add column roles text[];
+        update app_users set roles = '{}';
+        alter table app_users alter column roles set not null;
+        insert into app_users (aad_object_id, email, role, roles) values
+          ('live-1', 'legacy-hr@dbj.test', 'hr', '{}'),
+          ('live-2', 'explicit@dbj.test', 'individual', '{admin}');
+      `);
+      const snapshot = () =>
+        existing.db.query(`select email, role::text, roles, updated_at from app_users order by email`).then((r) => r.rows);
+      const before = await snapshot();
+      await existing.db.exec(MIGRATION_0080);
+      expect(await snapshot()).toEqual(before);
+      const meta = await existing.db.query<{ column_default: string | null }>(
+        `select column_default from information_schema.columns where table_name = 'app_users' and column_name = 'roles'`
+      );
+      expect(meta.rows[0].column_default).toBeNull();
+    } finally {
+      await existing.db.close();
+    }
+  }, 120_000);
+});
+
+describe("atomic user administration (0081)", () => {
+  const ACTOR = "00000000-0000-4000-8000-0000000000a1";
+  const OTHER_ADMIN = "00000000-0000-4000-8000-0000000000a2";
+  const TARGET = "00000000-0000-4000-8000-0000000000b1";
+  const user = (id: string) =>
+    live.db
+      .query<{ role: string; roles: string[]; is_active: boolean; display_name: string | null }>(
+        `select role::text as role, roles, is_active, display_name from app_users where id = $1`,
+        [id]
+      )
+      .then((r) => r.rows[0]);
+  const auditCount = (id: string) =>
+    live.db
+      .query<{ n: number }>(`select count(*)::int as n from audit_log where entity_type = 'app_user' and entity_id = $1`, [id])
+      .then((r) => r.rows[0].n);
+  const update = (actor: string, target: string, changes: Record<string, unknown>) =>
+    live.db.query<{ result: Record<string, unknown> }>(`select admin_update_app_user($1, $2, $3::jsonb) as result`, [
+      actor,
+      target,
+      JSON.stringify(changes),
+    ]);
+
+  beforeAll(async () => {
+    await live.db.exec(`
+      update app_users set is_active = false;
+      insert into app_users (id, aad_object_id, email, role, roles) values
+        ('${ACTOR}', 'atomic-actor', 'actor@dbj.test', 'admin', '{admin}'),
+        ('${OTHER_ADMIN}', 'atomic-other', 'other-admin@dbj.test', 'admin', '{admin}'),
+        ('${TARGET}', 'atomic-target', 'target@dbj.test', 'individual', '{}');
+    `);
+  });
+
+  it("applies a change and writes its audit row together", async () => {
+    const res = await update(ACTOR, TARGET, { roles: ["hr"], display_name: "  Target User " });
+    expect(res.rows[0].result).toMatchObject({ id: TARGET, role: "hr", roles: ["hr"], display_name: "Target User" });
+    expect(await user(TARGET)).toMatchObject({ role: "hr", roles: ["hr"], display_name: "Target User" });
+    const audit = await live.db.query<{ user_id: string; action: string; previous_data: { roles: string[] }; new_data: { roles: string[] } }>(
+      `select user_id, action, previous_data, new_data from audit_log where entity_id = $1`,
+      [TARGET]
+    );
+    expect(audit.rows).toEqual([
+      expect.objectContaining({ user_id: ACTOR, action: "update", previous_data: expect.objectContaining({ roles: [] }), new_data: expect.objectContaining({ roles: ["hr"] }) }),
+    ]);
+  });
+
+  it("leaves the user unchanged when the audit row cannot be written", async () => {
+    const before = await user(TARGET);
+    const audits = await auditCount(TARGET);
+    // audit_log.user_id references app_users, so an unknown actor makes the audit insert fail.
+    await expect(update("00000000-0000-4000-8000-00000000dead", TARGET, { is_active: false })).rejects.toThrow(/foreign key/);
+    expect(await user(TARGET)).toEqual(before);
+    expect(await auditCount(TARGET)).toBe(audits);
+  });
+
+  it("refuses to remove the last active admin and records nothing", async () => {
+    await update(ACTOR, OTHER_ADMIN, { roles: ["hr"] });
+    const audits = await auditCount(ACTOR);
+    await expect(update(OTHER_ADMIN, ACTOR, { is_active: false })).rejects.toThrow(/LAST_ACTIVE_ADMIN/);
+    expect(await user(ACTOR)).toMatchObject({ is_active: true, roles: ["admin"] });
+    expect(await auditCount(ACTOR)).toBe(audits);
+  });
+
+  it("reports an unknown user without writing anything", async () => {
+    await expect(update(ACTOR, "00000000-0000-4000-8000-00000000beef", { display_name: "x" })).rejects.toThrow(/APP_USER_NOT_FOUND/);
+  });
+
+  it("creates a user and its audit row together", async () => {
+    const res = await live.db.query<{ result: { id: string; email: string; role: string; roles: string[] } }>(
+      `select admin_create_app_user($1, $2::jsonb) as result`,
+      [ACTOR, JSON.stringify({ email: "  New.User@DBJ.test ", roles: ["hr"], employee_id: "" })]
+    );
+    const created = res.rows[0].result;
+    expect(created).toMatchObject({ email: "new.user@dbj.test", role: "hr", roles: ["hr"], employee_id: null });
+    expect(await auditCount(created.id)).toBe(1);
+  });
+
+  it("does not create a user when the audit row cannot be written", async () => {
+    await expect(
+      live.db.query(`select admin_create_app_user($1, $2::jsonb)`, [
+        "00000000-0000-4000-8000-00000000dead",
+        JSON.stringify({ email: "orphan@dbj.test", roles: [] }),
+      ])
+    ).rejects.toThrow(/foreign key/);
+    const rows = await live.db.query(`select 1 from app_users where email = 'orphan@dbj.test'`);
+    expect(rows.rows).toHaveLength(0);
+  });
+
+  it("is executable by the service role only", async () => {
+    const privs = await live.db.query<{ grantee: string; allowed: boolean }>(`
+      select r as grantee, has_function_privilege(r, 'public.admin_update_app_user(uuid, uuid, jsonb)', 'execute') as allowed
+      from unnest(array['anon', 'authenticated', 'service_role']) as r order by r`);
+    expect(privs.rows).toEqual([
+      { grantee: "anon", allowed: false },
+      { grantee: "authenticated", allowed: false },
+      { grantee: "service_role", allowed: true },
+    ]);
+  });
+});
+
+describe("retired reset script (supabase/admin/reset_appraisal_data.sql)", () => {
+  it("refuses to run without the session confirmation and leaves every row in place", async () => {
+    const script = fs.readFileSync(path.join(process.cwd(), "supabase/admin/reset_appraisal_data.sql"), "utf8");
+    const counts = () =>
+      live.db
+        .query(`select (select count(*) from appraisals) as a, (select count(*) from appraisal_cycles) as c`)
+        .then((r) => r.rows[0]);
+    const before = await counts();
+    expect(Number((before as { a: number }).a)).toBeGreaterThan(0);
+    await expect(live.db.exec(script)).rejects.toThrow(/reset_appraisal_data refused/);
+    expect(await counts()).toEqual(before);
   });
 });
 

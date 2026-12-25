@@ -4,7 +4,11 @@
  * so any new exception has to be added here deliberately.
  */
 
-/** Supabase versions shared by more than one file; schema_migrations can record only one file per version. */
+/**
+ * Supabase versions shared by more than one file; schema_migrations can record only one file per version.
+ * Renumbering either file changes recorded history, so it waits until the live schema_migrations table has
+ * been read (docs/database-deployment.md, "Duplicate versions").
+ */
 export const KNOWN_DUPLICATE_VERSIONS = {
   "0049": ["0049_360_manager_and_audit.sql", "0049_5_reset_appraisal_data.sql"],
   "0063": ["0063_appraisal_delegations.sql", "0063_employee_sync_log.sql"],
@@ -14,7 +18,6 @@ export const KNOWN_DUPLICATE_VERSIONS = {
 export const DESTRUCTIVE_ALLOWLIST = {
   "0019_workplan_dbj_schema.sql": { "drop column": "actual_result converted from text to numeric" },
   "0020_full_appraisal_workflow.sql": { "drop column": "appraisals.status converted from enum to text" },
-  "0049_5_reset_appraisal_data.sql": { truncate: "wipes all appraisal, workplan, 360 and cycle data; must leave the active chain" },
   "0050_annual_only_appraisal.sql": { "delete from": "deletes duplicate appraisals and non-annual cycle_review_types" },
   "0051_process_driven_workflow.sql": { "drop column": "appraisal_cycles.phase removed" },
   "0054_rating_scale_1_to_10.sql": { "delete from": "replaces A-E rating_scale and deletes A-E factor ratings" },
@@ -25,35 +28,39 @@ export const DESTRUCTIVE_ALLOWLIST = {
   },
 };
 
-/** Files that fail when the chain is replayed as-is on an empty database. */
-export const KNOWN_REPLAY_FAILURES = {
-  "0042_operational_plan.sql": "user_roles.role is the user_role enum, so the policy literal 'super_admin' is rejected",
-  "0043_workplan_objective_fks.sql": "depends on 0042 tables",
-  "0048_achieveit_plan_id.sql": "depends on 0042 tables",
+/**
+ * Administrative scripts kept outside the migration chain. Each must refuse to run without the named
+ * session confirmation, and none may be placed back under supabase/migrations.
+ */
+export const ADMIN_SCRIPTS = {
+  "reset_appraisal_data.sql": {
+    origin: "0049_5_reset_appraisal_data.sql (now a no-op migration)",
+    confirmation: "app.confirm_destructive_reset",
+  },
 };
 
 /**
- * In-memory correction that reproduces the live user_roles view (role exposed as text),
- * confirmed from live schema metadata. With it the whole chain applies.
+ * Corrections made to already-recorded migrations. The Supabase CLI tracks versions only and never re-runs a
+ * recorded version, so these change new installations and nothing else.
  */
-export function liveCompatibleTransform(file, sql) {
-  if (file === "0041_user_roles_view_for_operational_plan.sql") {
-    return sql.replace("role from app_users", "role::text as role from app_users");
-  }
-  return sql;
-}
-
-/** Columns the application references that the migration chain does not create. */
-export const KNOWN_APP_SCHEMA_DRIFT = {
-  "app_users.roles": "present in the live project as text[] NOT NULL; added outside the migration chain",
-  "workplan_items.task": "renamed to major_task in 0019; lib/workplan-copy.ts is legacy",
-  "workplan_items.output": "renamed to key_output in 0019; lib/workplan-copy.ts is legacy",
+export const HISTORICAL_MIGRATION_CORRECTIONS = {
+  "0041_user_roles_view_for_operational_plan.sql":
+    "user_roles.role exposed as text, as in the live project; the enum-typed view made 0042, 0043 and 0048 fail on new installations",
+  "0049_5_reset_appraisal_data.sql":
+    "TRUNCATE of 19 tables replaced by a no-op; original kept in supabase/admin/reset_appraisal_data.sql",
 };
 
-/** Objects the migrations create that the live project lacks (from live schema metadata; not asserted offline). */
+/** Columns the application references that the migration chain does not create. */
+export const KNOWN_APP_SCHEMA_DRIFT = {};
+
+/**
+ * Differences between the chain and the live project, from live schema metadata (2026-09-28).
+ * Not asserted offline; checked by supabase/preflight/preflight.sql.
+ */
 export const KNOWN_LIVE_DRIFT = {
-  "employees.department_head_system_user_id": "added by 0013 but absent live; lib/reporting-structure.ts select fails",
-  "user_roles.role": "text live, user_role enum in 0041",
+  "employees.department_head_system_user_id":
+    "added by 0013 but absent live; never populated by any sync; the application no longer reads it",
+  "app_users.roles": "added outside the chain live (text[] NOT NULL); 0080 adds it only where missing",
 };
 
 /**
@@ -76,8 +83,8 @@ export const FUNCTION_REGISTER = {
     note: "called by workplan/reject route; unreachable precondition and writes appraisal status 'workplan_draft' rejected by the status CHECK",
   },
   submit_workplan_for_approval: {
-    status: "legacy_referenced",
-    note: "called only by workplan/submit route (no UI caller); writes 'workplan_submitted', rejected by the status CHECK",
+    status: "dead",
+    note: "its only caller, the workplan/submit route, was retired in Batch 3; writes 'workplan_submitted', rejected by the status CHECK",
   },
   can_edit_workplan: { status: "dead", note: "no application, policy or trigger caller" },
   can_edit_assessment: { status: "dead", note: "no application, policy or trigger caller" },
@@ -103,4 +110,11 @@ export const FUNCTION_REGISTER = {
     status: "active",
     note: "0075: called by the check-in PATCH route (REOPEN); service_role only; reopens a COMPLETE formal review while IN_PROGRESS",
   },
+  admin_create_app_user: { status: "active", note: "0081: POST /api/admin/users; inserts app_users and audit_log atomically; service_role only" },
+  admin_update_app_user: {
+    status: "active",
+    note: "0081: PATCH /api/admin/users/[id]; update, last-admin rule and audit_log atomically; service_role only",
+  },
+  app_user_audit_row: { status: "active", note: "0081: helper for the audit_log row shape" },
+  app_user_legacy_role: { status: "active", note: "0081: mirrors lib/app-user-legacy-role.ts" },
 };

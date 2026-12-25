@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { listMigrations, SUPABASE_MIGRATION_PATTERN } from "@/scripts/db/replay-migrations.mjs";
-import { DESTRUCTIVE_ALLOWLIST, KNOWN_DUPLICATE_VERSIONS } from "@/scripts/db/baseline-register.mjs";
+import { ADMIN_SCRIPTS, DESTRUCTIVE_ALLOWLIST, KNOWN_DUPLICATE_VERSIONS } from "@/scripts/db/baseline-register.mjs";
 
 const migrations = listMigrations();
 
@@ -49,14 +51,42 @@ describe("destructive statements in active migrations", () => {
     expect(found).toEqual(expected);
   });
 
-  it("TRUNCATE appears only in the registered reset migration", () => {
+  it("no active migration truncates tables", () => {
     const truncating = Object.entries(found)
       .filter(([, kinds]) => kinds.includes("truncate"))
       .map(([file]) => file);
-    expect(truncating).toEqual(
-      Object.entries(DESTRUCTIVE_ALLOWLIST)
-        .filter(([, kinds]) => "truncate" in kinds)
-        .map(([file]) => file)
+    expect(truncating).toEqual([]);
+  });
+});
+
+describe("administrative scripts outside the chain", () => {
+  const adminDir = join(process.cwd(), "supabase", "admin");
+  const adminFiles = readdirSync(adminDir).filter((f) => f.endsWith(".sql")).sort();
+
+  it("every admin script is registered", () => {
+    expect(adminFiles).toEqual(Object.keys(ADMIN_SCRIPTS).sort());
+  });
+
+  it.each(Object.entries(ADMIN_SCRIPTS))("%s refuses to run without its session confirmation", (file, { confirmation }) => {
+    const sql = stripComments(readFileSync(join(adminDir, file), "utf8"));
+    const guard = sql.indexOf(`current_setting('${confirmation}', true)`);
+    const firstDestructive = Math.min(
+      ...Object.values(DESTRUCTIVE_PATTERNS).map((re) => {
+        const m = re.exec(sql);
+        return m ? m.index : Infinity;
+      })
     );
+    expect(guard).toBeGreaterThan(-1);
+    expect(guard).toBeLessThan(firstDestructive);
+    expect(sql).toMatch(/RAISE EXCEPTION/);
+  });
+
+  it("no admin script is also present as a migration", () => {
+    const migrationBodies = migrations.map((m) => stripComments(m.sql).replace(/\s+/g, " "));
+    for (const file of adminFiles) {
+      const body = stripComments(readFileSync(join(adminDir, file), "utf8")).replace(/\s+/g, " ");
+      const truncateLine = /TRUNCATE [a-z_]+ CASCADE;/i.exec(body)?.[0];
+      if (truncateLine) expect(migrationBodies.some((m) => m.includes(truncateLine))).toBe(false);
+    }
   });
 });
