@@ -88,12 +88,14 @@ export interface CreateAgreementParams {
   agreementName: string;
   /** Signers in signing order. Notifications reach the app through the account-level webhook registration. */
   signers: { email: string; name: string }[];
+  /** Stored by Adobe as externalId.id so an agreement the app failed to record can be traced to its appraisal. */
+  externalId?: string;
 }
 
 /** Create agreement with signers in the provided order. */
 export async function createAgreement(params: CreateAgreementParams): Promise<string> {
   const { base, key } = adobeConfig();
-  const { transientDocumentId, agreementName, signers } = params;
+  const { transientDocumentId, agreementName, signers, externalId } = params;
 
   const participantSetsInfo = signers.map((signer, idx) => ({
     order: idx + 1,
@@ -104,6 +106,7 @@ export async function createAgreement(params: CreateAgreementParams): Promise<st
   const body = {
     fileInfos: [{ transientDocumentId }],
     name: agreementName,
+    ...(externalId ? { externalId: { id: externalId } } : {}),
     participantSetsInfo,
     signatureType: "ESIGN",
     state: "IN_PROCESS",

@@ -160,6 +160,7 @@ describe("POST /signoff/submit — integrity", () => {
       "mgr@example.test",
       "hod@example.test",
     ]);
+    expect(mocks.createAgreement.mock.calls[0][0].externalId).toBe("a-1");
   });
 
   it("refuses a second submission while an agreement is open", async () => {

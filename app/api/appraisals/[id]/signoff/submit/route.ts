@@ -184,6 +184,7 @@ export async function POST(
         transientDocumentId: transientId,
         agreementName: `FY 2026 Annual Appraisal — ${emp.full_name ?? "Employee"}`,
         signers,
+        externalId: appraisalId,
       });
     } catch (startErr) {
       console.error("[signoff/submit] agreement could not be created", {
