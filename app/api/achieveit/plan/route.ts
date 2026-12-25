@@ -1,10 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireHrOrAdmin } from "@/lib/route-guards";
 
 /**
  * GET /api/achieveit/plan?skip=0&take=100
- * Fetches the plan export for ACHIEVEIT_PLAN_ID from env (avoids CORS, uses server env).
+ * Fetches the plan export for ACHIEVEIT_PLAN_ID from env (avoids CORS, uses server env). HR/admin only.
  */
 export async function GET(request: NextRequest) {
+  const guard = await requireHrOrAdmin();
+  if (!guard.ok) return guard.response;
+
   const planId = process.env.ACHIEVEIT_PLAN_ID;
   const apiKey = process.env.ACHIEVEIT_API_KEY;
 

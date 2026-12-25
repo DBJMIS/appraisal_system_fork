@@ -5,7 +5,8 @@ import { authOptions } from "@/lib/auth-options";
 
 /**
  * Authentication layer.
- * Uses NextAuth session (Azure AD) when signed in; falls back to SEED_USER_EMAIL then placeholder.
+ * Uses NextAuth session (Azure AD / UAT) when signed in. SEED_USER_EMAIL is honoured only in local
+ * development; otherwise no session means no user (null).
  */
 
 export interface AuthUser {
@@ -26,7 +27,7 @@ export interface AuthUser {
   source?: "app_users" | "employees";
 }
 
-/** Default placeholder user when no seed user is configured. */
+/** Legacy placeholder identity; getCurrentUser no longer returns it, but callers still reject it defensively. */
 const PLACEHOLDER_USER: AuthUser = {
   id: "placeholder-user-id",
   email: "user@company.com",
@@ -73,14 +74,13 @@ export async function getCurrentUser(): Promise<AuthUser | null> {
       }
     | undefined;
   const sessionEmail = session?.user?.email?.trim();
-  const seedEmail = process.env.SEED_USER_EMAIL?.trim();
-  const email = sessionEmail ?? seedEmail;
-  if (!email) return PLACEHOLDER_USER;
+  const seedEmail =
+    process.env.NODE_ENV === "development" ? process.env.SEED_USER_EMAIL?.trim() || undefined : undefined;
+  const email = sessionEmail || seedEmail;
+  if (!email) return null;
 
   const supabase = getSupabaseService();
-  if (!supabase) {
-    return session?.user ? null : PLACEHOLDER_USER;
-  }
+  if (!supabase) return null;
 
   const { data: row, error } = await supabase
     .from("app_users")
@@ -165,7 +165,7 @@ export async function getCurrentUser(): Promise<AuthUser | null> {
     };
   }
 
-  return PLACEHOLDER_USER;
+  return null;
 }
 
 /**
@@ -181,12 +181,4 @@ export async function signIn(): Promise<{ success: boolean; error?: string }> {
  */
 export async function signOut(): Promise<void> {
   // TODO: Clear Entra ID session and redirect to logout endpoint
-}
-
-/**
- * Check if the current session is authenticated (placeholder).
- */
-export function isAuthenticated(): boolean {
-  // TODO: Validate real session (e.g. JWT from Entra ID)
-  return true;
 }

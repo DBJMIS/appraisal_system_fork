@@ -467,7 +467,9 @@ export default async function FeedbackPage() {
       ];
       if (teamMemberIds.length === 0) continue;
 
-      const teamPayload = await buildCycleResultsForEmployees(supabase, c.id, teamMemberIds);
+      const teamPayload = await buildCycleResultsForEmployees(supabase, c.id, teamMemberIds, {
+        viewerEmployeeId: employeeId,
+      });
       const resultByEmp = new Map(teamPayload.results.map((r) => [r.employee_id, r]));
 
       const { data: revRows } = await supabase

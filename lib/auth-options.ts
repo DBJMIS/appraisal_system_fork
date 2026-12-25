@@ -8,6 +8,7 @@ import {
   isUatCredentialsEnabled,
   type UatAuthorizedUser,
 } from "@/lib/uat-credentials";
+import { sessionMaxAgeSeconds } from "@/lib/session-config";
 
 function getSupabaseService() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -33,6 +34,7 @@ export const authOptions: NextAuthOptions = {
     ...(isUatCredentialsEnabled() ? [createUatCredentialsProvider()] : []),
   ],
   secret: process.env.NEXTAUTH_SECRET,
+  session: { strategy: "jwt", maxAge: sessionMaxAgeSeconds() },
   callbacks: {
     async jwt({ token, account, profile, user }) {
       // Optional UAT path — skipped entirely when ENABLE_UAT_CREDENTIALS is not set.

@@ -4,6 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 import { notFound } from "next/navigation";
 import { ensureParticipantIfLeader } from "@/lib/feedback-ensure-participant";
 import { avatarAccent } from "@/lib/avatar-accent";
+import { anonymousGroupBelowThreshold, isAnonymousReviewerType } from "@/lib/feedback-cycle-results";
 
 function getSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -159,6 +160,12 @@ export default async function FeedbackCyclePage({
   const peerAvg = avg(byTypeScores.PEER ?? []);
   const directAvg = avg(byTypeScores.DIRECT_REPORT ?? []);
   const weightedOverall = (() => {
+    if (
+      anonymousGroupBelowThreshold(byTypeScores.PEER?.length ?? 0) ||
+      anonymousGroupBelowThreshold(byTypeScores.DIRECT_REPORT?.length ?? 0)
+    ) {
+      return null;
+    }
     let total = 0;
     let used = 0;
     if (managerAvg != null) {
@@ -195,17 +202,18 @@ export default async function FeedbackCyclePage({
     }));
   }
 
-  // When closed, get reviewer names (all others — anonymity lifted)
+  // When closed, name the manager reviewer only; peers and direct reports stay anonymous permanently.
+  const namedReviewers = others.filter((r) => !isAnonymousReviewerType(r.reviewer_type as string));
   let nameByReviewerId = new Map<string, string>();
   let departmentByReviewerId = new Map<string, string | null>();
-  if (cycle.status === "Closed" && others.length > 0) {
-    const empIds = others.map((r) => r.reviewer_employee_id);
+  if (cycle.status === "Closed" && namedReviewers.length > 0) {
+    const empIds = namedReviewers.map((r) => r.reviewer_employee_id);
     const { data: employees } = await supabase
       .from("employees")
       .select("employee_id, full_name, department_name")
       .in("employee_id", empIds);
     const byEmpId = new Map((employees ?? []).map((e) => [e.employee_id, e]));
-    others.forEach((r) => {
+    namedReviewers.forEach((r) => {
       const emp = byEmpId.get(r.reviewer_employee_id);
       nameByReviewerId.set(r.id, emp?.full_name ?? r.reviewer_employee_id);
       departmentByReviewerId.set(r.id, emp?.department_name ?? null);
@@ -220,14 +228,14 @@ export default async function FeedbackCyclePage({
       }
     : null;
 
-  // Show all assigned reviewers in table (anonymous when active, names when closed)
+  // Individual peer / direct-report scores are never shown; only the manager row is attributable.
   const reviewersForTable: ReviewerForCycle[] = others.map((r) => ({
     id: r.id,
     name: nameByReviewerId.get(r.id) ?? "",
     department: departmentByReviewerId.get(r.id) ?? null,
     reviewType: (r.reviewer_type as string) ?? "—",
     status: r.status === "Submitted" ? (cycle.status === "Closed" ? "COMPLETED" : "SUBMITTED") : "PENDING",
-    score: scoreByReviewerId.get(r.id) ?? null,
+    score: isAnonymousReviewerType(r.reviewer_type as string) ? null : scoreByReviewerId.get(r.id) ?? null,
   }));
 
   const allForKpi = allReviewers.map((r) => ({
@@ -336,15 +344,13 @@ export default async function FeedbackCyclePage({
       <div className="bg-white border border-ds-border rounded-ds-panel overflow-hidden">
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-ds-border bg-ds-surface">
           <p className="text-[10px] font-semibold uppercase tracking-[.07em] text-ds-text-secondary">Reviewers</p>
-          {isActive && (
-            <div className="flex items-center gap-1.5">
-              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#646f79" strokeWidth="2">
-                <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-                <path d="M7 11V7a5 5 0 0110 0v4" />
-              </svg>
-              <span className="text-[10px] text-ds-text-secondary">Reviewer names are hidden until the cycle closes</span>
-            </div>
-          )}
+          <div className="flex items-center gap-1.5">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#646f79" strokeWidth="2">
+              <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+              <path d="M7 11V7a5 5 0 0110 0v4" />
+            </svg>
+            <span className="text-[10px] text-ds-text-secondary">Peer and direct report reviewers remain anonymous</span>
+          </div>
         </div>
         <table className="w-full border-collapse">
           <thead>
@@ -377,12 +383,13 @@ export default async function FeedbackCyclePage({
                 .slice(0, i + 1)
                 .filter((r) => r.reviewType === reviewer.reviewType).length;
               const anonymousLabel = `${capitalize(reviewer.reviewType)} reviewer ${sameTypeIndex}`;
+              const showIdentity = !isActive && !isAnonymousReviewerType(reviewer.reviewType) && !!reviewer.name;
 
               return (
                 <tr key={reviewer.id} className="border-t border-ds-border hover:bg-ds-surface transition-colors">
                   <td className="px-5 py-3.5">
                     <div className="flex items-center gap-2.5">
-                      {isActive ? (
+                      {!showIdentity ? (
                         <div className="w-8 h-8 rounded-full bg-ds-surface border border-ds-border flex items-center justify-center flex-shrink-0">
                           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#646f79" strokeWidth="2">
                             <path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2" />
@@ -399,9 +406,9 @@ export default async function FeedbackCyclePage({
                       )}
                       <div>
                         <p className="text-[12px] font-semibold text-ds-text-primary">
-                          {isActive ? anonymousLabel : reviewer.name}
+                          {showIdentity ? reviewer.name : anonymousLabel}
                         </p>
-                        {!isActive && reviewer.department && (
+                        {showIdentity && reviewer.department && (
                           <p className="text-[10px] text-ds-text-secondary mt-0.5">{reviewer.department}</p>
                         )}
                       </div>

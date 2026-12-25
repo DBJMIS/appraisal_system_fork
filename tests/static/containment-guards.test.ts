@@ -43,6 +43,18 @@ describe("containment regression guards", () => {
     expect(v2!.text).not.toMatch(/console\.log\([^)]*participantUserEmail/);
   });
 
+  it("serves only image and icon assets from public/ (no pages or scripts that could embed credentials)", () => {
+    const publicFiles = readdirSync(join(ROOT, "public"), { recursive: true }) as string[];
+    const offenders = publicFiles.filter((f) => /\.[a-z0-9]+$/i.test(f) && !/\.(ico|png|jpe?g|gif|svg|webp)$/i.test(f));
+    expect(offenders).toEqual([]);
+  });
+
+  it("never compares a GM's division without checking it is set (null === null would match)", () => {
+    const unguarded = /includes\("gm"\)\s*&&\s*[\w.?]*division_id\s*===/;
+    const offenders = files.filter((f) => unguarded.test(f.text)).map((f) => f.path);
+    expect(offenders).toEqual([]);
+  });
+
   it("does not log the delegation request body", () => {
     const delegation = files.find((f) => f.path === "app/api/appraisals/[id]/delegation/route.ts");
     expect(delegation).toBeDefined();

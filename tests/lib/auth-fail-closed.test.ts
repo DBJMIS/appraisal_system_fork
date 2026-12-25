@@ -66,3 +66,46 @@ describe("getCurrentUser Supabase credentials", () => {
     expect(user?.roles).toEqual(["hr"]);
   });
 });
+
+describe("getCurrentUser without a session", () => {
+  const seedRow = {
+    id: "seed-admin",
+    email: "seed@dbj.test",
+    display_name: "Seed",
+    role: null,
+    roles: ["admin"],
+    employee_id: null,
+    division_id: null,
+  };
+
+  beforeEach(() => {
+    mocks.getServerSession.mockResolvedValue(null);
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "service-role-key");
+    mocks.createClient.mockReturnValue(fakeAppUsersClient(seedRow));
+  });
+
+  it("returns null (never a placeholder user) when nobody is signed in", async () => {
+    expect(await getCurrentUser()).toBeNull();
+  });
+
+  it.each(["production", "test"])("ignores SEED_USER_EMAIL when NODE_ENV is %s", async (env) => {
+    vi.stubEnv("NODE_ENV", env);
+    vi.stubEnv("SEED_USER_EMAIL", "seed@dbj.test");
+    expect(await getCurrentUser()).toBeNull();
+    expect(mocks.createClient).not.toHaveBeenCalled();
+  });
+
+  it("honours SEED_USER_EMAIL in local development only", async () => {
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("SEED_USER_EMAIL", "seed@dbj.test");
+    const user = await getCurrentUser();
+    expect(user?.id).toBe("seed-admin");
+  });
+
+  it("returns null when the seed email has no active app_users row", async () => {
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("SEED_USER_EMAIL", "nobody@dbj.test");
+    mocks.createClient.mockReturnValue(fakeAppUsersClient(null));
+    expect(await getCurrentUser()).toBeNull();
+  });
+});

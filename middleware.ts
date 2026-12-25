@@ -2,6 +2,14 @@ import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import { getToken } from "next-auth/jwt";
 
+/** Public static files (public/ and Next metadata files). Never applied under /api. */
+const STATIC_ASSET_PATH = /\.(?:ico|png|jpe?g|gif|svg|webp|avif|woff2?|ttf|otf|txt|xml|webmanifest)$/i;
+
+function isStaticAsset(pathname: string): boolean {
+  if (pathname === "/api" || pathname.startsWith("/api/")) return false;
+  return STATIC_ASSET_PATH.test(pathname);
+}
+
 /**
  * Protect app routes: redirect to sign-in when there is no session.
  * After sign-in, user is sent back via callbackUrl so the server will have the session cookie.
@@ -11,10 +19,8 @@ export async function middleware(req: NextRequest) {
 
   const isAuthRoute = pathname.startsWith("/api/auth") || pathname === "/login";
   const isWebhookRoute = pathname.startsWith("/api/webhooks/adobe-sign");
-  const isPublic =
-    pathname.startsWith("/_next") ||
-    pathname.startsWith("/favicon") ||
-    pathname.includes(".");
+  const isPublic = pathname.startsWith("/_next") || pathname.startsWith("/favicon") || isStaticAsset(pathname);
+  // Development-only page (404s elsewhere); relies on SEED_USER_EMAIL rather than a session.
   const isReportingTest = pathname === "/reporting-test";
   // Vercel Cron has no session; the route itself requires CRON_SECRET (or an HR/Admin session for manual POST).
   const isScheduledJobRoute = pathname === "/api/cron/appraisal-reminders";
@@ -25,7 +31,8 @@ export async function middleware(req: NextRequest) {
 
   const secret = process.env.NEXTAUTH_SECRET;
   if (!secret) {
-    return NextResponse.next();
+    console.error("[middleware] NEXTAUTH_SECRET is not configured; refusing request");
+    return new NextResponse("Authentication is not configured.", { status: 503 });
   }
 
   const token = await getToken({
@@ -69,8 +76,9 @@ export const config = {
      * - api/webhooks/adobe-sign* (Adobe Sign webhook verification/callback)
      * - login
      * - _next (Next.js)
-     * - static files
+     * Paths containing a dot are NOT excluded here: static files are allowed by extension inside
+     * the middleware so that dotted API/page paths still require a session.
      */
-    "/((?!api/auth|api/webhooks/adobe-sign|login|_next/static|_next/image|favicon.ico|.*\\.).*)",
+    "/((?!api/auth|api/webhooks/adobe-sign|login|_next/static|_next/image|favicon.ico).*)",
   ],
 };

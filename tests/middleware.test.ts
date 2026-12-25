@@ -49,10 +49,47 @@ describe("middleware: appraisal reminder cron route", () => {
     expect(redirectedTo(res)).toBe("/login");
   });
 
-  it("the matcher is unchanged, so the bypass is the exact-path check only", () => {
+  it("the matcher has no cron or dotted-path exclusion, so the bypass is the exact-path check only", () => {
     expect(config.matcher).toEqual([
-      "/((?!api/auth|api/webhooks/adobe-sign|login|_next/static|_next/image|favicon.ico|.*\\.).*)",
+      "/((?!api/auth|api/webhooks/adobe-sign|login|_next/static|_next/image|favicon.ico).*)",
     ]);
+  });
+});
+
+describe("middleware: fail closed", () => {
+  it.each(["/dashboard", "/api/appraisals/a-1/status"])(
+    "refuses %s with 503 when NEXTAUTH_SECRET is missing instead of letting it through",
+    async (path) => {
+      vi.stubEnv("NEXTAUTH_SECRET", "");
+      const res = await middleware(req(path));
+      expect(res.status).toBe(503);
+      expect(passedThrough(res)).toBe(false);
+      expect(getToken).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([
+    "/api/appraisals/a.b/status",
+    "/api/admin/users.json",
+    "/api/achieveit/plan.png",
+    "/appraisals/a.1",
+    "/employees/jane.doe",
+  ])("requires a session for the dotted path %s", async (path) => {
+    const res = await middleware(req(path));
+    expect(redirectedTo(res)).toBe("/login");
+  });
+
+  it.each(["/bg1.jpg", "/brand/dbj-ascend-mark.png", "/favicon.ico", "/robots.txt"])(
+    "serves the static asset %s without a session",
+    async (path) => {
+      const res = await middleware(req(path));
+      expect(passedThrough(res)).toBe(true);
+    }
+  );
+
+  it.each(["/achieveit-api-tester.html", "/anything.js"])("does not treat %s as a public asset", async (path) => {
+    const res = await middleware(req(path));
+    expect(redirectedTo(res)).toBe("/login");
   });
 });
 

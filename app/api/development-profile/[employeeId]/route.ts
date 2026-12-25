@@ -169,11 +169,14 @@ export async function GET(
       };
     }
 
-    const { data: draftRow } = await supabase
-      .from("eq_drafts")
-      .select("responses, last_page, updated_at")
-      .eq("employee_id", employeeId)
-      .maybeSingle();
+    // An in-progress EQ questionnaire is private to the employee; managers and HR see only the submitted result.
+    const { data: draftRow } = isOwn
+      ? await supabase
+          .from("eq_drafts")
+          .select("responses, last_page, updated_at")
+          .eq("employee_id", employeeId)
+          .maybeSingle()
+      : { data: null };
 
     if (draftRow) {
       eqDraft = {

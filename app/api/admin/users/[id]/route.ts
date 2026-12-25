@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { getCurrentUser } from "@/lib/auth";
+import { requireAdmin } from "@/lib/route-guards";
 import { legacyRoleForRoles } from "@/lib/app-user-legacy-role";
+import { appUserIsActiveAdmin, countOtherActiveAdmins, recordAppUserAudit } from "@/lib/app-user-audit";
 
 function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -10,28 +11,22 @@ function getSupabaseAdmin() {
   return createClient(url, key);
 }
 
-async function requireHrAdmin() {
-  const user = await getCurrentUser();
-  if (!user?.roles?.length) return null;
-  const isAdmin = user.roles.some((r) => r === "hr" || r === "admin");
-  return isAdmin ? user : null;
-}
-
 const ALLOWED_ROLES = ["admin", "hr"] as const;
+const AUDITED_FIELDS = "id, email, display_name, role, roles, employee_id, division_id, is_active";
 
 /**
  * PATCH /api/admin/users/[id]
- * Update app user display_name, roles, employee_id, division_id, or is_active. HR/admin only.
+ * Update app user display_name, roles, employee_id, division_id, or is_active. Admin only.
+ * Admins cannot change their own roles or deactivate themselves, and the last active admin cannot be removed.
  */
 export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const user = await requireHrAdmin();
-    if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const guard = await requireAdmin();
+    if (!guard.ok) return guard.response;
+    const user = guard.user;
     const supabase = getSupabaseAdmin();
     if (!supabase) {
       return NextResponse.json({ error: "Server configuration error" }, { status: 500 });
@@ -55,12 +50,43 @@ export async function PATCH(
     const division_id = body.division_id !== undefined ? (body.division_id === null ? null : String(body.division_id).trim()) : undefined;
     const is_active = typeof body.is_active === "boolean" ? body.is_active : undefined;
 
+    if (rolesRaw !== undefined && (!roles || roles.length !== rolesRaw.length)) {
+      return NextResponse.json({ error: "Invalid roles (only hr/admin allowed)" }, { status: 400 });
+    }
+
+    const isSelf = id === user.id;
+    if (isSelf && (rolesRaw !== undefined || is_active === false)) {
+      return NextResponse.json({ error: "You cannot change your own roles or deactivate your own account" }, { status: 400 });
+    }
+
+    const { data: previous, error: prevErr } = await supabase
+      .from("app_users")
+      .select(AUDITED_FIELDS)
+      .eq("id", id)
+      .maybeSingle();
+    if (prevErr) {
+      return NextResponse.json({ error: "Could not load user" }, { status: 500 });
+    }
+    if (!previous) {
+      return NextResponse.json({ error: "User not found" }, { status: 404 });
+    }
+
+    const removesAdmin =
+      appUserIsActiveAdmin(previous) &&
+      ((roles !== undefined && !roles.includes("admin")) || is_active === false);
+    if (removesAdmin) {
+      const others = await countOtherActiveAdmins(supabase, id);
+      if (others === null) {
+        return NextResponse.json({ error: "Could not verify remaining admins" }, { status: 500 });
+      }
+      if (others === 0) {
+        return NextResponse.json({ error: "At least one active admin must remain" }, { status: 400 });
+      }
+    }
+
     const updates: Record<string, unknown> = { updated_at: new Date().toISOString() };
     if (display_name !== undefined) updates.display_name = display_name;
-    if (rolesRaw !== undefined) {
-      if (!roles || roles.length !== rolesRaw.length) {
-        return NextResponse.json({ error: "Invalid roles (only hr/admin allowed)" }, { status: 400 });
-      }
+    if (roles !== undefined) {
       updates.roles = roles;
       updates.role = legacyRoleForRoles(roles);
     }
@@ -72,12 +98,21 @@ export async function PATCH(
       .from("app_users")
       .update(updates)
       .eq("id", id)
-      .select("roles, display_name, employee_id, division_id, is_active")
+      .select(AUDITED_FIELDS)
       .single();
 
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
+
+    await recordAppUserAudit(supabase, {
+      actorId: user.id,
+      targetId: id,
+      action: "update",
+      previous: previous as Record<string, unknown>,
+      next: data as Record<string, unknown>,
+    });
+
     return NextResponse.json({ ok: true, user: data });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Update user failed";

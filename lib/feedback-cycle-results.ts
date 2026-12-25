@@ -23,6 +23,21 @@ export type FeedbackCycleResultsPayload = {
   weighted_overall: Record<string, number | null>;
 };
 
+/**
+ * Anonymity policy (0038): PEER and DIRECT_REPORT feedback is only shown as an aggregate,
+ * and only once at least this many distinct reviewers in that group have submitted.
+ */
+export const MIN_ANONYMOUS_GROUP_REVIEWERS = 2;
+
+export function isAnonymousReviewerType(type: string | null | undefined): boolean {
+  return type === "PEER" || type === "DIRECT_REPORT";
+}
+
+/** True when an anonymous group has some submitted reviewers but too few to protect their identity. */
+export function anonymousGroupBelowThreshold(submittedReviewers: number): boolean {
+  return submittedReviewers > 0 && submittedReviewers < MIN_ANONYMOUS_GROUP_REVIEWERS;
+}
+
 /** Map 1–5 Likert mean to display /10 (2–10). */
 export function scoreOutOf10(avg: number | null | undefined): number | null {
   if (avg == null || Number.isNaN(avg)) return null;
@@ -37,6 +52,8 @@ export function formatScoreOutOf10(avg: number | null | undefined): string {
 
 /**
  * Mean of every submitted non-null item score for this participant (all reviewer types).
+ * Returns null while any anonymous group is below the reviewer threshold, since the mean
+ * together with the visible self/manager scores would reveal that reviewer's answers.
  */
 export async function getParticipantOverallAverageSubmitted(
   supabase: SupabaseClient,
@@ -45,16 +62,17 @@ export async function getParticipantOverallAverageSubmitted(
 ): Promise<number | null> {
   const { data: reviewers } = await supabase
     .from("feedback_reviewer")
-    .select("id")
+    .select("id, reviewer_type")
     .eq("cycle_id", cycleId)
     .eq("participant_employee_id", participantEmployeeId);
 
   const ids = (reviewers ?? []).map((r) => r.id);
   if (!ids.length) return null;
+  const typeByReviewer = new Map((reviewers ?? []).map((r) => [r.id, r.reviewer_type as string]));
 
   const { data: responses } = await supabase
     .from("feedback_response")
-    .select("score")
+    .select("reviewer_id, score")
     .in("reviewer_id", ids)
     .not("submitted_at", "is", null)
     .not("score", "is", null);
@@ -62,10 +80,20 @@ export async function getParticipantOverallAverageSubmitted(
   if (!responses?.length) return null;
   let sum = 0;
   let c = 0;
+  const anonymousReviewersByType = new Map<string, Set<string>>();
   for (const row of responses) {
     if (row.score == null) continue;
     sum += Number(row.score);
     c += 1;
+    const type = typeByReviewer.get(row.reviewer_id);
+    if (isAnonymousReviewerType(type)) {
+      const set = anonymousReviewersByType.get(type!) ?? new Set<string>();
+      set.add(row.reviewer_id);
+      anonymousReviewersByType.set(type!, set);
+    }
+  }
+  for (const set of anonymousReviewersByType.values()) {
+    if (anonymousGroupBelowThreshold(set.size)) return null;
   }
   return c > 0 ? sum / c : null;
 }
@@ -104,18 +132,27 @@ export async function getReviewerCompletionByType(
   return out;
 }
 
+export type ViewerResultsOptions = {
+  /** Employee viewing the results; their own row honours the cycle's reviewee visibility flags. */
+  viewerEmployeeId: string;
+};
+
 /**
- * Build admin-equivalent results rows + weighted_overall for the given employee ids (same logic as GET .../admin/.../results).
+ * Build results rows + weighted_overall for the given employee ids.
+ * Without `viewer` this matches GET .../admin/.../results (HR). With `viewer` the anonymity policy is
+ * enforced: PEER/DIRECT_REPORT groups below the reviewer threshold are withheld (and so is the overall
+ * score that would reveal them), and the viewer's own row hides groups the cycle does not release to reviewees.
  */
 export async function buildCycleResultsForEmployees(
   supabase: SupabaseClient,
   cycleId: string,
-  employeeIds: string[]
+  employeeIds: string[],
+  viewer?: ViewerResultsOptions
 ): Promise<FeedbackCycleResultsPayload> {
   const uniqueIds = [...new Set(employeeIds)];
   const { data: cycle, error: cycleErr } = await supabase
     .from("feedback_cycle")
-    .select("id, cycle_name, status, end_date")
+    .select("id, cycle_name, status, end_date, peer_feedback_visible_to_reviewee, direct_report_feedback_visible_to_reviewee")
     .eq("id", cycleId)
     .maybeSingle();
 
@@ -160,15 +197,16 @@ export async function buildCycleResultsForEmployees(
     ])
   );
 
-  const sums = new Map<string, { sum: number; count: number; comments: string[] }>();
+  const sums = new Map<string, { sum: number; count: number; comments: string[]; reviewers: Set<string> }>();
   for (const row of responses ?? []) {
     const meta = reviewerMeta.get(row.reviewer_id);
     if (!meta) continue;
     const key = `${meta.participant}:${meta.type}`;
-    const cur = sums.get(key) ?? { sum: 0, count: 0, comments: [] };
+    const cur = sums.get(key) ?? { sum: 0, count: 0, comments: [], reviewers: new Set<string>() };
     if (row.score != null) {
       cur.sum += Number(row.score);
       cur.count += 1;
+      cur.reviewers.add(row.reviewer_id);
     }
     if (typeof row.comment === "string" && row.comment.trim()) {
       cur.comments.push(row.comment.trim());
@@ -176,9 +214,20 @@ export async function buildCycleResultsForEmployees(
     sums.set(key, cur);
   }
 
+  const releasedToReviewee = {
+    PEER: Boolean((cycle as { peer_feedback_visible_to_reviewee?: boolean | null }).peer_feedback_visible_to_reviewee),
+    DIRECT_REPORT: Boolean(
+      (cycle as { direct_report_feedback_visible_to_reviewee?: boolean | null }).direct_report_feedback_visible_to_reviewee
+    ),
+  };
+
   const makeEntry = (employee_id: string, type: "SELF" | "PEER" | "DIRECT_REPORT" | "MANAGER") => {
     const rec = sums.get(`${employee_id}:${type}`);
     if (!rec || rec.count === 0) return null;
+    if (viewer && (type === "PEER" || type === "DIRECT_REPORT")) {
+      if (rec.reviewers.size < MIN_ANONYMOUS_GROUP_REVIEWERS) return null;
+      if (employee_id === viewer.viewerEmployeeId && !releasedToReviewee[type]) return null;
+    }
     return { count: rec.count, avg: rec.sum / rec.count, comments: rec.comments };
   };
 
@@ -194,7 +243,11 @@ export async function buildCycleResultsForEmployees(
   const weighted_overall: Record<string, number | null> = {};
   for (const employee_id of uniqueIds) {
     const score = await computeOthersAggregateMetrics(supabase, cycleId, employee_id);
-    weighted_overall[employee_id] = score.overall;
+    const revealsSingleReviewer =
+      !!viewer &&
+      (anonymousGroupBelowThreshold(score.byType.PEER?.count ?? 0) ||
+        anonymousGroupBelowThreshold(score.byType.DIRECT_REPORT?.count ?? 0));
+    weighted_overall[employee_id] = revealsSingleReviewer ? null : score.overall;
   }
 
   return {
@@ -210,7 +263,7 @@ export async function buildCycleResultsForEmployees(
 }
 
 /**
- * Employee ids the viewer may see in results: self (if participant) + direct reports they review in this cycle.
+ * Employee ids the viewer may see in results: self (if participant) + participants they review as MANAGER in this cycle.
  */
 export async function getViewerAllowedResultEmployeeIds(
   supabase: SupabaseClient,
@@ -228,14 +281,14 @@ export async function getViewerAllowedResultEmployeeIds(
 
   if (selfPart) allowed.add(viewerEmployeeId);
 
-  const { data: drRows } = await supabase
+  const { data: teamRows } = await supabase
     .from("feedback_reviewer")
     .select("participant_employee_id")
     .eq("cycle_id", cycleId)
     .eq("reviewer_employee_id", viewerEmployeeId)
-    .eq("reviewer_type", "DIRECT_REPORT");
+    .eq("reviewer_type", "MANAGER");
 
-  for (const r of drRows ?? []) {
+  for (const r of teamRows ?? []) {
     allowed.add(r.participant_employee_id as string);
   }
 
@@ -249,5 +302,5 @@ export async function getFeedbackCycleResultsForViewer(
 ): Promise<FeedbackCycleResultsPayload | null> {
   const ids = await getViewerAllowedResultEmployeeIds(supabase, cycleId, viewerEmployeeId);
   if (ids.length === 0) return null;
-  return buildCycleResultsForEmployees(supabase, cycleId, ids);
+  return buildCycleResultsForEmployees(supabase, cycleId, ids, { viewerEmployeeId });
 }

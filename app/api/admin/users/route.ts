@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { getCurrentUser } from "@/lib/auth";
+import { requireAdmin } from "@/lib/route-guards";
 import { legacyRoleForRoles } from "@/lib/app-user-legacy-role";
+import { recordAppUserAudit } from "@/lib/app-user-audit";
 import { randomUUID } from "crypto";
 
 function getSupabaseAdmin() {
@@ -11,23 +12,14 @@ function getSupabaseAdmin() {
   return createClient(url, key);
 }
 
-async function requireHrAdmin() {
-  const user = await getCurrentUser();
-  if (!user?.roles?.length) return null;
-  const isAdmin = user.roles.some((r) => r === "hr" || r === "admin");
-  return isAdmin ? user : null;
-}
-
 /**
  * GET /api/admin/users
- * List app users for HR/admin. Returns id, email, display_name, roles, employee_id, division_id, is_active, created_at.
+ * List app users. Admin only. Returns id, email, display_name, roles, employee_id, division_id, is_active, created_at.
  */
 export async function GET() {
   try {
-    const user = await requireHrAdmin();
-    if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const guard = await requireAdmin();
+    if (!guard.ok) return guard.response;
     const supabase = getSupabaseAdmin();
     if (!supabase) {
       return NextResponse.json({ error: "Server configuration error" }, { status: 500 });
@@ -111,15 +103,14 @@ const ALLOWED_ROLES = ["admin", "hr"] as const;
 
 /**
  * POST /api/admin/users
- * Create a new app user. HR/admin only. Body: email (required), display_name?, roles?, employee_id?, division_id?, is_active?.
+ * Create a new app user. Admin only. Body: email (required), display_name?, roles?, employee_id?, division_id?, is_active?.
  * aad_object_id is set to a placeholder UUID until the user signs in (can be updated later).
  */
 export async function POST(request: NextRequest) {
   try {
-    const user = await requireHrAdmin();
-    if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const guard = await requireAdmin();
+    if (!guard.ok) return guard.response;
+    const user = guard.user;
     const supabase = getSupabaseAdmin();
     if (!supabase) {
       return NextResponse.json({ error: "Server configuration error" }, { status: 500 });
@@ -166,6 +157,13 @@ export async function POST(request: NextRequest) {
       if (error.code === "23505") return NextResponse.json({ error: "A user with this email already exists" }, { status: 409 });
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
+    await recordAppUserAudit(supabase, {
+      actorId: user.id,
+      targetId: String(created.id),
+      action: "create",
+      previous: null,
+      next: created as Record<string, unknown>,
+    });
     return NextResponse.json(created);
   } catch (err) {
     const message = err instanceof Error ? err.message : "Create user failed";

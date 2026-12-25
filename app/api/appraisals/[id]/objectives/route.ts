@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getCurrentUser } from "@/lib/auth";
+import { isGmForDivision } from "@/lib/route-guards";
 
 function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -38,7 +39,7 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
       user.roles?.some((r) => r === "hr" || r === "admin") ||
       appraisal.employee_id === user.employee_id ||
       appraisal.manager_employee_id === user.employee_id ||
-      (user.roles?.includes("gm") && appraisal.division_id === user.division_id);
+      isGmForDivision(user, appraisal.division_id);
 
     if (!canAccess) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });

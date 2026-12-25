@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { isAnonymousReviewerType, MIN_ANONYMOUS_GROUP_REVIEWERS } from "@/lib/feedback-cycle-results";
 
 export type ReviewerType = "SELF" | "MANAGER" | "PEER" | "DIRECT_REPORT";
 
@@ -95,17 +96,26 @@ export function computeGapAnalysis(responses: ResponseRow[]): CompetencyGap[] {
 
 /**
  * Load submitted 360 responses for a participant and compute per-competency gaps (Self vs Manager vs Peer vs Direct report).
+ * Reviewee-facing: PEER / DIRECT_REPORT scores are dropped when that group is below the anonymity threshold
+ * or the cycle does not release it to the reviewee.
  */
 export async function loadGapAnalysisForParticipant(
   supabase: SupabaseClient,
   cycleId: string,
   participantEmployeeId: string
 ): Promise<CompetencyGap[]> {
-  const { data: reviewers, error: revErr } = await supabase
-    .from("feedback_reviewer")
-    .select("id, reviewer_type")
-    .eq("cycle_id", cycleId)
-    .eq("participant_employee_id", participantEmployeeId);
+  const [{ data: reviewers, error: revErr }, { data: cycle }] = await Promise.all([
+    supabase
+      .from("feedback_reviewer")
+      .select("id, reviewer_type")
+      .eq("cycle_id", cycleId)
+      .eq("participant_employee_id", participantEmployeeId),
+    supabase
+      .from("feedback_cycle")
+      .select("peer_feedback_visible_to_reviewee, direct_report_feedback_visible_to_reviewee")
+      .eq("id", cycleId)
+      .maybeSingle(),
+  ]);
 
   if (revErr || !reviewers?.length) return [];
 
@@ -129,12 +139,29 @@ export async function loadGapAnalysisForParticipant(
 
   const qById = new Map((questions ?? []).map((q) => [q.id as string, q]));
 
+  const reviewersByType = new Map<string, Set<string>>();
+  for (const resp of responses) {
+    const rtype = revById.get(resp.reviewer_id as string);
+    if (!rtype) continue;
+    const set = reviewersByType.get(rtype) ?? new Set<string>();
+    set.add(resp.reviewer_id as string);
+    reviewersByType.set(rtype, set);
+  }
+  const released: Record<string, boolean> = {
+    PEER: Boolean(cycle?.peer_feedback_visible_to_reviewee),
+    DIRECT_REPORT: Boolean(cycle?.direct_report_feedback_visible_to_reviewee),
+  };
+  const groupVisible = (rtype: string) =>
+    !isAnonymousReviewerType(rtype) ||
+    (released[rtype] && (reviewersByType.get(rtype)?.size ?? 0) >= MIN_ANONYMOUS_GROUP_REVIEWERS);
+
   const rows: ResponseRow[] = [];
   for (const resp of responses) {
     const rtype = revById.get(resp.reviewer_id as string);
     const q = qById.get(resp.question_id as string);
     if (!rtype || !q || resp.score == null) continue;
     if (!isReviewerType(rtype)) continue;
+    if (!groupVisible(rtype)) continue;
     rows.push({
       question_id: resp.question_id as string,
       reviewer_type: rtype,

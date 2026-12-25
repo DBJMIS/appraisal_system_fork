@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getCurrentUser } from "@/lib/auth";
+import { isGmForDivision } from "@/lib/route-guards";
 import { allowAppraisalTestBypass } from "@/lib/appraisal-test-bypass";
 import { resolveManagerAccessForAppraisal } from "@/lib/appraisal-manager-access";
 import { hasOversightReadAccess } from "@/lib/appraisal-oversight";
@@ -35,7 +36,7 @@ function canAccessAppraisal(
     user.roles?.some((r) => r === "hr" || r === "admin") ||
     appraisal.employee_id === user.employee_id ||
     hasManagerAccess ||
-    (user.roles?.includes("gm") && appraisal.division_id === user.division_id)
+    isGmForDivision(user, appraisal.division_id)
   );
 }
 

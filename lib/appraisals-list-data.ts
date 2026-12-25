@@ -8,6 +8,7 @@ import {
 } from "@/lib/dynamics-org-service";
 import { summarizeTeamStatuses, type TeamStatusSummary } from "@/lib/team-status-summary";
 import { OVERSIGHT_MAX_DEPTH } from "@/lib/appraisal-oversight";
+import { MANAGER_DELEGATION_ENABLED } from "@/lib/manager-delegation";
 
 /**
  * Server-side data for appraisals list by role.
@@ -226,7 +227,7 @@ export async function getAppraisalsListForUser(
   const employeeId = user.employee_id ?? null;
   const supabase = getSupabase();
 
-  const delegatedAppraisalsPromise = employeeId
+  const delegatedAppraisalsPromise = employeeId && MANAGER_DELEGATION_ENABLED
     ? supabase
         .from("appraisal_delegations")
         .select("appraisal_id, delegated_to_name")
@@ -377,7 +378,7 @@ async function hydrateList(
   const nameByCycleId = new Map((cycles ?? []).map((c) => [c.id, c.name]));
 
   const appraisalIds = appraisals.map((a) => a.id);
-  const { data: delegations } = appraisalIds.length
+  const { data: delegations } = appraisalIds.length && MANAGER_DELEGATION_ENABLED
     ? await supabase
         .from("appraisal_delegations")
         .select("appraisal_id, delegated_to_name")

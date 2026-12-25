@@ -18,6 +18,7 @@ import { CheckInTab } from "./checkins/CheckInTab";
 import { ScoreSnapshotsPanel } from "./ScoreSnapshotsPanel";
 import { isFormalReviewMode } from "@/lib/midyear-config";
 import { DelegationTab } from "./DelegationTab";
+import { MANAGER_DELEGATION_ENABLED } from "@/lib/manager-delegation";
 import { SubmitForApprovalAction } from "./SubmitForApprovalAction";
 import { useDraftSubmitReadiness } from "@/hooks/useDraftSubmitReadiness";
 import { canEditField, type WorkflowRole } from "@/lib/appraisal-workflow";
@@ -480,7 +481,7 @@ export function AppraisalTabs({
         ...((isHR || isAppraisalManager) && ["MANAGER_REVIEW", "PENDING_SIGNOFF", "HR_REVIEW", "COMPLETE"].includes(status) ? [{ id: "hractions" as const, label: "HR Actions" }] : []),
         { id: "summary", label: "Summary" },
         ...(!readOnly && ((status === "MANAGER_REVIEW" && (isAppraisalManager || isHR)) || status === "PENDING_SIGNOFF" || status === "HR_REVIEW" || status === "COMPLETE") ? [{ id: "signoffs" as const, label: "Sign-offs" }] : []),
-        ...(isPrimaryManager ? [{ id: "delegation" as const, label: "Delegation" }] : []),
+        ...(MANAGER_DELEGATION_ENABLED && isPrimaryManager ? [{ id: "delegation" as const, label: "Delegation" }] : []),
         ...(readOnly ? [] : [{ id: "audit" as const, label: "Audit trail" }]),
       ];
 
@@ -604,7 +605,7 @@ export function AppraisalTabs({
       case "audit":
         return <AuditTrailTab appraisalId={appraisal.id} />;
       case "delegation":
-        return <DelegationTab appraisalId={appraisal.id} />;
+        return MANAGER_DELEGATION_ENABLED ? <DelegationTab appraisalId={appraisal.id} /> : null;
       case "checkins":
         return (
           <CheckInTab

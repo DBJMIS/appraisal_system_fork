@@ -2,6 +2,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getCurrentUser } from "@/lib/auth";
 import { resolveManagerAccessForAppraisal } from "@/lib/appraisal-manager-access";
+import { MANAGER_DELEGATION_ENABLED } from "@/lib/manager-delegation";
+
+function delegationWithdrawn() {
+  return NextResponse.json(
+    { error: "Manager delegation is not available", code: "DELEGATION_DISABLED" },
+    { status: 410 }
+  );
+}
 
 function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -30,6 +38,7 @@ export async function GET(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  if (!MANAGER_DELEGATION_ENABLED) return delegationWithdrawn();
   try {
     const user = await getCurrentUser();
     if (!user?.id || !user.employee_id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -70,6 +79,7 @@ export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  if (!MANAGER_DELEGATION_ENABLED) return delegationWithdrawn();
   try {
     const raw = await req.json().catch(() => ({}));
 
@@ -133,6 +143,7 @@ export async function DELETE(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  if (!MANAGER_DELEGATION_ENABLED) return delegationWithdrawn();
   try {
     const user = await getCurrentUser();
     if (!user?.id || !user.employee_id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getCurrentUser } from "@/lib/auth";
+import { isGmForDivision } from "@/lib/route-guards";
 import { withRetry } from "@/lib/retry-transient";
 import { parseWorkplanDateForDb } from "@/lib/workplan-excel-parse";
 import { resolveManagerAccessForAppraisal } from "@/lib/appraisal-manager-access";
@@ -51,7 +52,7 @@ export async function GET(req: NextRequest, context: RouteContext) {
         user.roles?.some((r) => r === "hr" || r === "admin") ||
         appraisal.employee_id === user.employee_id ||
         managerAccess.hasManagerAccess ||
-        (user.roles?.includes("gm") && appraisal.division_id === user.division_id);
+        isGmForDivision(user, appraisal.division_id);
       const oversightOnly = !canAccess && (await hasOversightReadAccess(user, appraisal));
 
       if (!canAccess && !oversightOnly) {

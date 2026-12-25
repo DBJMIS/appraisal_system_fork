@@ -132,8 +132,9 @@ export function EvidenceModal({
   }, []);
 
   const saveLink = useCallback(async () => {
-    const url = linkUrl.trim();
-    if (!url) return;
+    const typed = linkUrl.trim();
+    if (!typed) return;
+    const url = /^[a-z][a-z0-9+.-]*:/i.test(typed) ? typed : `https://${typed}`;
     setSaving(true);
     setError(null);
     try {

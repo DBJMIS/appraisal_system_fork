@@ -1,6 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { resolveManagerSystemUserId } from "@/lib/hrmis-approval-auth";
 
+import { MANAGER_DELEGATION_ENABLED } from "@/lib/manager-delegation";
+
 export interface ManagerAccessResult {
   isPrimaryManager: boolean;
   isDelegated: boolean;
@@ -41,6 +43,9 @@ export async function resolveManagerAccessForAppraisal(
   const isPrimaryManager = managerSystemUserId === currentEmployeeId;
   if (isPrimaryManager) {
     return { isPrimaryManager: true, isDelegated: false, hasManagerAccess: true };
+  }
+  if (!MANAGER_DELEGATION_ENABLED) {
+    return { isPrimaryManager: false, isDelegated: false, hasManagerAccess: false };
   }
 
   const { data: delegation } = await supabase

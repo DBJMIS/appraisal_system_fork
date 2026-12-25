@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getCurrentUser } from "@/lib/auth";
+import { isGmForDivision } from "@/lib/route-guards";
 import { resolveManagerAccessForAppraisal } from "@/lib/appraisal-manager-access";
 import { hasOversightReadAccess } from "@/lib/appraisal-oversight";
 import { loadCycleMidyearConfig } from "@/lib/midyear-config";
@@ -46,7 +47,7 @@ export async function GET(_req: NextRequest, context: RouteContext) {
       user.roles?.some((r) => r === "hr" || r === "admin") ||
       appraisal.employee_id === user.employee_id ||
       managerAccess.hasManagerAccess ||
-      (user.roles?.includes("gm") && appraisal.division_id === user.division_id);
+      isGmForDivision(user, appraisal.division_id);
     if (!allowed && !(await hasOversightReadAccess(user, appraisal))) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }

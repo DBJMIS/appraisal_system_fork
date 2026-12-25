@@ -198,13 +198,14 @@ describe("manager-owned fields", () => {
   });
 });
 
-describe("delegates", () => {
-  it("a valid delegate can change manager fields in MANAGER_REVIEW", async () => {
+describe("delegates (delegation withdrawn until Phase 3)", () => {
+  it("an existing delegation row no longer lets the delegate change manager fields", async () => {
     seed("MANAGER_REVIEW");
     as("delegate");
+    const before = snapshot();
     const res = await post(componentPayload(CORE_IDS, { [CORE_IDS[0]]: { manager_rating_code: "7", manager_comments: "d" } }));
-    expect(res.status).toBe(200);
-    expect(row(CORE_IDS[0])).toMatchObject({ manager_rating_code: "7", manager_comments: "d" });
+    expect(res.status).toBe(403);
+    expect(snapshot()).toEqual(before);
   });
 
   it("a delegate cannot change employee self fields", async () => {
@@ -219,7 +220,16 @@ describe("delegates", () => {
     seed("COMPLETE");
     as("delegate");
     const before = snapshot();
-    expect((await post(componentPayload(CORE_IDS, { [CORE_IDS[0]]: { manager_rating_code: "7" } }))).status).toBe(409);
+    expect((await post(componentPayload(CORE_IDS, { [CORE_IDS[0]]: { manager_rating_code: "7" } }))).status).toBe(403);
+    expect(snapshot()).toEqual(before);
+  });
+
+  it("a delegate cannot change weights in DRAFT", async () => {
+    seed("DRAFT");
+    as("delegate");
+    const before = snapshot();
+    const res = await post(componentPayload(CORE_IDS).map((r, i) => ({ ...r, weight: [40, 30, 10, 10, 10][i] })));
+    expect(res.status).toBe(403);
     expect(snapshot()).toEqual(before);
   });
 });
@@ -268,7 +278,7 @@ describe("HR, admin and GM", () => {
 
 describe("weights", () => {
   it("employee and manager can change weights in DRAFT", async () => {
-    for (const key of ["employee", "manager", "delegate"] as const) {
+    for (const key of ["employee", "manager"] as const) {
       seed("DRAFT");
       as(key);
       const weights = [40, 30, 10, 10, 10];

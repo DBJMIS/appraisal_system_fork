@@ -2,23 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getCurrentUser } from "@/lib/auth";
 import { hasOversightReadAccess } from "@/lib/appraisal-oversight";
+import { safeEvidenceLink, validateEvidenceFile } from "@/lib/evidence-validation";
 
 const BUCKET = "workplan-evidence";
-const MAX_SIZE_BYTES = 20 * 1024 * 1024; // 20MB
-const ALLOWED_MIMES = [
-  "application/pdf",
-  "application/msword",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  "application/vnd.ms-excel",
-  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-  "application/zip",
-  "image/jpeg",
-  "image/png",
-  "image/gif",
-  "image/webp",
-  "text/plain",
-  "text/csv",
-];
 
 function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -90,7 +76,11 @@ export async function GET(_req: NextRequest, context: Ctx) {
     const listWithUploadedBy = list as Array<{ uploaded_by?: string | null }>;
     for (let i = 0; i < list.length; i++) {
       const row = list[i];
-      const out = { ...row, can_delete: listWithUploadedBy[i]?.uploaded_by === user.employee_id } as Record<string, unknown>;
+      const out = {
+        ...row,
+        link_url: row.evidence_type === "LINK" ? safeEvidenceLink(row.link_url) : row.link_url,
+        can_delete: listWithUploadedBy[i]?.uploaded_by === user.employee_id,
+      } as Record<string, unknown>;
       if (
         row.evidence_type === "FILE" &&
         row.storage_bucket === BUCKET &&
@@ -98,7 +88,7 @@ export async function GET(_req: NextRequest, context: Ctx) {
       ) {
         const { data: signedData } = await supabase.storage
           .from(BUCKET)
-          .createSignedUrl(row.storage_path, 3600);
+          .createSignedUrl(row.storage_path, 3600, { download: row.file_name || true });
         if (signedData?.signedUrl) (out as { signed_url?: string }).signed_url = signedData.signedUrl;
       }
       signed.push(out);
@@ -156,19 +146,17 @@ export async function POST(req: NextRequest, context: Ctx) {
     if (evidenceType === "FILE") {
       if (!file || file.size === 0)
         return NextResponse.json({ error: "File is required for FILE evidence" }, { status: 400 });
-      if (file.size > MAX_SIZE_BYTES)
-        return NextResponse.json({ error: "File size must be 20MB or less" }, { status: 400 });
-      const mime = file.type || "";
-      if (!ALLOWED_MIMES.some((m) => mime === m || mime.startsWith(m.split("/")[0] + "/")))
-        return NextResponse.json({ error: "File type not allowed" }, { status: 400 });
+
+      const buf = await file.arrayBuffer();
+      const check = validateEvidenceFile(file.name ?? "", file.size, new Uint8Array(buf));
+      if (!check.ok) return NextResponse.json({ error: check.error }, { status: 400 });
 
       const stamp = Date.now();
       const safeName = (file.name ?? "file").replace(/[^a-zA-Z0-9._-]/g, "_");
       const storagePath = `${appraisalId}/${workplanItemId}/${stamp}-${safeName}`;
 
-      const buf = await file.arrayBuffer();
       const { error: uploadErr } = await supabase.storage.from(BUCKET).upload(storagePath, buf, {
-        contentType: file.type || "application/octet-stream",
+        contentType: check.contentType,
         upsert: false,
       });
 
@@ -182,7 +170,7 @@ export async function POST(req: NextRequest, context: Ctx) {
           uploaded_by: user.employee_id,
           file_name: file.name,
           file_size: file.size,
-          file_type: file.type || null,
+          file_type: check.contentType,
           storage_path: storagePath,
           storage_bucket: BUCKET,
           evidence_type: "FILE",
@@ -195,8 +183,10 @@ export async function POST(req: NextRequest, context: Ctx) {
     }
 
     if (evidenceType === "LINK") {
-      const url = (linkUrl ?? "").trim();
-      if (!url) return NextResponse.json({ error: "link_url is required for LINK evidence" }, { status: 400 });
+      if (!(linkUrl ?? "").trim())
+        return NextResponse.json({ error: "link_url is required for LINK evidence" }, { status: 400 });
+      const url = safeEvidenceLink(linkUrl);
+      if (!url) return NextResponse.json({ error: "Links must be full http:// or https:// addresses" }, { status: 400 });
       const { data: inserted, error: insertErr } = await supabase
         .from("workplan_item_evidence")
         .insert({

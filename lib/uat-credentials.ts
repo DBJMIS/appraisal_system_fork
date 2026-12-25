@@ -1,20 +1,19 @@
 import { scryptSync, randomBytes, timingSafeEqual } from "crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { UAT_CREDENTIALS_PROVIDER_ID } from "@/lib/uat-credentials-constants";
+import {
+  UAT_CREDENTIALS_PROVIDER_ID,
+  isProductionDeployment,
+  isUatCredentialsLoginVisible,
+} from "@/lib/uat-credentials-constants";
 
-export { UAT_CREDENTIALS_PROVIDER_ID };
+export { UAT_CREDENTIALS_PROVIDER_ID, isUatCredentialsLoginVisible };
 
 const SCRYPT_PARAMS = { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 } as const;
 const KEY_LEN = 64;
 
-/** Server-side: register the Credentials provider and verify passwords. */
+/** Server-side: register the Credentials provider and verify passwords. Never on the production deployment. */
 export function isUatCredentialsEnabled(): boolean {
-  return process.env.ENABLE_UAT_CREDENTIALS === "true";
-}
-
-/** Client-side: show the UAT login form on /login. */
-export function isUatCredentialsLoginVisible(): boolean {
-  return process.env.NEXT_PUBLIC_ENABLE_UAT_CREDENTIALS === "true";
+  return process.env.ENABLE_UAT_CREDENTIALS === "true" && !isProductionDeployment();
 }
 
 export function hashUatPassword(password: string): string {

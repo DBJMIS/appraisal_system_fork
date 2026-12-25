@@ -4,14 +4,15 @@ import { useState, type FormEvent } from "react";
 import { signIn } from "next-auth/react";
 import { useSearchParams } from "next/navigation";
 import Image from "next/image";
-import { UAT_CREDENTIALS_PROVIDER_ID } from "@/lib/uat-credentials-constants";
+import { UAT_CREDENTIALS_PROVIDER_ID, isUatCredentialsLoginVisible } from "@/lib/uat-credentials-constants";
+import { safeCallbackUrl } from "@/lib/safe-callback-url";
 
 const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION ?? "v0.3.0";
-const SHOW_UAT_LOGIN = process.env.NEXT_PUBLIC_ENABLE_UAT_CREDENTIALS === "true";
+const SHOW_UAT_LOGIN = isUatCredentialsLoginVisible();
 
 export default function LoginPage() {
   const searchParams = useSearchParams();
-  const callbackUrl = searchParams.get("callbackUrl") ?? "/dashboard";
+  const callbackUrl = safeCallbackUrl(searchParams.get("callbackUrl"));
   const error = searchParams.get("error");
 
   const [uatEmail, setUatEmail] = useState("");

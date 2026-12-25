@@ -167,7 +167,6 @@ describe("direct manager view is unchanged", () => {
       "HR Actions",
       "Summary",
       "Sign-offs",
-      "Delegation",
       "Audit trail",
     ]);
     await openTab("Core Competencies");
