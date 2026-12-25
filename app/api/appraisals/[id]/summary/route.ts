@@ -2,9 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getCurrentUser } from "@/lib/auth";
 import { loadAppraisalForAction } from "@/lib/appraisal-access";
-import { buildSummaryInput } from "@/lib/appraisal-summary-input";
-import { ManagementTrackError, resolveAppraisalManagementTrack } from "@/lib/management-track";
-import { calcSummary } from "@/lib/summary-calc";
+import { loadAppraisalScoreView } from "@/lib/appraisal-score-view";
+import { ManagementTrackError } from "@/lib/management-track";
 
 function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -13,7 +12,11 @@ function getSupabaseAdmin() {
   return createClient(url, key);
 }
 
-/** GET: summary result (manager review = final score). Leadership follows the appraisee's track, not a client parameter. */
+/**
+ * GET: the appraisal's score (lib/appraisal-score-view.ts). From sign-off onward this is the stored FINAL
+ * snapshot; before that a provisional calculation. The top level is the supervisor (official) perspective;
+ * `employeeView` is the employee's self-assessment, never mixed into it.
+ */
 export async function GET(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -26,21 +29,31 @@ export async function GET(
     const loaded = await loadAppraisalForAction(supabase, user, appraisalId, "view");
     if (!loaded.ok) return loaded.response;
     const appraisal = loaded.appraisal as typeof loaded.appraisal & {
+      status?: string | null;
       is_management?: boolean | null;
       management_track?: boolean | null;
       cycle_id?: string | null;
     };
 
-    const showLeadership = await resolveAppraisalManagementTrack(appraisal);
-    const [input, employeeRes, cycleRes] = await Promise.all([
-      buildSummaryInput(appraisalId, supabase, { showLeadership }),
+    const [view, employeeRes, cycleRes] = await Promise.all([
+      loadAppraisalScoreView(supabase, { ...appraisal, id: appraisalId }),
       supabase.from("employees").select("full_name, employee_id, division_name").eq("employee_id", appraisal.employee_id).maybeSingle(),
       supabase.from("appraisal_cycles").select("name, fiscal_year").eq("id", appraisal.cycle_id).maybeSingle(),
     ]);
-    const summaryResult = calcSummary(input);
 
     return NextResponse.json({
-      ...summaryResult,
+      ...view.result,
+      standing: view.standing,
+      source: view.source,
+      snapshot: view.snapshot,
+      employeeView: view.employee
+        ? {
+            totalPoints: view.employee.totalPoints,
+            overallGrade: view.employee.overallGrade,
+            complete: view.employee.complete,
+            components: view.employee.components.map((c) => ({ key: c.key, actual: c.actual, points: c.points, complete: c.complete })),
+          }
+        : null,
       header: { employee: employeeRes.data ?? null, cycle: cycleRes.data ?? null },
     });
   } catch (err) {

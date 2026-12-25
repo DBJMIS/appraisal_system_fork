@@ -24,7 +24,7 @@ begin transaction isolation level repeatable read read only;
 with
 -- ---------- migration history ----------
 expected as (
-  select lpad(n::text, 4, '0') as version, n from generate_series(1, 82) n
+  select lpad(n::text, 4, '0') as version, n from generate_series(1, 83) n
 ),
 mig as (
   select to_regclass('supabase_migrations.schema_migrations') is not null as present
@@ -59,7 +59,8 @@ markers(version, kind, tbl, obj) as (
     ('0079', 'index',    'appraisal_agreements',      'appraisal_agreements_one_open_per_appraisal'),
     ('0080', 'column',   'app_users',                 'roles'),
     ('0081', 'function', null,                        'admin_update_app_user'),
-    ('0082', 'function', null,                        'transition_appraisal_status')
+    ('0082', 'function', null,                        'transition_appraisal_status'),
+    ('0083', 'column',   'appraisal_agreements',      'score_snapshot_id')
 ),
 marker_state as (
   select m.version,
@@ -75,6 +76,14 @@ marker_state as (
     end as object_present,
     exists (select 1 from applied a where a.v = ltrim(m.version, '0')) as recorded
   from markers m
+),
+has_0083 as (
+  select exists (select 1 from information_schema.columns
+                 where table_schema = 'public' and table_name = 'appraisal_agreements' and column_name = 'score_snapshot_id') as present
+),
+has_superseded as (
+  select exists (select 1 from information_schema.columns
+                 where table_schema = 'public' and table_name = 'appraisal_score_snapshots' and column_name = 'superseded_at') as present
 ),
 has_roles as (
   select exists (select 1 from information_schema.columns
@@ -100,10 +109,10 @@ checks(check_id, area, result, detail) as (
   select 'A3', 'migrations',
     case when not (select present from mig) then 'WARN'
          when exists (select 1 from missing where n > 68) then 'WARN' else 'PASS' end,
-    case when not (select present from mig) then 'Versions 0069-0082 cannot be verified (no history table); rely on the A6 object checks'
+    case when not (select present from mig) then 'Versions 0069-0083 cannot be verified (no history table); rely on the A6 object checks'
          else coalesce('Pending in this release (expected before deployment, must be empty afterwards): '
              || (select string_agg(version, ', ' order by version) from missing where n > 68),
-             'Versions 0069-0082 all recorded') end
+             'Versions 0069-0083 all recorded') end
   union all
   select 'A4', 'migrations',
     case when exists (select 1 from applied a where a.v not in (select ltrim(version, '0') from expected))
@@ -371,11 +380,18 @@ checks(check_id, area, result, detail) as (
   union all
   select 'D14', 'data',
     case when n > 0 then 'WARN' else 'PASS' end,
-    n || ' FINAL score snapshot(s) on appraisals no longer at or after sign-off (left behind by a cancelled or disputed sign-off)'
-  from (select case when to_regclass('public.appraisal_score_snapshots') is not null then coalesce((xpath('/row/n/text()', query_to_xml(
+    n || ' current FINAL score snapshot(s) on appraisals no longer at or after sign-off (left by a sign-off withdrawn before 0083; '
+      || 'shown as provisional, superseded on the next sign-off attempt or backwards status change, never deleted)'
+  from (select case when to_regclass('public.appraisal_score_snapshots') is null then 0
+               when (select present from has_superseded) then coalesce((xpath('/row/n/text()', query_to_xml(
+          $q$select count(*) as n from public.appraisal_score_snapshots s join public.appraisals a on a.id = s.appraisal_id
+             where s.score_type = 'FINAL' and s.superseded_at is null
+               and a.status not in ('PENDING_SIGNOFF', 'HOD_REVIEW', 'HR_REVIEW', 'COMPLETE')$q$,
+          false, true, '')))[1]::text::bigint, 0)
+               else coalesce((xpath('/row/n/text()', query_to_xml(
           $q$select count(*) as n from public.appraisal_score_snapshots s join public.appraisals a on a.id = s.appraisal_id
              where s.score_type = 'FINAL' and a.status not in ('PENDING_SIGNOFF', 'HOD_REVIEW', 'HR_REVIEW', 'COMPLETE')$q$,
-          false, true, '')))[1]::text::bigint, 0) else 0 end as n) x
+          false, true, '')))[1]::text::bigint, 0) end as n) x
   union all
   select 'D15', 'data', 'PASS',
     'Row counts of legacy, hidden-feature and retirement-candidate tables (retire none without the plan in docs/database-deployment.md): ' || string_agg(t || '=' ||
@@ -403,6 +419,57 @@ checks(check_id, area, result, detail) as (
              false, true, '')))[1]::text, '0')
            || ' appraisal(s) past planning without a frozen management track (resolved live from HRMIS until backfilled)'
       else 'appraisals.management_track absent (0082 not applied): every management track is resolved live from HRMIS' end
+  union all
+  select 'D18', 'data',
+    case when n > 0 then 'WARN' else 'PASS' end,
+    n || ' objective(s) on open appraisals with a stored result outside 0-100% or a negative raw KPI value '
+      || '(the scoring engine treats these as invalid, so the appraisal cannot be scored until they are corrected)'
+  from (select count(*) as n from public.workplan_items i
+        join public.workplans w on w.id = i.workplan_id
+        join public.appraisals a on a.id = w.appraisal_id
+        where a.status::text not in ('COMPLETE', 'CANCELLED')
+          and (i.actual_result < 0 or i.actual_result > 100 or i.mgr_result < 0 or i.mgr_result > 100
+               or i.metric_actual_raw < 0 or i.mgr_actual_raw < 0)) x
+  union all
+  select 'D19', 'data',
+    case when n > 0 then 'WARN' else 'PASS' end,
+    n || ' appraisal(s) past planning whose objective weights do not total 100% '
+      || '(scored as a weighted average and flagged; HR to confirm the rule, docs/scoring-specification.md)'
+  from (select count(*) as n from (
+          select w.appraisal_id from public.workplans w
+          join public.appraisals a on a.id = w.appraisal_id
+          join public.workplan_items i on i.workplan_id = w.id
+          where a.status::text not in ('DRAFT', 'PENDING_APPROVAL', 'CANCELLED')
+          group by w.appraisal_id
+          having abs(coalesce(sum(i.weight), 0) - 100) > 0.01) d) x
+  union all
+  select 'D20', 'data',
+    case when n > 0 then 'WARN' else 'PASS' end,
+    n || ' appraisal(s) in supervisor review or sign-off with no technical competency, core or productivity rating rows '
+      || '(no overall score can be calculated, so sign-off is refused; HR decision required, docs/scoring-specification.md)'
+  from (select count(*) as n from public.appraisals a
+        where a.status::text in ('MANAGER_REVIEW', 'PENDING_SIGNOFF', 'HOD_REVIEW', 'HR_REVIEW')
+          and (not exists (select 1 from public.appraisal_technical_competencies t where t.appraisal_id = a.id)
+               or not exists (select 1 from public.appraisal_factor_ratings r
+                              join public.evaluation_factors f on f.id = r.factor_id
+                              join public.evaluation_categories c on c.id = f.category_id
+                              where r.appraisal_id = a.id and c.category_type = 'core')
+               or not exists (select 1 from public.appraisal_factor_ratings r
+                              join public.evaluation_factors f on f.id = r.factor_id
+                              join public.evaluation_categories c on c.id = f.category_id
+                              where r.appraisal_id = a.id and c.category_type = 'productivity'))) x
+  union all
+  select 'D21', 'data',
+    case when not (select present from has_0083) then 'PASS' when n > 0 then 'WARN' else 'PASS' end,
+    case when not (select present from has_0083)
+      then 'appraisal_agreements.score_snapshot_id absent (0083 not applied): agreements are not yet linked to score snapshots'
+      else n || ' open or signed agreement(s) on unfinished appraisals sent before 0083 (no score snapshot link; '
+             || 'finalisation is allowed and the score is reported as unverified; HR to compare the signed PDF)' end
+  from (select case when (select present from has_0083) then coalesce((xpath('/row/n/text()', query_to_xml(
+          $q$select count(*) as n from public.appraisal_agreements g join public.appraisals a on a.id = g.appraisal_id
+             where g.score_snapshot_id is null and g.status in ('OUT_FOR_SIGNATURE', 'SIGNED')
+               and a.status not in ('COMPLETE', 'CANCELLED')$q$,
+          false, true, '')))[1]::text::bigint, 0) else 0 end as n) x
 )
 select check_id, area, result, detail
 from checks

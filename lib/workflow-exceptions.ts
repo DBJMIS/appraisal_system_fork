@@ -11,6 +11,7 @@ export type WorkflowExceptionKind =
   | "SUPERVISOR_DIFFERS_FROM_HRMIS"
   | "INACTIVE_EMPLOYEE_OPEN_APPRAISAL"
   | "NO_TECHNICAL_COMPETENCIES"
+  | "ANNUAL_SCORE_NO_TECHNICAL"
   | "MIDYEAR_WITHOUT_TECHNICAL"
   | "AGREEMENT_OPEN_OUTSIDE_SIGNOFF"
   | "AGREEMENT_OPEN_TOO_LONG";
@@ -23,6 +24,8 @@ export const WORKFLOW_EXCEPTION_RECOVERY: Record<WorkflowExceptionKind, string> 
     "Confirm the employee has left. The appraisal and its history are kept; it is not cancelled automatically.",
   NO_TECHNICAL_COMPETENCIES:
     "The scored Mid-Year Review cannot start. Reopen planning, add technical competencies and approve the workplan again.",
+  ANNUAL_SCORE_NO_TECHNICAL:
+    "The annual score cannot be calculated without a technical competency, so sign-off will be refused. While the appraisal is In Progress, reopen planning and add one; at later stages HR must decide how to proceed (docs/scoring-specification.md).",
   MIDYEAR_WITHOUT_TECHNICAL:
     "This scored Mid-Year Review can never be completed. Cancel it, reopen planning, add technical competencies, approve the workplan and start the Mid-Year Review again.",
   AGREEMENT_OPEN_OUTSIDE_SIGNOFF:
@@ -64,6 +67,8 @@ export interface ExceptionInputs {
 
 const CLOSED = new Set(["COMPLETE", "CANCELLED"]);
 const PLANNING = new Set(["DRAFT", "PENDING_APPROVAL"]);
+/** Approved workplan onwards: the technical section can no longer be filled in by the employee alone. */
+const ANNUAL_SCORED = new Set(["PENDING_APPROVAL", "IN_PROGRESS", "SELF_ASSESSMENT", "SUBMITTED", "MANAGER_REVIEW", "PENDING_SIGNOFF", "HOD_REVIEW", "HR_REVIEW"]);
 
 export function classifyWorkflowExceptions(input: ExceptionInputs): WorkflowException[] {
   const out: WorkflowException[] = [];
@@ -84,6 +89,8 @@ export function classifyWorkflowExceptions(input: ExceptionInputs): WorkflowExce
     }
     if (input.scoredMidyearAppraisalIds.has(a.id) && !input.withTechnical.has(a.id) && (PLANNING.has(a.status) || a.status === "IN_PROGRESS")) {
       push("NO_TECHNICAL_COMPETENCIES", a);
+    } else if (!input.withTechnical.has(a.id) && ANNUAL_SCORED.has(a.status)) {
+      push("ANNUAL_SCORE_NO_TECHNICAL", a);
     }
   }
 

@@ -3,7 +3,8 @@ import { createClient } from "@supabase/supabase-js";
 import { getCurrentUser } from "@/lib/auth";
 import { transitionHttpStatus, transitionStatus } from "@/lib/appraisal-workflow";
 import { loadAppraisalForAction } from "@/lib/appraisal-access";
-import { getCurrentAgreement } from "@/lib/signoff-agreements";
+import { getCurrentAgreement, signedChainBlocker } from "@/lib/signoff-agreements";
+import { loadCurrentFinalScore } from "@/lib/appraisal-score-snapshot";
 import { notifyAppraisalParties } from "@/lib/appraisal-notify";
 
 function getSupabaseAdmin() {
@@ -14,15 +15,36 @@ function getSupabaseAdmin() {
 }
 
 /**
- * Whether the signatures needed to close an appraisal exist: the current agreement is SIGNED, or, for a legacy
- * appraisal that went through HOD_REVIEW, the head of department's portal sign-off is recorded.
+ * Whether the signatures needed to close an appraisal exist: the current agreement is SIGNED by the signers it was
+ * sent to, and was generated from the current FINAL score revision; or, for a legacy appraisal that went through
+ * HOD_REVIEW, the head of department's portal sign-off is recorded.
  */
-async function finalisationBlocker(supabase: ReturnType<typeof getSupabaseAdmin>, appraisalId: string): Promise<string | null> {
+async function finalisationBlocker(
+  supabase: ReturnType<typeof getSupabaseAdmin>,
+  appraisal: { id: string; employee_id: string }
+): Promise<{ code: string; message: string } | null> {
+  const appraisalId = appraisal.id;
   const agreement = await getCurrentAgreement(supabase, appraisalId);
   if (agreement) {
-    return agreement.status === "SIGNED"
-      ? null
-      : "The current e-signature agreement is not fully signed. Refresh the sign-off status, or ask the supervisor to resend it.";
+    if (agreement.status !== "SIGNED") {
+      return {
+        code: "SIGNATURES_INCOMPLETE",
+        message: "The current e-signature agreement is not fully signed. Refresh the sign-off status, or ask the supervisor to resend it.",
+      };
+    }
+    const chainProblem = signedChainBlocker(agreement, appraisal);
+    if (chainProblem) return { code: "SIGNER_CHAIN_INVALID", message: `${chainProblem} Ask the system owner to investigate.` };
+    // Agreements sent before migration 0083 carry no score link; their score is reported as unverified.
+    if (agreement.score_snapshot_id) {
+      const finalScore = await loadCurrentFinalScore(supabase, appraisalId);
+      if (!finalScore || finalScore.id !== agreement.score_snapshot_id) {
+        return {
+          code: "SCORE_SNAPSHOT_MISMATCH",
+          message: "The signed document does not match the appraisal's current final score record. Ask the system owner to investigate.",
+        };
+      }
+    }
+    return null;
   }
   const { data, error } = await supabase
     .from("appraisal_signoffs")
@@ -32,7 +54,9 @@ async function finalisationBlocker(supabase: ReturnType<typeof getSupabaseAdmin>
     .eq("role", "HOD")
     .limit(1);
   if (error) throw new Error(error.message);
-  return (data ?? []).length > 0 ? null : "No signed sign-off agreement exists for this appraisal, so it cannot be completed.";
+  return (data ?? []).length > 0
+    ? null
+    : { code: "SIGNATURES_INCOMPLETE", message: "No signed sign-off agreement exists for this appraisal, so it cannot be completed." };
 }
 
 /**
@@ -69,10 +93,10 @@ export async function POST(
     if (!loaded.ok) return loaded.response;
 
     let missingApprovals: string | null;
-    let blocker: string | null;
+    let blocker: { code: string; message: string } | null;
     try {
       missingApprovals = await approvalBlocker(supabase, appraisalId);
-      blocker = await finalisationBlocker(supabase, appraisalId);
+      blocker = await finalisationBlocker(supabase, { id: appraisalId, employee_id: String(loaded.appraisal.employee_id) });
     } catch (err) {
       console.error("[complete] approval or signature check failed", err instanceof Error ? err.message : err);
       return NextResponse.json({ error: "Could not confirm the approvals and signatures. Please try again." }, { status: 500 });
@@ -81,7 +105,7 @@ export async function POST(
       return NextResponse.json({ error: missingApprovals, code: "APPROVALS_MISSING" }, { status: 409 });
     }
     if (blocker) {
-      return NextResponse.json({ error: blocker, code: "SIGNATURES_INCOMPLETE" }, { status: 409 });
+      return NextResponse.json({ error: blocker.message, code: blocker.code }, { status: 409 });
     }
 
     const transition = await transitionStatus(supabase, appraisalId, "COMPLETE", user.id, note ? `Appraisal closed: ${note}` : "Appraisal closed", {

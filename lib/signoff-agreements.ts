@@ -21,12 +21,15 @@ import {
 import { transitionStatus } from "@/lib/appraisal-workflow";
 import { sendNotification, type SignoffNotificationType, type SupabaseLike } from "@/lib/notifications";
 import { appraisalCycleLabel } from "@/lib/appraisal-cycle-label";
+import { sameEmployeeId } from "@/lib/appraisal-manager-access";
+import { allowAppraisalTestBypass } from "@/lib/appraisal-test-bypass";
+import { storedSignerChain, type RoutedSigner } from "@/lib/signoff-routing";
 
 export const ESIGN_SYSTEM_ACTOR = "system:e-signature";
 export const SIGNED_PDF_BUCKET = "appraisal-pdfs";
 
 const AGREEMENT_COLUMNS =
-  "id, appraisal_id, adobe_agreement_id, status, employee_signed_at, manager_signed_at, hr_signed_at, signed_pdf_path, created_at";
+  "id, appraisal_id, adobe_agreement_id, status, employee_signed_at, manager_signed_at, hr_signed_at, signed_pdf_path, signer_chain, score_snapshot_id, created_at";
 const SIGNED_URL_TTL_SECONDS = 60 * 60 * 24 * 365;
 
 export type AgreementStatus = "OUT_FOR_SIGNATURE" | "SIGNED" | "DECLINED" | "CANCELLED" | "EXPIRED";
@@ -40,6 +43,10 @@ export interface AgreementRow {
   manager_signed_at: string | null;
   hr_signed_at: string | null;
   signed_pdf_path: string | null;
+  /** Signers fixed at submission (migration 0082); null on agreements sent before it. */
+  signer_chain?: unknown;
+  /** The FINAL score revision the document was generated from (migration 0083); null on older agreements. */
+  score_snapshot_id?: string | null;
   created_at: string | null;
 }
 
@@ -152,10 +159,14 @@ function signatureColumnFor(index: number, count: number): "employee_signed_at" 
   return null;
 }
 
-/** All participants must have completed, and the first participant must be the appraisal's employee. */
+/**
+ * All participants must have completed, and they must be the signers fixed at submission, in order (by email).
+ * Agreements sent before the chain was stored fall back to checking that the first signer is the employee.
+ */
 export function assessCompletion(
   state: ProviderAgreementState,
-  employeeEmail: string | null
+  employeeEmail: string | null,
+  chain: RoutedSigner[] | null = null
 ): { ok: true } | { ok: false; reason: string } {
   if (state.lifecycle !== "SIGNED") return { ok: false, reason: `Provider status is ${state.rawStatus || "unknown"}` };
   if (state.participants.length === 0) return { ok: false, reason: "Provider returned no participants" };
@@ -164,7 +175,46 @@ export function assessCompletion(
   if (employeeEmail && normEmail(state.participants[0].email) !== normEmail(employeeEmail)) {
     return { ok: false, reason: "The first signer is not the appraisal's employee" };
   }
+  if (chain) {
+    if (state.participants.length !== chain.length) {
+      return { ok: false, reason: `Adobe Sign lists ${state.participants.length} signer(s); ${chain.length} were sent` };
+    }
+    for (const [index, signer] of chain.entries()) {
+      if (!signer.email || normEmail(state.participants[index].email) !== normEmail(signer.email)) {
+        return { ok: false, reason: `Signer ${index + 1} is not the ${signer.role.toLowerCase()} the agreement was sent to` };
+      }
+    }
+  }
   return { ok: true };
+}
+
+/**
+ * Whether a SIGNED agreement carries the signatures required to close the appraisal: every signer in the stored
+ * chain has signed, the first is the appraisee, and the supervisor signed. Legacy agreements without a chain need
+ * the employee's and the final approver's signatures. The supervisor of record can be reassigned after signing,
+ * so the supervisor signature is checked against the chain, not the current supervisor.
+ */
+export function signedChainBlocker(
+  agreement: Pick<AgreementRow, "employee_signed_at" | "manager_signed_at" | "hr_signed_at" | "signer_chain">,
+  appraisal: { employee_id: string }
+): string | null {
+  const chain = storedSignerChain(agreement.signer_chain);
+  if (!chain) {
+    return agreement.employee_signed_at && agreement.hr_signed_at
+      ? null
+      : "The signed agreement does not record the employee's and the final approver's signatures.";
+  }
+  const unsigned = chain.filter((s) => !agreement[s.column]);
+  if (unsigned.length > 0) {
+    return `The signed agreement does not record the ${unsigned.map((s) => s.role.toLowerCase()).join(" and ")} signature(s).`;
+  }
+  if (chain[0].role !== "EMPLOYEE" || !sameEmployeeId(chain[0].employeeId, appraisal.employee_id)) {
+    return "The first signer on the agreement is not the appraisee.";
+  }
+  if (!chain.some((s) => s.role === "MANAGER") && !allowAppraisalTestBypass()) {
+    return "The agreement has no supervisor signature.";
+  }
+  return null;
 }
 
 const WITHDRAWN_LABEL: Record<"DECLINED" | "EXPIRED" | "CANCELLED", string> = {
@@ -320,7 +370,7 @@ async function completeAgreement(step: LifecycleStep & { employeeEmail: string |
     return { ...base, outcome: "conflict" };
   }
 
-  const completion = assessCompletion(state, employeeEmail);
+  const completion = assessCompletion(state, employeeEmail, storedSignerChain(agreement.signer_chain));
   if (!completion.ok) {
     if (agreement.status === "OUT_FOR_SIGNATURE") {
       await audit("Adobe Sign reported completion, but the required signatures could not be confirmed. No status change was made.", {

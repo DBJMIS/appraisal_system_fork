@@ -1,12 +1,32 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getCurrentUser } from "@/lib/auth";
-import { buildSummaryInput } from "@/lib/appraisal-summary-input";
-import { calcSummary, GRADE_BANDS } from "@/lib/summary-calc";
+import { roundHalfUp, type SummaryResult } from "@/lib/summary-calc";
 import { allowAppraisalTestBypass } from "@/lib/appraisal-test-bypass";
 import { loadAppraisalForAction } from "@/lib/appraisal-access";
 import { resolveSignoffRouting, storedSignerChain, type RoutedSigner } from "@/lib/signoff-routing";
-import { resolveAppraisalManagementTrack } from "@/lib/management-track";
+import { loadAppraisalScoreView, type ScoreStanding } from "@/lib/appraisal-score-view";
+
+export interface SignoffScores {
+  workplan: number | null;
+  competency: number | null;
+  overall: number | null;
+  ratingLabel: string;
+  standing: ScoreStanding | null;
+}
+
+/** Headline figures from one engine result; competency points are the rounded sum of the rated sections. */
+function signoffScores(result: SummaryResult, standing: ScoreStanding): SignoffScores {
+  const points = (key: string) => result.components.find((c) => c.key === key)?.points ?? null;
+  const rated = result.components.filter((c) => c.key !== "workplan");
+  return {
+    workplan: points("workplan"),
+    competency: rated.every((c) => c.points != null) ? roundHalfUp(rated.reduce((s, c) => s + (c.points as number), 0), 1) : null,
+    overall: result.totalPoints,
+    ratingLabel: result.gradeBand ?? "—",
+    standing,
+  };
+}
 
 function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -61,27 +81,15 @@ export async function GET(
       signedAt: (agreement?.[s.column] as string | null | undefined) ?? null,
     }));
 
-    let scores: { workplan: number; competency: number; overall: number; ratingLabel: string } = {
-      workplan: 0,
-      competency: 0,
-      overall: 0,
-      ratingLabel: "—",
-    };
+    let scores: SignoffScores = { workplan: null, competency: null, overall: null, ratingLabel: "—", standing: null };
     try {
-      const showLeadership = await resolveAppraisalManagementTrack(
-        appraisal as { employee_id: string; is_management?: boolean | null; management_track?: boolean | null }
+      const view = await loadAppraisalScoreView(
+        supabase,
+        appraisal as { id: string; status?: string | null; employee_id: string; is_management?: boolean | null; management_track?: boolean | null }
       );
-      const input = await buildSummaryInput(appraisalId, supabase, { showLeadership });
-      const result = calcSummary(input);
-      const points = (key: string) => result.components.find((c) => c.key === key)?.points ?? 0;
-      scores = {
-        workplan: points("workplan"),
-        competency: points("cc") + points("prod") + points("technical") + points("leadership"),
-        overall: result.totalPoints,
-        ratingLabel: GRADE_BANDS[result.overallGrade]?.label ?? result.overallGrade,
-      };
-    } catch {
-      // leave scores as default
+      scores = signoffScores(view.result, view.standing);
+    } catch (err) {
+      console.error("[signoff/status] score unavailable", err instanceof Error ? err.message : err);
     }
 
     return NextResponse.json({

@@ -15,6 +15,7 @@ const KIND_LABELS: Record<WorkflowExceptionKind, string> = {
   SUPERVISOR_DIFFERS_FROM_HRMIS: "Supervisor differs from HRMIS",
   INACTIVE_EMPLOYEE_OPEN_APPRAISAL: "Inactive employee with an open appraisal",
   NO_TECHNICAL_COMPETENCIES: "No technical competencies (scored Mid-Year cycle)",
+  ANNUAL_SCORE_NO_TECHNICAL: "No technical competencies (annual score cannot be calculated)",
   MIDYEAR_WITHOUT_TECHNICAL: "Scored Mid-Year Review without technical competencies",
   AGREEMENT_OPEN_OUTSIDE_SIGNOFF: "E-signature open outside Pending Sign-off",
   AGREEMENT_OPEN_TOO_LONG: "E-signature open for more than 14 days",

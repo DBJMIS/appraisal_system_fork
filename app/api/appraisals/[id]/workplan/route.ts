@@ -5,6 +5,8 @@ import { withRetry } from "@/lib/retry-transient";
 import { parseWorkplanDateForDb } from "@/lib/workplan-excel-parse";
 import { decideAppraisalAction, isReadOnlyRelation, loadAppraisalForAction, statusLabel } from "@/lib/appraisal-access";
 import { changedPlanFields } from "@/lib/workplan-plan-fields";
+import { calcKpiResult, kpiInputError, type MetricType } from "@/lib/metric-calc";
+import { weightedContribution } from "@/lib/summary-calc";
 
 function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -153,13 +155,6 @@ type SubmittedItem = {
   metric_completion_date?: string | null;
 };
 
-// Points = (actual_result / 100) * weight (1 decimal)
-function calcPoints(weight: number, actualYTD: number | null | undefined): number | null {
-  if (actualYTD == null || Number.isNaN(actualYTD)) return null;
-  const w = Number(weight) || 0;
-  return Math.round((actualYTD / 100) * w * 10) / 10;
-}
-
 function optionalDate(value: unknown): string | null {
   return value != null && String(value).trim() !== "" ? parseWorkplanDateForDb(value) : null;
 }
@@ -192,22 +187,49 @@ function submittedPlanFields(item: SubmittedItem): Record<string, unknown> {
   );
 }
 
-function resultPayload(item: SubmittedItem, weight: number) {
-  const actualYTD =
-    typeof item.actual_result === "number"
-      ? item.actual_result
-      : item.actual_result != null && String(item.actual_result).trim() !== ""
-        ? Number(item.actual_result)
-        : null;
-  if (actualYTD != null && Number.isNaN(actualYTD)) return { error: "Actual results must be numbers." } as const;
-  const raw = item.metric_actual_raw != null && String(item.metric_actual_raw).trim() !== "" ? Number(item.metric_actual_raw) : null;
-  if (raw != null && Number.isNaN(raw)) return { error: "Actual results must be numbers." } as const;
+const optionalNumber = (value: unknown): number | null =>
+  value != null && String(value).trim() !== "" ? Number(value) : null;
+
+/**
+ * The employee's result for one objective, derived on the server from the approved plan (type, target, deadline)
+ * and the submitted figure or date; a client-computed percentage is never trusted. An objective whose plan has no
+ * usable target or deadline keeps the directly entered percentage (0-100), as the form has always allowed.
+ */
+function resultPayload(item: SubmittedItem, stored: Record<string, unknown>) {
+  const type = ((stored.metric_type as MetricType | null) ?? "PERCENT") as MetricType;
+  const direct = optionalNumber(item.actual_result);
+  let raw = optionalNumber(item.metric_actual_raw);
+  if (type === "PERCENT" && raw == null) raw = direct;
+  const dateSent = item.metric_completion_date != null && String(item.metric_completion_date).trim() !== "";
+  const completionDate = optionalDate(item.metric_completion_date);
+  if (dateSent && completionDate == null) return { error: "Enter a valid completion date." } as const;
+  if ((raw != null && Number.isNaN(raw)) || (direct != null && Number.isNaN(direct))) {
+    return { error: "Actual results must be numbers." } as const;
+  }
+  const kpi = {
+    type,
+    target: optionalNumber(stored.metric_target),
+    deadline: stored.metric_deadline != null ? String(stored.metric_deadline) : null,
+    raw,
+    completionDate,
+  };
+  const invalid = kpiInputError(kpi);
+  if (invalid) return { error: invalid } as const;
+
+  let actual = calcKpiResult(kpi);
+  const planIncomplete =
+    (type === "NUMBER" && !(Number(kpi.target) > 0)) || (type === "DATE" && kpi.deadline == null);
+  if (actual == null && planIncomplete && direct != null) {
+    if (direct < 0 || direct > 100) return { error: "Actual results must be between 0 and 100." } as const;
+    actual = direct;
+  }
+  const weight = Number(stored.weight) || 0;
   return {
     payload: {
-      actual_result: actualYTD,
-      points: calcPoints(weight, actualYTD),
+      actual_result: actual,
+      points: weightedContribution(weight, actual),
       metric_actual_raw: raw,
-      metric_completion_date: optionalDate(item.metric_completion_date),
+      metric_completion_date: completionDate,
     },
   } as const;
 }
@@ -299,8 +321,7 @@ export async function POST(req: NextRequest, context: RouteContext) {
         );
       }
       for (const item of submitted) {
-        const weight = Number(stored.get(String(item.id))!.weight) || 0;
-        const result = resultPayload(item, weight);
+        const result = resultPayload(item, stored.get(String(item.id))!);
         if ("error" in result) return NextResponse.json({ error: result.error, code: "VALIDATION_FAILED" }, { status: 422 });
         const { error: upErr } = await supabase
           .from("workplan_items")

@@ -130,4 +130,12 @@ export const FUNCTION_REGISTER = {
     status: "active",
     note: "0082: POST /api/appraisals/[id]/reassign-supervisor; reassignment, delegation revocation and audit atomically; service_role only",
   },
+  guard_final_score_snapshot: {
+    status: "active",
+    note: "0083: BEFORE UPDATE trigger on appraisal_score_snapshots; FINAL revisions are immutable apart from being superseded once",
+  },
+  supersede_final_score_on_reopen: {
+    status: "active",
+    note: "0083: AFTER UPDATE OF status trigger on appraisals; supersedes the current FINAL when the appraisal leaves the sign-off stages backwards",
+  },
 };

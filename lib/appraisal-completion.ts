@@ -278,6 +278,18 @@ export function calcCompletion(params: {
   if (showLeadership && leadTotal > 0 && leadCompleted < leadTotal) {
     blockers.push(isDraft ? "Leadership: set and save weights for all factors. Total weight must equal 100%." : `Leadership: ${leadTotal - leadCompleted} rating(s) missing`);
   }
+  if (isManagerPhase) {
+    // Every scored section carries a fixed weight; an empty one leaves the appraisal without an overall score.
+    const empty: [string, number][] = [
+      ["Core Competencies", coreTotal],
+      ["Technical Skills", techTotal],
+      ["Productivity", prodTotal],
+      ...(showLeadership ? ([["Leadership", leadershipFactorIds.length]] as [string, number][]) : []),
+    ];
+    for (const [label, total] of empty) {
+      if (total === 0) blockers.push(`${label}: nothing to rate, so the overall score cannot be calculated. Contact HR.`);
+    }
+  }
   if (wpUnverified > 0) {
     blockers.push(`Workplan: ${wpUnverified} objective(s) not yet verified by the supervisor`);
   } else if (wpCompleted < wpTotal) {
