@@ -18,7 +18,7 @@ import { fetchCompletionReport } from "@/lib/appraisal-completion-report";
 import { ManagementTrackError } from "@/lib/management-track";
 import { loadAppraisalForAction } from "@/lib/appraisal-access";
 import { resolveSignoffRouting } from "@/lib/signoff-routing";
-import { appraisalCycleLabel, cycleLabelForFileName } from "@/lib/appraisal-cycle-label";
+import { appraisalCycleLabel, appraisalDocumentTitle, appraisalPdfFileName } from "@/lib/appraisal-cycle-label";
 
 function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -214,11 +214,11 @@ export async function POST(
 
     let agreementId: string;
     try {
-      const filename = `Appraisal_${employeeName.replace(/\s/g, "_")}_${cycleLabelForFileName(cycleLabel)}.pdf`;
+      const filename = appraisalPdfFileName(cycleLabel, employeeName);
       const transientId = await uploadTransientDocument(generated.pdf, filename);
       agreementId = await createAgreement({
         transientDocumentId: transientId,
-        agreementName: `${cycleLabel === "current" ? "" : `${cycleLabel} `}Annual Appraisal — ${employeeName}`,
+        agreementName: appraisalDocumentTitle(cycleLabel, employeeName),
         signers,
         externalId: appraisalId,
       });

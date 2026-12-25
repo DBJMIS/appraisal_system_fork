@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { allowAppraisalTestBypass } from "@/lib/appraisal-test-bypass";
 import { loadAppraisalForAction, type AccessUser, type AppraisalRelation } from "@/lib/appraisal-access";
 import { isFormalReviewMode } from "@/lib/midyear-config";
+import { parseWorkplanDateForDb } from "@/lib/workplan-excel-parse";
 import { applyCompetencyUpdates, prepareMidyearWrites, type AssessmentOwner, type MidyearWrites } from "@/lib/midyear-assessment";
 import {
   MIDYEAR_APPRAISAL_STATUS,
@@ -194,6 +195,8 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
         employee_status?: string;
         progress_pct?: number | null;
         employee_comment?: string | null;
+        completion_date?: string | null;
+        progress_actual?: number | null;
         mgr_status_override?: string;
         mgr_comment?: string | null;
       }>;
@@ -216,6 +219,20 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
       isFormal
         ? prepareMidyearWrites(supabase, checkinId, owner, bodyResponses, bodyCompetencies)
         : { writes: noMidyearWrites, error: null };
+    // An informal check-in keeps the employee's figure or completion date with the check-in only;
+    // it never changes the annual appraisal.
+    const informalValues = (r: { completion_date?: string | null; progress_actual?: number | null }) => {
+      if (isFormal) return {};
+      const values: Record<string, unknown> = {};
+      if (r.completion_date !== undefined) {
+        values.employee_completion_date = r.completion_date ? parseWorkplanDateForDb(r.completion_date) : null;
+      }
+      if (r.progress_actual !== undefined) {
+        const n = r.progress_actual == null ? null : Number(r.progress_actual);
+        values.employee_actual_raw = n != null && Number.isFinite(n) && n >= 0 ? n : null;
+      }
+      return values;
+    };
 
     const formalRef = {
       id: checkinId,
@@ -280,6 +297,7 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
           employee_comment: r.employee_comment ?? null,
           employee_updated_at: now,
           updated_at: now,
+          ...informalValues(r),
           ...mid.writes.responseValues[r.workplan_item_id],
         };
         await supabase
@@ -347,6 +365,7 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
           employee_comment: r.employee_comment ?? null,
           employee_updated_at: now,
           updated_at: now,
+          ...informalValues(r),
           ...mid.writes.responseValues[r.workplan_item_id],
         };
         await supabase

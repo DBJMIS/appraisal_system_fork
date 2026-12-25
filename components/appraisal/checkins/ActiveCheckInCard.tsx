@@ -57,7 +57,6 @@ type CheckInResponseDraft = {
   progress_pct?: number | null;
   progress_actual?: number | null;
   completion_date?: string | null;
-  apply_date_to_annual?: boolean;
   boolean_complete?: boolean | null;
   employee_comment?: string | null;
   mgr_status_override?: ObjectiveStatus | null;
@@ -77,11 +76,17 @@ function pick<K extends keyof CheckInResponseDraft>(
   return local && key in local && local[key] !== undefined ? local[key] : stored;
 }
 
+/** Workplan objectives use PERCENT; older check-in code used PERCENTAGE for the same input. */
+function progressType(item: WorkplanItemForProgress): string {
+  const type = (item.metric_type ?? "NUMBER").toUpperCase();
+  return type === "PERCENT" ? "PERCENTAGE" : type;
+}
+
 function toProgressPct(
   draft: CheckInResponseDraft,
   item: WorkplanItemForProgress
 ): number | null {
-  const type = (item.metric_type ?? "NUMBER").toUpperCase();
+  const type = progressType(item);
   if (type === "NUMBER" && draft.progress_actual != null && (item.metric_target ?? 0) > 0) {
     return Math.round((draft.progress_actual / (item.metric_target ?? 1)) * 100);
   }
@@ -96,7 +101,7 @@ function renderProgressInput(
   draft: CheckInResponseDraft,
   onChange: (fields: Partial<CheckInResponseDraft>) => void
 ): React.ReactNode {
-  const type = (item.metric_type ?? "NUMBER").toUpperCase();
+  const type = progressType(item);
 
   if (type === "NUMBER") {
     const target = item.metric_target ?? 0;
@@ -115,7 +120,7 @@ function renderProgressInput(
             value={draft.progress_actual ?? ""}
             onChange={(e) =>
               onChange({
-                progress_actual: e.target.value === "" ? undefined : Number(e.target.value),
+                progress_actual: e.target.value === "" ? null : Number(e.target.value),
               })
             }
             placeholder="0"
@@ -178,19 +183,15 @@ function renderProgressInput(
         <div className="flex items-center gap-3">
           <input
             type="date"
+            aria-label={`Completion date for ${item.major_task ?? "this objective"}`}
+            data-checkin-completion-date
             value={draft.completion_date ?? ""}
-            onChange={(e) => onChange({ completion_date: e.target.value || undefined })}
+            onChange={(e) => onChange({ completion_date: e.target.value || null })}
             className="border border-ds-border rounded-[8px] px-3 py-2 text-[12px] text-ds-text-primary focus:border-ds-accent focus:ring-2 focus:ring-[#0d0e10]/10 outline-none"
           />
-          <label className="flex items-center gap-2 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={draft.apply_date_to_annual ?? false}
-              onChange={(e) => onChange({ apply_date_to_annual: e.target.checked })}
-              className="w-3.5 h-3.5 accent-ds-accent"
-            />
-            <span className="text-[11px] text-ds-text-secondary">Apply to annual appraisal</span>
-          </label>
+          <span data-checkin-date-note className="text-[11px] text-ds-text-secondary">
+            Saved with this check-in. Your annual result is entered in your self-assessment.
+          </span>
         </div>
       </div>
     );
@@ -297,9 +298,8 @@ export function ActiveCheckInCard({
     return {
       employee_status: (local?.employee_status ?? r.employee_status) as ObjectiveStatus | null,
       progress_pct: local?.progress_pct ?? r.progress_pct ?? 0,
-      progress_actual: local?.progress_actual,
-      completion_date: local?.completion_date,
-      apply_date_to_annual: local?.apply_date_to_annual ?? false,
+      progress_actual: isFormal ? local?.progress_actual : pick(local, "progress_actual", r.employee_actual_raw),
+      completion_date: isFormal ? local?.completion_date : pick(local, "completion_date", r.employee_completion_date),
       boolean_complete: local?.boolean_complete,
       employee_comment: local?.employee_comment ?? r.employee_comment,
       mgr_status_override: mgrStatus,
@@ -385,8 +385,8 @@ export function ActiveCheckInCard({
         employee_comment: curr.employee_comment ?? null,
         mgr_status_override: curr.mgr_status_override,
         mgr_comment: curr.mgr_comment ?? null,
-        ...(curr.completion_date != null && { completion_date: curr.completion_date }),
-        ...(curr.apply_date_to_annual && { apply_date_to_annual: true }),
+        ...(!isFormal && progressType(item) === "DATE" && (curr.completion_date != null || r.employee_completion_date != null) && { completion_date: curr.completion_date ?? null }),
+        ...(!isFormal && progressType(item) === "NUMBER" && (curr.progress_actual != null || r.employee_actual_raw != null) && { progress_actual: curr.progress_actual ?? null }),
         ...(isFormal && {
           employee_actual_raw: curr.employee_actual_raw ?? null,
           employee_completion_date: curr.employee_completion_date ?? null,

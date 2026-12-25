@@ -29,7 +29,7 @@ const BLOCKER_MAP: { prefix: string; tabKey: string; tabLabel: string; displayLa
   { prefix: "Workplan:", tabKey: "workplan", tabLabel: "Workplan", displayLabel: "Workplan" },
 ];
 
-function parseBlocker(b: string): { key: string; message: string; tabKey: string; tabLabel: string } {
+export function parseBlocker(b: string): { key: string; message: string; tabKey: string; tabLabel: string } {
   for (const m of BLOCKER_MAP) {
     if (b.startsWith(m.prefix)) {
       const rest = b.slice(m.prefix.length).trim();

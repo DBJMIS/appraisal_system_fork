@@ -53,6 +53,8 @@ interface WorkplanUploadModalProps {
   workplanId: string;
   onComplete: (importedCount: number, filename: string) => void;
   onClose: () => void;
+  /** Saved objectives the import replaces (the import route deletes them once the new rows are in). */
+  existingCount?: number;
 }
 
 type WorkbookState = { workbook: XLSX.WorkBook; filename: string } | null;
@@ -151,6 +153,7 @@ export function WorkplanUploadModal({
   workplanId,
   onComplete,
   onClose,
+  existingCount = 0,
 }: WorkplanUploadModalProps) {
   const [step, setStep] = useState<Step>("upload");
   const [workbookState, setWorkbookState] = useState<WorkbookState>(null);
@@ -735,13 +738,19 @@ export function WorkplanUploadModal({
                   <p className="text-[11px] text-ds-text-secondary">
                     Importing {activePreviewRows.length} of {previewRowsWithSource.length} objectives
                   </p>
+                  {existingCount > 0 && (
+                    <p data-import-replaces role="note" className="max-w-[320px] text-right text-[11px] font-medium text-ds-warning">
+                      This replaces the {existingCount} saved objective{existingCount === 1 ? "" : "s"} in the workplan. Download
+                      the current workplan first if you may need it.
+                    </p>
+                  )}
                   <button
                     type="button"
                     onClick={handleConfirmImport}
                     disabled={!hasRequired}
                     className="px-3 py-2 rounded-[8px] bg-ds-accent text-white text-[11px] font-semibold hover:bg-ds-accent-hover disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    Confirm & create workplan
+                    {existingCount > 0 ? "Replace workplan with import" : "Confirm & create workplan"}
                   </button>
                   {hasDupe && duplicateMeta.duplicateRowsToImport > 0 && (
                     <p className="text-[10px] text-ds-warning text-right max-w-[280px]">

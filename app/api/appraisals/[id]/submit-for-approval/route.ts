@@ -5,7 +5,8 @@ import { transitionHttpStatus, transitionStatus } from "@/lib/appraisal-workflow
 import { fetchCompletionReport } from "@/lib/appraisal-completion-report";
 import { ManagementTrackError } from "@/lib/management-track";
 import { notifyEmployee, notifyManager } from "@/lib/notifications";
-import { loadAppraisalForAction } from "@/lib/appraisal-access";
+import { decideAppraisalAction, loadAppraisalForAction } from "@/lib/appraisal-access";
+import { isWorkplanSubmitApprovalEnabled, recordWorkplanApproval, type ApprovalRole } from "@/lib/workplan-approval";
 
 function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -14,8 +15,14 @@ function getSupabaseAdmin() {
   return createClient(url, key);
 }
 
+/**
+ * POST /api/appraisals/[id]/submit-for-approval — DRAFT → PENDING_APPROVAL once the plan is complete.
+ * Body (optional): { agreeToPlan: true } — with WORKPLAN_SUBMIT_APPROVAL_ENABLED, the submitter's explicit agreement is
+ * recorded as their approval of the plan exactly as submitted, so only the other party still has to approve. Without
+ * the switch, or for someone who could not approve in their own right (a delegate), it is ignored.
+ */
 export async function POST(
-  _req: Request,
+  req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
@@ -24,12 +31,19 @@ export async function POST(
 
     const { id: appraisalId } = await params;
     const supabase = getSupabaseAdmin();
+    const body = await req.json().catch(() => ({}));
 
     const loaded = await loadAppraisalForAction(supabase, user, appraisalId, "submit_plan");
     if (!loaded.ok) return loaded.response;
     const { appraisal, relation } = loaded;
     const isEmployee = relation.isEmployee;
     const isManager = relation.isPrimaryManager || relation.isDelegate;
+    const approvalRole: ApprovalRole | null = isEmployee ? "EMPLOYEE" : relation.isPrimaryManager ? "MANAGER" : null;
+    const agree =
+      body?.agreeToPlan === true &&
+      isWorkplanSubmitApprovalEnabled() &&
+      approvalRole !== null &&
+      decideAppraisalAction(approvalRole === "EMPLOYEE" ? "approve_plan_employee" : "approve_plan_manager", relation, "PENDING_APPROVAL").allowed;
 
     let report;
     try {
@@ -79,10 +93,26 @@ export async function POST(
 
     const transition = await transitionStatus(supabase, appraisalId, "PENDING_APPROVAL", user.id, "Submitted for approval", {
       expectedFrom: "DRAFT",
-      detail: { submitted_by_role: isEmployee ? "employee" : "supervisor" },
+      detail: { submitted_by_role: isEmployee ? "employee" : "supervisor", submitter_agreed: agree },
     });
     if (transition.error) {
       return NextResponse.json({ error: transition.error, code: transition.code }, { status: transitionHttpStatus(transition.code) });
+    }
+
+    // The plan cannot change in PENDING_APPROVAL, so the approval is for exactly the plan just submitted.
+    let approvalRecorded = false;
+    let approvalError: string | null = null;
+    if (agree && approvalRole) {
+      const outcome = await recordWorkplanApproval(supabase, {
+        appraisal: { ...appraisal, status: "PENDING_APPROVAL" },
+        role: approvalRole,
+        userId: user.id,
+        actorEmployeeId: user.employee_id ?? null,
+        comment: "Agreed when submitting the workplan",
+        source: "submit",
+      });
+      if (outcome.ok) approvalRecorded = true;
+      else approvalError = `The workplan was submitted, but your approval could not be recorded (${outcome.error}) Approve it from the approval panel.`;
     }
 
     try {
@@ -150,7 +180,7 @@ export async function POST(
       /* non-blocking */
     }
 
-    return NextResponse.json({ success: true, status: "PENDING_APPROVAL" });
+    return NextResponse.json({ success: true, status: "PENDING_APPROVAL", approvalRecorded, ...(approvalError ? { approvalError } : {}) });
   } catch (err) {
     console.error("[submit-for-approval]", err instanceof Error ? err.message : err);
     return NextResponse.json({ error: "Could not submit the workplan. Please try again." }, { status: 500 });

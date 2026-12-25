@@ -4,7 +4,11 @@ import { useState, useEffect, useLayoutEffect, useCallback, useRef, type Textare
 import { Check, Clock, Info, FileText, Download, XCircle, AlertCircle, Shield, RefreshCw, ChevronRight } from "lucide-react";
 import { cn } from "@/utils/cn";
 import { formatScore } from "@/lib/summary-calc";
+import { appraisalPdfFileName } from "@/lib/appraisal-cycle-label";
+import { formatCycleLabel } from "@/lib/midyear-config";
 import type { AppraisalData, AppraisalAgreement } from "./AppraisalTabs";
+import { ConfirmActionDialog } from "./ConfirmActionDialog";
+import { parseBlocker } from "./CompletionBar";
 
 export interface SignoffsTabProps {
   appraisalId: string;
@@ -331,7 +335,30 @@ export function SignoffsTab({
     : null;
   const daysRemaining = expiryDate ? Math.max(0, Math.ceil((expiryDate.getTime() - Date.now()) / (24 * 60 * 60 * 1000))) : 0;
 
-  const handleSubmitForSignoff = async () => {
+  // Same completion check the submit route runs; shown before sending so nothing fails after the PDF is generated.
+  const showReadiness = uiState === "READY_TO_SUBMIT" && canSubmit;
+  const [readiness, setReadiness] = useState<{ canSubmit: boolean; blockers: string[] } | null>(null);
+  const [readinessError, setReadinessError] = useState(false);
+  const [confirmSend, setConfirmSend] = useState(false);
+  useEffect(() => {
+    if (!showReadiness) return;
+    let cancelled = false;
+    fetch(`/api/appraisals/${appraisalId}/completion`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then((data: { canSubmit?: boolean; blockers?: string[] }) => {
+        if (cancelled) return;
+        setReadiness({ canSubmit: data.canSubmit === true, blockers: Array.isArray(data.blockers) ? data.blockers : [] });
+        setReadinessError(false);
+      })
+      .catch(() => {
+        if (!cancelled) setReadinessError(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [showReadiness, appraisalId]);
+
+  const handleSubmitForSignoff = async (): Promise<string | null> => {
     setSubmitting(true);
     try {
       const res = await fetch(`/api/appraisals/${appraisalId}/signoff/submit`, {
@@ -339,9 +366,12 @@ export function SignoffsTab({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ managerComments: managerComments || undefined }),
       });
-      const data = await res.json();
-      if (res.ok) window.location.reload();
-      else alert(data.error ?? "Failed to submit for sign-off");
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        window.location.reload();
+        return null;
+      }
+      return data.error ?? "The appraisal could not be sent for signature. Nothing was sent.";
     } finally {
       setSubmitting(false);
     }
@@ -390,8 +420,9 @@ export function SignoffsTab({
     <button
       type="button"
       data-signoff-cta
-      onClick={handleSubmitForSignoff}
-      disabled={submitting || !canSubmit}
+      onClick={() => setConfirmSend(true)}
+      disabled={submitting || !canSubmit || readiness?.canSubmit !== true}
+      aria-describedby="signoff-readiness"
       className="inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-[8px] bg-ds-text-primary px-4 text-[12px] font-semibold text-white transition-colors duration-150 hover:bg-ds-accent-hover disabled:opacity-50 max-sm:w-full"
     >
       {submitting ? (
@@ -421,6 +452,83 @@ export function SignoffsTab({
             </h3>
             <ResultSummary scores={scores} />
           </section>
+
+          {showReadiness && (
+            <div
+              id="signoff-readiness"
+              data-signoff-readiness={readiness ? (readiness.canSubmit ? "ready" : "blocked") : readinessError ? "error" : "loading"}
+              role="status"
+              className={cn(
+                "rounded-[8px] border px-4 py-3 text-[12px]",
+                readiness?.canSubmit ? "border-ds-success-border bg-ds-success-subtle" : "border-ds-warning-border bg-ds-warning-subtle"
+              )}
+            >
+              {readinessError ? (
+                <p className="text-ds-warning">Could not check whether the appraisal is complete. Refresh the page to try again.</p>
+              ) : !readiness ? (
+                <p className="text-ds-text-secondary">Checking that every required result, rating and comment is complete…</p>
+              ) : readiness.canSubmit ? (
+                <p className="font-medium text-ds-success">
+                  Ready to send: every required result, rating and comment is complete.
+                </p>
+              ) : (
+                <>
+                  <p className="font-semibold text-ds-warning">
+                    {readiness.blockers.length} {readiness.blockers.length === 1 ? "item" : "items"} to finish before sending
+                  </p>
+                  <ul className="mt-1.5 space-y-1">
+                    {readiness.blockers.map(parseBlocker).map((b) => (
+                      <li key={b.key} className="flex flex-wrap items-center gap-x-2 text-ds-text-primary">
+                        <span>{b.message}</span>
+                        <button
+                          type="button"
+                          className="font-semibold text-ds-accent underline-offset-2 hover:underline"
+                          onClick={() => window.dispatchEvent(new CustomEvent("appraisal-navigate-to-tab", { detail: { tabKey: b.tabKey } }))}
+                        >
+                          Go to {b.tabLabel}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </div>
+          )}
+
+          <ConfirmActionDialog
+            open={confirmSend}
+            onOpenChange={setConfirmSend}
+            dataAttr="send-for-signature"
+            title="Send for e-signature?"
+            description={
+              <>
+                The appraisal PDF is generated from the results shown here and sent through Adobe Sign. Signatures are
+                collected in order; after the last signature the appraisal goes to HR for review and completion.
+              </>
+            }
+            confirmLabel="Generate PDF and send"
+            busyLabel="Generating PDF and sending…"
+            onConfirm={handleSubmitForSignoff}
+          >
+            <dl data-send-preview className="grid grid-cols-[max-content_1fr] gap-x-3 gap-y-1 text-[12px]">
+              <dt className="text-ds-text-secondary">Employee</dt>
+              <dd className="font-medium">{employee.full_name}</dd>
+              <dt className="text-ds-text-secondary">Cycle</dt>
+              <dd>{(appraisal.cycleName && formatCycleLabel(appraisal.cycleName)) || appraisal.cycleName || "—"}</dd>
+              <dt className="text-ds-text-secondary">Final result</dt>
+              <dd>
+                {formatScore(scores.overall)} · {scores.ratingLabel}
+              </dd>
+              <dt className="text-ds-text-secondary">Signers, in order</dt>
+              <dd>{signerChain.map((s) => `${signerRoleLabel(s.role)}${s.name && s.name !== "—" ? ` (${s.name})` : ""}`).join(" → ")}</dd>
+              <dt className="text-ds-text-secondary">Manager comments</dt>
+              <dd>{managerComments.trim() ? "Included" : "None"}</dd>
+            </dl>
+            <p className="mt-3 text-[12px] text-ds-text-secondary">
+              While signatures are collected nobody can edit the appraisal. To change anything you would cancel the request
+              and send a new one; the score sent now is kept on record either way.
+            </p>
+          </ConfirmActionDialog>
 
           <section
             data-signoff-section
@@ -569,7 +677,10 @@ export function SignoffsTab({
             </div>
             <div className="flex-1 min-w-0">
               <p className="text-[12px] font-semibold text-ds-text-primary truncate">
-                {appraisal.cycleName && appraisal.cycleName !== "—" ? `${appraisal.cycleName.replace(/[\s/]+/g, "_")}_` : ""}Appraisal_{employee.full_name.replace(/\s/g, "_")}.pdf
+                {appraisalPdfFileName(
+                  (appraisal.cycleName && appraisal.cycleName !== "—" && formatCycleLabel(appraisal.cycleName)) || "current",
+                  employee.full_name
+                )}
               </p>
               <p className="text-[10px] text-ds-text-secondary mt-0.5">
                 Generated {formatDate(agreement.created_at)} · {signaturesCollected} of {totalSigners} signatures collected
@@ -621,7 +732,7 @@ export function SignoffsTab({
             <div>
               <p className="font-sans text-[14px] font-semibold text-ds-success">Sign-off complete</p>
               <p className="text-[11px] text-ds-accent mt-0.5">
-                All signatures collected · {formatDate(agreement.hr_signed_at)} · Appraisal advancing to HOD Review
+                All signatures collected · {formatDate(agreement.hr_signed_at)} · Next: HR review and completion
               </p>
             </div>
           </div>

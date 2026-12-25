@@ -30,13 +30,8 @@ export const NO_MIDYEAR_FINAL_REVIEW_CONTEXT: MidyearFinalReviewContext = { avai
 
 type ResponseRow = CompletenessResponse & { workplan_item_id: string };
 
-export async function loadMidyearFinalReviewContext(
-  supabase: SupabaseClient,
-  appraisalId: string,
-  midyearEnabled: boolean
-): Promise<MidyearFinalReviewContext> {
-  if (!midyearEnabled) return NO_MIDYEAR_FINAL_REVIEW_CONTEXT;
-
+/** The completed formal Mid-Year Review the Final Review refers to (the one the current MIDYEAR snapshot scored), or null. */
+async function findCompletedMidyearReview(supabase: SupabaseClient, appraisalId: string) {
   // A reopened review is back in EMPLOYEE_SUBMITTED, so its in-progress revision is never read here.
   const { data: reviews, error } = await supabase
     .from("check_ins")
@@ -47,11 +42,24 @@ export async function loadMidyearFinalReviewContext(
     .eq("status", "COMPLETE")
     .order("updated_at", { ascending: false });
   if (error) throw new Error(`Mid-Year Review lookup failed: ${error.message}`);
-  const completed = (reviews ?? []) as { id: string }[];
-  if (completed.length === 0) return NO_MIDYEAR_FINAL_REVIEW_CONTEXT;
+  const completed = (reviews ?? []) as { id: string; updated_at: string | null }[];
+  if (completed.length === 0) return null;
 
   const snapshot = (await loadScoreSnapshotSummaries(supabase, appraisalId)).MIDYEAR;
   const review = completed.find((r) => r.id === snapshot?.check_in_id) ?? completed[0];
+  return { review, snapshot };
+}
+
+export async function loadMidyearFinalReviewContext(
+  supabase: SupabaseClient,
+  appraisalId: string,
+  midyearEnabled: boolean
+): Promise<MidyearFinalReviewContext> {
+  if (!midyearEnabled) return NO_MIDYEAR_FINAL_REVIEW_CONTEXT;
+
+  const found = await findCompletedMidyearReview(supabase, appraisalId);
+  if (!found) return NO_MIDYEAR_FINAL_REVIEW_CONTEXT;
+  const { review, snapshot } = found;
 
   const { data: responses, error: rErr } = await supabase
     .from("check_in_responses")
@@ -72,4 +80,52 @@ export async function loadMidyearFinalReviewContext(
         ? { total: snapshot.total_points, grade: snapshot.overall_grade, gradeLabel: snapshot.grade_label, revision: snapshot.revision }
         : null,
   };
+}
+
+/**
+ * The employee's own inputs from the completed Mid-Year Review, offered for an explicit copy into blank
+ * Final Review fields. Only the employee's figures, dates and ratings: never the supervisor's, and never
+ * presented as verified annual results.
+ */
+export interface MidyearCarryForward {
+  available: boolean;
+  /** When the Mid-Year Review was last completed (its source date). */
+  completedAt: string | null;
+  workplan: Record<string, { actual_raw: number | null; completion_date: string | null }>;
+  /** Employee rating code keyed by evaluation factor id or technical competency id. */
+  ratings: Record<string, string>;
+}
+
+export const NO_MIDYEAR_CARRY_FORWARD: MidyearCarryForward = { available: false, completedAt: null, workplan: {}, ratings: {} };
+
+export async function loadMidyearCarryForward(
+  supabase: SupabaseClient,
+  appraisalId: string,
+  midyearEnabled: boolean
+): Promise<MidyearCarryForward> {
+  if (!midyearEnabled) return NO_MIDYEAR_CARRY_FORWARD;
+  const found = await findCompletedMidyearReview(supabase, appraisalId);
+  if (!found) return NO_MIDYEAR_CARRY_FORWARD;
+
+  const [{ data: responses, error: rErr }, { data: competencies, error: cErr }] = await Promise.all([
+    supabase.from("check_in_responses").select("workplan_item_id, employee_actual_raw, employee_completion_date").eq("check_in_id", found.review.id),
+    supabase.from("check_in_competency_ratings").select("factor_id, technical_competency_id, employee_rating_code").eq("check_in_id", found.review.id),
+  ]);
+  if (rErr) throw new Error(`Mid-Year results lookup failed: ${rErr.message}`);
+  if (cErr) throw new Error(`Mid-Year ratings lookup failed: ${cErr.message}`);
+
+  const workplan: MidyearCarryForward["workplan"] = {};
+  for (const r of (responses ?? []) as { workplan_item_id: string | null; employee_actual_raw: number | null; employee_completion_date: string | null }[]) {
+    if (!r.workplan_item_id || (r.employee_actual_raw == null && r.employee_completion_date == null)) continue;
+    workplan[r.workplan_item_id] = {
+      actual_raw: r.employee_actual_raw == null ? null : Number(r.employee_actual_raw),
+      completion_date: r.employee_completion_date ? String(r.employee_completion_date).slice(0, 10) : null,
+    };
+  }
+  const ratings: Record<string, string> = {};
+  for (const c of (competencies ?? []) as { factor_id: string | null; technical_competency_id: string | null; employee_rating_code: string | null }[]) {
+    const key = c.factor_id ?? c.technical_competency_id;
+    if (key && c.employee_rating_code) ratings[key] = c.employee_rating_code;
+  }
+  return { available: true, completedAt: found.review.updated_at ?? null, workplan, ratings };
 }

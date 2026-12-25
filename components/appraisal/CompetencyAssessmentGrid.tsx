@@ -6,6 +6,8 @@ import { VarianceChip, isGrade } from "./RatingPillGroup";
 import { competencyCommentDisplay } from "@/lib/competency-comment-display";
 import { MIDYEAR_BUTTON, MidyearLastSaved } from "@/components/appraisal/checkins/MidyearReviewWorkspace";
 import { DRAFT_SAVED_MS } from "@/hooks/useDraftSaveFeedback";
+import type { MidyearCarryForward } from "@/lib/midyear-final-review-context";
+import { MidyearCarryForwardAction } from "@/components/appraisal/workplan/MidyearCarryForward";
 
 export type CompetencyGridField = "self_rating_code" | "manager_rating_code" | "self_comments" | "manager_comments" | "weight";
 
@@ -58,6 +60,8 @@ interface CompetencyAssessmentGridProps {
   workflowStatus?: string | null;
   /** Save button label in DRAFT, where only configuration is editable. */
   draftSaveLabel?: string;
+  /** The employee's own completed Mid-Year ratings, offered for blank "Your Rating" fields. */
+  midyearRatings?: MidyearCarryForward | null;
 }
 
 
@@ -209,6 +213,7 @@ export function CompetencyAssessmentGrid({
   headerActions,
   workflowStatus,
   draftSaveLabel = "Save Weights",
+  midyearRatings,
 }: CompetencyAssessmentGridProps) {
   // DRAFT configures weights only; assessment ratings belong to SELF_ASSESSMENT / MANAGER_REVIEW.
   const isDraft = (workflowStatus ?? "").toUpperCase() === "DRAFT";
@@ -220,6 +225,29 @@ export function CompetencyAssessmentGrid({
   const selfCommentHeader = `${owner} ${selfCommentLabel}`;
   const { justSaved, lastSavedAt } = useSaveFeedback(saveSuccess);
   const saveLabel = saving ? "Saving…" : justSaved ? "Saved ✓" : isDraft ? draftSaveLabel : "Save Ratings";
+  const carry =
+    selfRatingEditable && midyearRatings
+      ? {
+          candidates: rows
+            .filter((r) => !r.selfRating && midyearRatings.ratings[r.id])
+            .map((r) => {
+              const code = midyearRatings.ratings[r.id];
+              return { id: r.id, label: r.name, value: `${code} – ${RATING_LABELS[Number(code)] ?? ""}` };
+            }),
+          kept: rows.filter((r) => r.selfRating && midyearRatings.ratings[r.id]).map((r) => ({ id: r.id, label: r.name })),
+        }
+      : null;
+  const carryAction =
+    carry && midyearRatings ? (
+      <MidyearCarryForwardAction
+        carryForward={midyearRatings}
+        noun="ratings"
+        saveLabel="Save Ratings"
+        candidates={carry.candidates}
+        kept={carry.kept}
+        onApply={(ids) => ids.forEach((id) => onChange(id, "self_rating_code", midyearRatings.ratings[id]))}
+      />
+    ) : null;
 
   return (
     <section data-competency-grid>
@@ -242,6 +270,7 @@ export function CompetencyAssessmentGrid({
                 <MidyearLastSaved at={lastSavedAt} />
               </span>
             )}
+            {carryAction}
             {headerActions}
             {canEdit && (
               <button type="button" data-save-ratings onClick={onSave} disabled={saveDisabled} className={MIDYEAR_BUTTON.secondary}>

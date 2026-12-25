@@ -21,6 +21,10 @@ import { DelegationTab } from "./DelegationTab";
 import { isManagerDelegationEnabled } from "@/lib/manager-delegation";
 import type { AppraisalAction, AppraisalPermissions } from "@/lib/appraisal-access";
 import { SubmitForApprovalAction } from "./SubmitForApprovalAction";
+import { HrReviewPanel } from "./HrReviewPanel";
+import type { WorkplanReturnNotice } from "@/lib/workplan-return-notice";
+import { formatCheckInDate } from "@/lib/midyear-config";
+import { ConfirmActionDialog } from "./ConfirmActionDialog";
 import { useDraftSubmitReadiness } from "@/hooks/useDraftSubmitReadiness";
 import { canEditField, type WorkflowRole } from "@/lib/appraisal-workflow";
 import type { SummaryResult } from "@/lib/summary-calc";
@@ -69,7 +73,7 @@ export interface AppraisalData {
   cycleName: string;
   cycleStartDate?: string;
   cycleEndDate?: string;
-  approvals?: { role: string }[];
+  approvals?: { role: string; approved_at?: string | null }[];
   signoffs?: { role: string; stage: string; signed_at?: string; comment?: string }[];
   agreement?: AppraisalAgreement | null;
 }
@@ -86,7 +90,7 @@ interface AppraisalTabsProps {
   isHR: boolean;
   isHOD?: boolean;
   showLeadership?: boolean;
-  approvals?: { role: string }[];
+  approvals?: { role: string; approved_at?: string | null }[];
   signoffs?: { role: string; stage: string; signed_at?: string; comment?: string }[];
   hrRecommendationsSaved?: boolean;
   /** The cycle has Mid-Year Review enabled; only changes the Check-ins tab label. */
@@ -95,6 +99,12 @@ interface AppraisalTabsProps {
   readOnly?: boolean;
   /** What the signed-in user may do now, from the same rules the API enforces (lib/appraisal-access.ts). */
   permissions?: AppraisalPermissions;
+  /** Why a Draft plan is back in Draft (lib/workplan-return-notice.ts). */
+  returnNotice?: WorkplanReturnNotice | null;
+  /** WORKPLAN_SUBMIT_APPROVAL_ENABLED: the submitter may record their agreement when submitting the plan. */
+  submitApprovalEnabled?: boolean;
+  /** Why the Final Review cannot start yet (lib/midyear-lifecycle.ts midyearSelfAssessmentBlocker), or null. */
+  startFinalReviewBlocker?: string | null;
 }
 
 type TabValue = "workplan" | "checkins" | "core" | "technical" | "productivity" | "leadership" | "summary" | "signoffs" | "hractions" | "delegation" | "audit";
@@ -248,6 +258,9 @@ export function AppraisalTabs({
   midyearEnabled = false,
   readOnly = false,
   permissions,
+  returnNotice = null,
+  submitApprovalEnabled = false,
+  startFinalReviewBlocker = null,
 }: AppraisalTabsProps) {
   const [activeTab, setActiveTab] = useState<TabValue>("workplan");
   const [summaryRefreshKey, setSummaryRefreshKey] = useState(0);
@@ -256,13 +269,18 @@ export function AppraisalTabs({
   const [unsavedModalAction, setUnsavedModalAction] = useState<"tab" | "leave" | null>(null);
   const [unsavedModalPayload, setUnsavedModalPayload] = useState<string | null>(null);
   const [unsavedModalSaving, setUnsavedModalSaving] = useState(false);
+  const [unsavedModalError, setUnsavedModalError] = useState<string | null>(null);
   const saveCurrentTabRef = useRef<(() => Promise<void>) | null>(null);
+  // Sections swallow their own save errors and only report clean on success, so this is read straight after a save.
+  const dirtyRef = useRef<Set<string>>(new Set());
   const router = useRouter();
 
   const markDirty = useCallback((tab: string) => {
+    dirtyRef.current.add(tab);
     setDirtyTabs((prev) => new Set(prev).add(tab));
   }, []);
   const markClean = useCallback((tab: string) => {
+    dirtyRef.current.delete(tab);
     setDirtyTabs((prev) => {
       const next = new Set(prev);
       next.delete(tab);
@@ -303,24 +321,46 @@ export function AppraisalTabs({
     setUnsavedModalOpen(false);
     setUnsavedModalAction(null);
     setUnsavedModalPayload(null);
+    setUnsavedModalError(null);
   }, []);
 
+  const continueAfterUnsaved = useCallback(() => {
+    if (unsavedModalAction === "tab" && unsavedModalPayload) {
+      setActiveTab(unsavedModalPayload as TabValue);
+      if (unsavedModalPayload === "summary") setSummaryRefreshKey((k) => k + 1);
+    } else if (unsavedModalAction === "leave" && unsavedModalPayload) {
+      router.push(unsavedModalPayload);
+    }
+    closeUnsavedModal();
+  }, [unsavedModalAction, unsavedModalPayload, router, closeUnsavedModal]);
+
   const handleUnsavedModalSave = useCallback(async () => {
+    const save = saveCurrentTabRef.current;
+    if (!save) {
+      setUnsavedModalError("This section cannot be saved from here. Cancel and use its Save button, or discard the changes.");
+      return;
+    }
     setUnsavedModalSaving(true);
+    setUnsavedModalError(null);
     try {
-      await saveCurrentTabRef.current?.();
-      markClean(activeTab);
-      if (unsavedModalAction === "tab" && unsavedModalPayload) {
-        setActiveTab(unsavedModalPayload as TabValue);
-        if (unsavedModalPayload === "summary") setSummaryRefreshKey((k) => k + 1);
-      } else if (unsavedModalAction === "leave" && unsavedModalPayload) {
-        router.push(unsavedModalPayload);
-      }
-      closeUnsavedModal();
+      await save();
+    } catch {
+      // reported below: the section stays dirty
     } finally {
       setUnsavedModalSaving(false);
     }
-  }, [activeTab, unsavedModalAction, unsavedModalPayload, router, markClean]);
+    if (dirtyRef.current.has(activeTab)) {
+      setUnsavedModalError("Your changes were not saved. The problem is shown on the page — cancel to fix it, or discard the changes.");
+      return;
+    }
+    continueAfterUnsaved();
+  }, [activeTab, continueAfterUnsaved]);
+
+  const handleUnsavedModalDiscard = useCallback(() => {
+    dirtyRef.current.clear();
+    setDirtyTabs(new Set());
+    continueAfterUnsaved();
+  }, [continueAfterUnsaved]);
   const [submitSelfAssessmentSubmitting, setSubmitSelfAssessmentSubmitting] = useState(false);
   const [selfAssessmentCanSubmit, setSelfAssessmentCanSubmit] = useState<boolean | null>(null);
   const [submitForApprovalSubmitting, setSubmitForApprovalSubmitting] = useState(false);
@@ -330,6 +370,33 @@ export function AppraisalTabs({
   const [managerReviewRecallModalOpen, setManagerReviewRecallModalOpen] = useState(false);
   const [managerReviewSubmitting, setManagerReviewSubmitting] = useState(false);
   const [managerReviewCanSubmit, setManagerReviewCanSubmit] = useState<boolean | null>(null);
+  const [confirmStep, setConfirmStep] = useState<"start-final" | "submit-self" | "submit-plan" | null>(null);
+  const [agreeToPlan, setAgreeToPlan] = useState(false);
+
+  /** Submits the plan; resolves to an error message, or reloads on success. */
+  const submitPlan = async (agree: boolean): Promise<string | null> => {
+    setSubmitForApprovalSubmitting(true);
+    try {
+      const res = await fetch(`/api/appraisals/${appraisal.id}/submit-for-approval`, {
+        method: "POST",
+        ...(agree ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ agreeToPlan: true }) } : {}),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (res.status === 422 && Array.isArray(data.blockers) && data.blockers.length > 0) {
+          window.dispatchEvent(new CustomEvent("appraisal-completion-invalidate"));
+          return [data.error || "Cannot submit for approval — not all sections are complete.", "", ...data.blockers].join("\n");
+        }
+        return data.error || "Failed to submit for approval";
+      }
+      window.location.reload();
+      return null;
+    } catch {
+      return "Failed to submit for approval";
+    } finally {
+      setSubmitForApprovalSubmitting(false);
+    }
+  };
   const [summaryTotalPoints, setSummaryTotalPoints] = useState<number>(0);
 
   const handleSummaryResult = useCallback((result: SummaryResult) => {
@@ -464,6 +531,10 @@ export function AppraisalTabs({
     ? [
         { id: "workplan", label: "Workplan" },
         { id: "checkins", label: checkInsLabel },
+        { id: "core", label: "Core Competencies" },
+        { id: "technical", label: "Technical" },
+        { id: "productivity", label: "Productivity" },
+        ...(showLeadership ? [{ id: "leadership" as const, label: "Leadership" }] : []),
       ]
     : [
         { id: "workplan", label: "Workplan" },
@@ -479,6 +550,16 @@ export function AppraisalTabs({
         ...(can("view_audit", !readOnly) ? [{ id: "audit" as const, label: "Audit trail" }] : []),
       ];
 
+  // ?tab= from an action-required link opens that tab once it is one this user can see.
+  const requestedTab = useRef<string | null>(typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("tab"));
+  const tabIds = tabs.map((t) => t.id).join(",");
+  useEffect(() => {
+    const wanted = requestedTab.current;
+    if (!wanted || !tabIds.split(",").includes(wanted)) return;
+    requestedTab.current = null;
+    setActiveTab(wanted as TabValue);
+  }, [tabIds]);
+
   const renderContent = () => {
     switch (activeTab) {
       case "workplan":
@@ -493,8 +574,10 @@ export function AppraisalTabs({
                 status={appraisal.status}
               />
             )}
-            {isInProgress && !readOnly && (
-              <p className="text-[12px] text-ds-text-secondary mb-4">Reference only — objectives are locked. Use Check-ins to track progress, then Start Final Review when ready.</p>
+            {planAgreement && (
+              <p data-plan-agreement className="mb-3 text-[12px] text-ds-text-secondary">
+                {planAgreement}
+              </p>
             )}
             <WorkplanSection
               appraisalId={appraisal.id}
@@ -531,6 +614,7 @@ export function AppraisalTabs({
             canEditSelfRatings={canEditSelfRatings}
             canEditManagerRatings={effectiveCanEditManagerRatings}
             onDirtyChange={(dirty) => (dirty ? markDirty("technical") : markClean("technical"))}
+            registerSave={(fn) => { saveCurrentTabRef.current = fn; }}
           />
         );
       case "productivity":
@@ -620,6 +704,16 @@ export function AppraisalTabs({
   const isPendingSignoff = status === "PENDING_SIGNOFF";
   const approvedEmployee = approvals.some((a) => a.role === "EMPLOYEE");
   const approvedManager = approvals.some((a) => a.role === "MANAGER");
+  const approvalDate = (role: string) => {
+    const at = approvals.find((a) => a.role === role)?.approved_at;
+    return at ? formatCheckInDate(at.slice(0, 10)) : null;
+  };
+  const planAgreement =
+    status !== "DRAFT" && status !== "PENDING_APPROVAL" && approvedEmployee && approvedManager
+      ? `Workplan agreed by ${appraisal.employeeName || "the employee"}${approvalDate("EMPLOYEE") ? ` on ${approvalDate("EMPLOYEE")}` : ""} and by ${
+          appraisal.managerName || "the supervisor"
+        }${approvalDate("MANAGER") ? ` on ${approvalDate("MANAGER")}` : ""}.`
+      : null;
   const agreement = appraisal.agreement as { status?: string; employee_signed_at?: string | null; manager_signed_at?: string | null; hr_signed_at?: string | null } | undefined | null;
   const signedEmployee = !!agreement?.employee_signed_at;
   const signedManager = !!agreement?.manager_signed_at;
@@ -649,6 +743,28 @@ export function AppraisalTabs({
           }}
         >
           You are acting as a delegate for {delegatedByName ?? appraisal.managerName ?? "the supervisor"}. You can enter supervisor results, ratings and comments. Approving the workplan, sending the appraisal for signature and signing remain with the supervisor.
+        </div>
+      )}
+
+      {status === "DRAFT" && returnNotice && (
+        <div
+          data-return-notice={returnNotice.kind}
+          role="status"
+          className="mb-4 rounded-ds-panel border border-ds-warning-border bg-ds-warning-subtle px-4 py-3 text-[13px]"
+        >
+          <div className="font-semibold text-ds-warning">
+            {returnNotice.kind === "returned" ? "Workplan returned for changes" : "Planning reopened by HR"}
+          </div>
+          <p className="mt-1 text-ds-text-primary">
+            {returnNotice.reason ?? "No reason was given."}
+          </p>
+          <p className="mt-1 text-[12px] text-ds-text-secondary">
+            {returnNotice.kind === "returned" ? "Returned" : "Reopened"}
+            {returnNotice.byName ? ` by ${returnNotice.byName}` : ""}
+            {formatCheckInDate(returnNotice.at.slice(0, 10)) ? ` on ${formatCheckInDate(returnNotice.at.slice(0, 10))}` : ""}. Both
+            approvals were cleared. Make the changes, save, then submit for approval again; the employee and the supervisor
+            each approve the revised plan.
+          </p>
         </div>
       )}
 
@@ -713,16 +829,24 @@ export function AppraisalTabs({
             <DialogTitle>Unsaved changes</DialogTitle>
             <DialogDescription>
               {unsavedModalAction === "tab"
-                ? "You have unsaved changes. Switch tabs without saving?"
-                : "You have unsaved changes. Leave without saving?"}
+                ? "You have changes on this tab that are not saved yet. Save them before switching tabs, or discard them."
+                : "You have changes on this tab that are not saved yet. Save them before leaving, or discard them."}
             </DialogDescription>
           </DialogHeader>
-          <DialogFooter>
+          {unsavedModalError && (
+            <p role="alert" data-unsaved-error className="text-[12px] text-ds-error">
+              {unsavedModalError}
+            </p>
+          )}
+          <DialogFooter className="gap-2 sm:space-x-0">
             <Button variant="outline" onClick={closeUnsavedModal} disabled={unsavedModalSaving}>
               Cancel
             </Button>
-            <Button onClick={() => void handleUnsavedModalSave()} disabled={unsavedModalSaving}>
-              {unsavedModalSaving ? "Saving…" : "Save"}
+            <Button variant="outline" data-unsaved-discard onClick={handleUnsavedModalDiscard} disabled={unsavedModalSaving}>
+              Discard changes
+            </Button>
+            <Button data-unsaved-save onClick={() => void handleUnsavedModalSave()} disabled={unsavedModalSaving}>
+              {unsavedModalSaving ? "Saving…" : "Save and continue"}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -784,45 +908,16 @@ export function AppraisalTabs({
         </DialogContent>
       </Dialog>
 
-      {/* HR: Mark as Complete (HR_REVIEW) */}
-      {status === "HR_REVIEW" && can("finalize", isHR) && (
-        <div
-          style={{
-            background: "#f3f3f3",
-            border: "1px solid #d0d4d8",
-            borderRadius: "8px",
-            padding: "16px 24px",
-            marginBottom: "20px",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-          }}
-        >
-          <div style={{ fontSize: "14px", fontWeight: 600, color: "#2b2d31" }}>
-            HR Review — All signatures are collected. Review the appraisal and close it when complete.
-          </div>
-          <button
-            type="button"
-            onClick={async () => {
-              const res = await fetch(`/api/appraisals/${appraisal.id}/complete`, { method: "POST" });
-              const data = await res.json();
-              if (res.ok) window.location.reload();
-              else alert(data.error || "Failed");
-            }}
-            style={{
-              padding: "9px 20px",
-              borderRadius: "8px",
-              background: "#0d0e10",
-              border: "none",
-              fontSize: "13px",
-              fontWeight: 600,
-              color: "white",
-              cursor: "pointer",
-            }}
-          >
-            Mark as Complete
-          </button>
-        </div>
+      {/* HR Review: completion with confirmation, and HR corrections; supervisors see a correction returned to them */}
+      {!readOnly && (status === "HR_REVIEW" || status === "MANAGER_REVIEW") && (
+        <HrReviewPanel
+          appraisalId={appraisal.id}
+          status={status}
+          canFinalize={can("finalize", isHR)}
+          canRaise={can("raise_correction", isHR)}
+          canView={can("view_corrections", isHR || isAppraisalManager)}
+          supervisorName={appraisal.managerName}
+        />
       )}
 
       {/* Adobe Sign strip (PENDING_SIGNOFF): three signers + status */}
@@ -837,7 +932,7 @@ export function AppraisalTabs({
           <p className="text-[11px] text-ds-warning">· Check the Sign-offs tab for status</p>
           <div className="flex items-center gap-1.5 ml-auto">
             {[signedEmployee, signedManager, signedHR].map((signed, i) => (
-              <div key={i} className="flex items-center gap-1.5" title={["Employee", "Manager", "HR"][i] + (signed ? " — signed" : " — pending")}>
+              <div key={i} className="flex items-center gap-1.5" title={["Employee", "Manager", "HOD"][i] + (signed ? " — signed" : " — pending")}>
                 <span className={`w-2 h-2 rounded-full ${signed ? "bg-ds-success" : "bg-ds-border"}`} aria-hidden />
               </div>
             ))}
@@ -917,47 +1012,68 @@ export function AppraisalTabs({
           blockers={submitForApprovalBlockers}
           submitting={submitForApprovalSubmitting}
           onSubmit={async () => {
-              setSubmitForApprovalSubmitting(true);
-              try {
-                const res = await fetch(`/api/appraisals/${appraisal.id}/submit-for-approval`, { method: "POST" });
-                const data = await res.json();
-                if (!res.ok) {
-                  if (res.status === 422 && Array.isArray(data.blockers) && data.blockers.length > 0) {
-                    window.dispatchEvent(new CustomEvent("appraisal-completion-invalidate"));
-                    const msg = [data.error || "Cannot submit for approval — not all sections are complete.", "", ...data.blockers].join("\n");
-                    throw new Error(msg);
-                  }
-                  throw new Error(data.error || "Failed to submit for approval");
-                }
-                window.location.reload();
-              } catch (e) {
-                alert(e instanceof Error ? e.message : "Failed to submit for approval");
-              } finally {
-                setSubmitForApprovalSubmitting(false);
-              }
-            }}
+            if (submitApprovalEnabled) {
+              setAgreeToPlan(false);
+              setConfirmStep("submit-plan");
+              return;
+            }
+            const failure = await submitPlan(false);
+            if (failure) alert(failure);
+          }}
         />
+      )}
+      {showSubmitForApproval && submitApprovalEnabled && (
+        <ConfirmActionDialog
+          open={confirmStep === "submit-plan"}
+          onOpenChange={(o) => setConfirmStep(o ? "submit-plan" : null)}
+          dataAttr="submit-plan"
+          title="Submit the workplan for approval?"
+          description={
+            <>
+              The workplan goes to {isEmployee ? appraisal.managerName || "your supervisor" : appraisal.employeeName} for
+              approval. It cannot be edited while it awaits approval; if changes are needed it is returned to Draft and
+              any approvals are cleared.
+            </>
+          }
+          confirmLabel={agreeToPlan ? "Submit and approve" : "Submit for approval"}
+          busyLabel="Submitting…"
+          onConfirm={() => submitPlan(agreeToPlan)}
+        >
+          <label className="flex cursor-pointer items-start gap-2 rounded-[8px] border border-ds-border px-3 py-2">
+            <input
+              type="checkbox"
+              data-agree-to-plan
+              checked={agreeToPlan}
+              onChange={(e) => setAgreeToPlan(e.target.checked)}
+              className="mt-0.5"
+            />
+            <span className="text-[12px]">
+              <span className="block text-[13px] font-medium">I agree with this workplan as submitted</span>
+              Your approval is recorded now, for exactly this version, so only{" "}
+              {isEmployee ? appraisal.managerName || "your supervisor" : appraisal.employeeName} still has to approve. Saving
+              a draft is never an approval. Leave this unticked to approve later instead.
+            </span>
+          </label>
+        </ConfirmActionDialog>
       )}
 
       {/* Start Final Review — visible when in IN_PROGRESS (employee only); moves the appraisal to SELF_ASSESSMENT */}
       {isInProgress && can("start_self_assessment", isEmployee) && (
         <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: "10px", marginBottom: "16px", flexWrap: "wrap" }}>
+          {startFinalReviewBlocker && (
+            <p data-start-final-blocker className="text-[12px] text-ds-text-secondary">
+              {startFinalReviewBlocker}
+            </p>
+          )}
           <button
             type="button"
             data-start-final-review
-            title={START_FINAL_REVIEW_HELP}
+            disabled={!!startFinalReviewBlocker}
+            title={startFinalReviewBlocker ?? START_FINAL_REVIEW_HELP}
             aria-describedby="start-final-review-help"
-            onClick={async () => {
-              try {
-                const res = await fetch(`/api/appraisals/${appraisal.id}/start-self-assessment`, { method: "POST" });
-                const data = await res.json();
-                if (!res.ok) throw new Error(data.error || "Failed");
-                window.location.reload();
-              } catch (e) {
-                alert(e instanceof Error ? e.message : "Failed to start self-assessment");
-              }
-            }}
+            onClick={() => setConfirmStep("start-final")}
             style={{
+              opacity: startFinalReviewBlocker ? 0.5 : 1,
               display: "inline-flex",
               alignItems: "center",
               gap: "7px",
@@ -968,7 +1084,7 @@ export function AppraisalTabs({
               fontSize: "13px",
               fontWeight: 600,
               color: "white",
-              cursor: "pointer",
+              cursor: startFinalReviewBlocker ? "not-allowed" : "pointer",
               boxShadow: "none",
               transition: "all 0.16s",
             }}
@@ -986,19 +1102,8 @@ export function AppraisalTabs({
         <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: "10px", marginBottom: "16px", flexWrap: "wrap" }}>
           <button
             type="button"
-            onClick={async () => {
-              setSubmitSelfAssessmentSubmitting(true);
-              try {
-                const res = await fetch(`/api/appraisals/${appraisal.id}/submit-self-assessment`, { method: "POST" });
-                const data = await res.json();
-                if (!res.ok) throw new Error(data.error || "Failed");
-                window.location.reload();
-              } catch (e) {
-                alert(e instanceof Error ? e.message : "Failed to submit");
-              } finally {
-                setSubmitSelfAssessmentSubmitting(false);
-              }
-            }}
+            data-submit-self-assessment
+            onClick={() => setConfirmStep("submit-self")}
             disabled={submitSelfAssessmentSubmitting || selfAssessmentCanSubmit !== true}
             style={{
               display: "inline-flex",
@@ -1042,6 +1147,7 @@ export function AppraisalTabs({
                 type="button"
                 onClick={() => handleTabChange("signoffs")}
                 disabled={managerReviewCanSubmit !== true}
+                title={managerReviewCanSubmit !== true ? "Finish the outstanding results, ratings and comments shown in the progress bar first" : undefined}
                 style={{
                   display: "inline-flex", alignItems: "center", gap: "7px",
                   padding: "9px 20px", borderRadius: "8px",
@@ -1057,12 +1163,67 @@ export function AppraisalTabs({
         </div>
       )}
 
+      <ConfirmActionDialog
+        open={confirmStep === "start-final"}
+        onOpenChange={(o) => setConfirmStep(o ? "start-final" : null)}
+        dataAttr="start-final-review"
+        title="Start your final review?"
+        description={
+          <>
+            Your appraisal moves from the in-year stage to your year-end self-assessment. You will record your final
+            results and self-ratings, then submit them to {appraisal.managerName || "your supervisor"} for review. The
+            in-year stage cannot be reopened from here; check-ins and any Mid-Year Review stay on record.
+          </>
+        }
+        confirmLabel="Start final review"
+        busyLabel="Starting…"
+        onConfirm={async () => {
+          const res = await fetch(`/api/appraisals/${appraisal.id}/start-self-assessment`, { method: "POST" });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) return data.error || "The final review could not be started. Nothing was changed.";
+          window.location.reload();
+        }}
+      />
+
+      <ConfirmActionDialog
+        open={confirmStep === "submit-self"}
+        onOpenChange={(o) => setConfirmStep(o ? "submit-self" : null)}
+        dataAttr="submit-self-assessment"
+        title="Submit your self-assessment?"
+        description={
+          <>
+            Your results, self-ratings and comments go to {appraisal.managerName || "your supervisor"} for the supervisor
+            assessment. You can recall the submission to make changes until your supervisor starts the review; after that
+            it is read-only for you.
+          </>
+        }
+        confirmLabel="Submit self-assessment"
+        busyLabel="Submitting…"
+        onConfirm={async () => {
+          setSubmitSelfAssessmentSubmitting(true);
+          try {
+            const res = await fetch(`/api/appraisals/${appraisal.id}/submit-self-assessment`, { method: "POST" });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) return data.error || "The self-assessment could not be submitted. Nothing was changed.";
+            window.location.reload();
+          } finally {
+            setSubmitSelfAssessmentSubmitting(false);
+          }
+        }}
+      />
+
       {/* Tab content with animation */}
       <div
         key={activeTab}
         className="w-full"
         style={{ animation: "fadeUp 0.3s ease both" }}
       >
+        {isInProgress && ["core", "technical", "productivity", "leadership"].includes(activeTab) && (
+          <p data-reference-notice className="mb-4 text-[12px] text-ds-text-secondary">
+            Reference — the competencies and weights agreed in the workplan, with the rating scale. Nothing can be changed
+            here; you and your supervisor rate these in the Final Review.
+          </p>
+        )}
         {renderContent()}
       </div>
 

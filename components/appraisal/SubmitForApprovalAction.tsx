@@ -19,10 +19,22 @@ interface SubmitForApprovalActionProps {
 
 export function SubmitForApprovalAction({ canSubmit, blockers, submitting, onSubmit }: SubmitForApprovalActionProps) {
   const showBlockers = canSubmit === false && blockers.length > 0;
+  const checkFailed = canSubmit === false && blockers.length === 0;
   const enabled = !submitting && canSubmit === true;
+  const hintId = showBlockers ? "submit-for-approval-blockers" : canSubmit !== true ? "submit-for-approval-hint" : undefined;
 
   return (
     <div className="mb-4 flex flex-wrap items-start justify-end gap-3" data-submit-for-approval>
+      {canSubmit === null && (
+        <span id="submit-for-approval-hint" role="status" className="self-center text-xs text-ds-text-secondary">
+          Checking that the plan is complete…
+        </span>
+      )}
+      {checkFailed && (
+        <span id="submit-for-approval-hint" role="status" className="self-center text-xs text-ds-warning">
+          Could not check whether the plan is complete. Save your changes and refresh the page.
+        </span>
+      )}
       {showBlockers && (
         <div
           id="submit-for-approval-blockers"
@@ -46,7 +58,7 @@ export function SubmitForApprovalAction({ canSubmit, blockers, submitting, onSub
         type="button"
         onClick={onSubmit}
         disabled={submitting || !canSubmit}
-        aria-describedby={showBlockers ? "submit-for-approval-blockers" : undefined}
+        aria-describedby={hintId}
         className={`inline-flex h-9 shrink-0 items-center rounded-ds-button border px-4 text-[13px] font-medium transition-colors duration-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ds-focus focus-visible:ring-offset-2 ${
           enabled
             ? "cursor-pointer border-ds-accent bg-ds-accent text-ds-on-primary hover:border-ds-accent-hover hover:bg-ds-accent-hover"

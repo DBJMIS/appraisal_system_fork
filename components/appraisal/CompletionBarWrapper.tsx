@@ -107,6 +107,10 @@ export function CompletionBarWrapper({
 
   // Hide progress bar until assessment stages (In progress uses tab "Start self-assessment" button only)
   if (status === "DRAFT" || status === "PENDING_APPROVAL" || status === "IN_PROGRESS" || status === "COMPLETE") return null;
+  // Once sent for signature nothing is editable: the Sign-offs tab and the HR review panel show what is outstanding.
+  if (status === "PENDING_SIGNOFF" || status === "HR_REVIEW") return null;
+  // In Manager Review the bar counts the supervisor's fields; it would read as the employee's own progress.
+  if (isEmployee && !isManager && !isHR && status === "MANAGER_REVIEW") return null;
 
   // Show progress bar for SELF_ASSESSMENT through HR_REVIEW; use empty report while loading or on error
   const displayReport: CompletionReport =

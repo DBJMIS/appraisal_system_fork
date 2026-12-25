@@ -13,6 +13,9 @@ import { MidyearSubStatus } from "@/components/appraisal/MidyearSubStatus";
 import { HrWorkflowActions } from "@/components/appraisal/HrWorkflowActions";
 import { midyearConfigFromRow, type MidyearConfig, type MidyearCycleFields } from "@/lib/midyear-config";
 import { pickCurrentFormalReview, type FormalReviewLike } from "@/lib/midyear-display";
+import { loadWorkplanReturnNotice } from "@/lib/workplan-return-notice";
+import { isWorkplanSubmitApprovalEnabled } from "@/lib/workplan-approval";
+import { midyearSelfAssessmentBlocker } from "@/lib/midyear-lifecycle";
 
 function getSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -57,13 +60,13 @@ async function getAppraisalDetail(
     .single();
 
   const status = (appraisal.status as string) ?? "DRAFT";
-  const needApprovals = status === "PENDING_APPROVAL";
+  const needApprovals = status !== "DRAFT" && status !== "CANCELLED";
   const needSignoffs = status === "PENDING_SIGNOFF" || status === "HR_REVIEW" || status === "COMPLETE";
 
-  let approvals: { role: string }[] = [];
+  let approvals: { role: string; approved_at?: string | null }[] = [];
   let signoffs: { role: string; stage: string }[] = [];
   if (needApprovals) {
-    const { data: a } = await supabase.from("appraisal_approvals").select("role").eq("appraisal_id", appraisal.id);
+    const { data: a } = await supabase.from("appraisal_approvals").select("role, approved_at").eq("appraisal_id", appraisal.id);
     approvals = a ?? [];
   }
   if (needSignoffs) {
@@ -80,7 +83,7 @@ async function getAppraisalDetail(
   }
 
   let agreement: AppraisalAgreement | null = null;
-  let managerName = "—";
+  let managerName: string | undefined;
   let managerEmail: string | null = null;
   let employeeEmail: string | null = emp?.email ?? null;
   const hrOfficerName = "—";
@@ -100,17 +103,17 @@ async function getAppraisalDetail(
       .limit(1)
       .maybeSingle();
     if (agg) agreement = agg as AppraisalAgreement;
+  }
 
-    if (appraisal.manager_employee_id) {
-      const { data: mgrRow } = await supabase
-        .from("employees")
-        .select("full_name, email")
-        .eq("employee_id", appraisal.manager_employee_id)
-        .single();
-      if (mgrRow) {
-        managerName = mgrRow.full_name ?? "—";
-        managerEmail = mgrRow.email ?? null;
-      }
+  if (appraisal.manager_employee_id) {
+    const { data: mgrRow } = await supabase
+      .from("employees")
+      .select("full_name, email")
+      .eq("employee_id", appraisal.manager_employee_id)
+      .maybeSingle();
+    if (mgrRow) {
+      managerName = mgrRow.full_name ?? undefined;
+      managerEmail = mgrRow.email ?? null;
     }
   }
 
@@ -223,6 +226,8 @@ export default async function AppraisalDetailPage({
     hrRecommendationsSaved = !!data;
   }
 
+  const returnNotice = appraisal.status === "DRAFT" ? await loadWorkplanReturnNotice(supabase, appraisal.id) : null;
+
   let formalMidyearReview: FormalReviewLike | null = null;
   if (appraisal.midyear.enabled) {
     const { data: formalRows } = await supabase
@@ -234,6 +239,10 @@ export default async function AppraisalDetailPage({
     const current = pickCurrentFormalReview((formalRows ?? []) as FormalReviewLike[]);
     formalMidyearReview = current ? { status: current.status, review_mode: current.review_mode ?? null } : null;
   }
+  const startFinalReviewBlocker =
+    appraisal.status === "IN_PROGRESS"
+      ? await midyearSelfAssessmentBlocker(supabase, { id: appraisal.id, cycle_id: appraisal.cycle_id ?? null }).catch(() => null)
+      : null;
 
   const status = statusConfig[appraisal.status] ?? statusConfig.DRAFT;
   const statusTone = statusToneClasses[status.tone];
@@ -353,6 +362,9 @@ export default async function AppraisalDetailPage({
         midyearEnabled={appraisal.midyear.enabled}
         readOnly={oversight}
         permissions={permissions}
+        returnNotice={returnNotice}
+        submitApprovalEnabled={isWorkplanSubmitApprovalEnabled()}
+        startFinalReviewBlocker={startFinalReviewBlocker}
       />
       </div>
     </div>

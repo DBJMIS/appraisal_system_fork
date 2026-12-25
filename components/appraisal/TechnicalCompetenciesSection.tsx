@@ -18,6 +18,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { CompetencyAssessmentGrid, type CompetencyGridField, type CompetencyGridRow } from "./CompetencyAssessmentGrid";
+import { useMidyearCarryForward } from "./workplan/MidyearCarryForward";
 import { AppraisalSectionSkeleton } from "./AppraisalSectionSkeleton";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -85,6 +86,7 @@ export function TechnicalCompetenciesSection({
 }: TechnicalCompetenciesSectionProps) {
   const [isDirty, setIsDirty] = useState(false);
   useUnsavedChanges(isDirty);
+  const midyearRatings = useMidyearCarryForward(appraisalId, canEditSelfRatings && (appraisalStatus ?? "").toUpperCase() === "SELF_ASSESSMENT");
 
   const [competencies, setCompetencies] = useState<TechnicalCompetency[]>([]);
   const [ratingScale, setRatingScale] = useState<RatingScaleRow[]>([]);
@@ -306,6 +308,7 @@ export function TechnicalCompetenciesSection({
     <div>
       <CompetencyAssessmentGrid
       workflowStatus={appraisalStatus}
+      midyearRatings={midyearRatings}
         draftSaveLabel="Save"
         title="Technical Competencies"
         subtitle={

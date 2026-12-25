@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import { CompetencyAssessmentGrid, type CompetencyGridRow } from "./CompetencyAssessmentGrid";
+import { useMidyearCarryForward } from "./workplan/MidyearCarryForward";
 import { AppraisalSectionSkeleton } from "./AppraisalSectionSkeleton";
 
 interface Factor {
@@ -59,6 +60,7 @@ export function CoreCompetenciesSection({
 }: CoreCompetenciesSectionProps) {
   const [isDirty, setIsDirty] = useState(false);
   useUnsavedChanges(isDirty);
+  const midyearRatings = useMidyearCarryForward(appraisalId, canEditSelfRatings && (appraisalStatus ?? "").toUpperCase() === "SELF_ASSESSMENT");
 
   const [factors, setFactors] = useState<Factor[]>([]);
   const [ratings, setRatings] = useState<Map<string, Rating>>(new Map());
@@ -219,6 +221,7 @@ export function CoreCompetenciesSection({
   return (
     <CompetencyAssessmentGrid
       workflowStatus={appraisalStatus}
+      midyearRatings={midyearRatings}
       title="Core Competencies"
       subtitle={
         <>

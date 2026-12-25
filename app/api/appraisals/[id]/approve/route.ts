@@ -1,11 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getCurrentUser } from "@/lib/auth";
-import { transitionHttpStatus, transitionStatus } from "@/lib/appraisal-workflow";
 import { loadAppraisalForAction } from "@/lib/appraisal-access";
-import { computePlanFingerprint } from "@/lib/workplan-plan-fields";
-import { ManagementTrackError, resolveAppraisalManagementTrack } from "@/lib/management-track";
-import { notifyAppraisalParties } from "@/lib/appraisal-notify";
+import { recordWorkplanApproval, type ApprovalRole } from "@/lib/workplan-approval";
 
 function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -15,7 +12,6 @@ function getSupabaseAdmin() {
 }
 
 const ROLE = ["EMPLOYEE", "MANAGER"] as const;
-type ApprovalRole = (typeof ROLE)[number];
 
 function isApprovalRole(s: string): s is ApprovalRole {
   return ROLE.includes(s as ApprovalRole);
@@ -52,133 +48,19 @@ export async function POST(
       role === "EMPLOYEE" ? "approve_plan_employee" : "approve_plan_manager"
     );
     if (!loaded.ok) return loaded.response;
-    const { appraisal } = loaded;
 
-    let fingerprint: string;
-    try {
-      fingerprint = await computePlanFingerprint(supabase, appraisalId);
-    } catch (err) {
-      console.error("[approve] fingerprint failed", err instanceof Error ? err.message : err);
-      return NextResponse.json({ error: "Could not read the workplan. Please try again." }, { status: 500 });
-    }
-
-    const { data: existing, error: exErr } = await supabase
-      .from("appraisal_approvals")
-      .select("role, workplan_fingerprint")
-      .eq("appraisal_id", appraisalId);
-    if (exErr) {
-      if (exErr.code === "42703") {
-        return NextResponse.json(
-          { error: "Approvals are unavailable until the database update (migration 0082) is applied.", code: "WORKFLOW_UNAVAILABLE" },
-          { status: 503 }
-        );
-      }
-      return NextResponse.json({ error: "Could not read approvals. Please try again." }, { status: 500 });
-    }
-    const approvals = (existing ?? []) as { role: string; workplan_fingerprint: string | null }[];
-    if (approvals.some((a) => a.role === role)) {
-      return NextResponse.json({ error: "You have already approved this workplan.", code: "ALREADY_APPROVED" }, { status: 409 });
-    }
-    const other = approvals.find((a) => a.role !== role);
-    if (other && other.workplan_fingerprint !== fingerprint) {
-      return NextResponse.json(
-        {
-          error:
-            "The workplan has changed since the other party approved it. Return the workplan for changes so that both parties approve the same version.",
-          code: "STALE_APPROVAL",
-        },
-        { status: 409 }
-      );
-    }
-
-    const { error: insErr } = await supabase.from("appraisal_approvals").insert({
-      appraisal_id: appraisalId,
-      approved_by: user.id,
+    const outcome = await recordWorkplanApproval(supabase, {
+      appraisal: loaded.appraisal,
       role,
+      userId: user.id,
+      actorEmployeeId: user.employee_id ?? null,
       comment,
-      workplan_fingerprint: fingerprint,
+      source: "approve",
     });
-
-    if (insErr) {
-      if (insErr.code === "23505") {
-        return NextResponse.json({ error: "This workplan has already been approved in this role.", code: "ALREADY_APPROVED" }, { status: 409 });
-      }
-      console.error("[approve] insert failed", insErr.code);
-      return NextResponse.json({ error: "Could not record the approval. Please try again." }, { status: 500 });
+    if (!outcome.ok) {
+      return NextResponse.json({ error: outcome.error, ...(outcome.code ? { code: outcome.code } : {}) }, { status: outcome.httpStatus });
     }
-
-    await supabase.from("appraisal_audit").insert({
-      appraisal_id: appraisalId,
-      action_type: "approval",
-      actor_id: user.id,
-      summary: role === "EMPLOYEE" ? "Employee approved workplan" : "Manager approved workplan",
-      detail: { role, workplan_fingerprint: fingerprint, actor_employee_id: user.employee_id ?? null },
-    });
-
-    // Re-read after recording: when both parties approve at the same moment, neither saw the other beforehand, and
-    // whichever request finishes second must still move the appraisal on (the database applies it only once)
-    const withdrawOwn = () => supabase.from("appraisal_approvals").delete().eq("appraisal_id", appraisalId).eq("role", role);
-    const { data: recorded, error: recErr } = await supabase
-      .from("appraisal_approvals")
-      .select("role, workplan_fingerprint")
-      .eq("appraisal_id", appraisalId);
-    if (recErr) {
-      return NextResponse.json({ error: "Your approval was recorded. Refresh the page to see the workplan status." }, { status: 500 });
-    }
-    const counterpart = ((recorded ?? []) as { role: string; workplan_fingerprint: string | null }[]).find((a) => a.role !== role);
-    if (!counterpart) {
-      return NextResponse.json({ success: true, status: "PENDING_APPROVAL", bothApproved: false });
-    }
-    if (counterpart.workplan_fingerprint !== fingerprint) {
-      await withdrawOwn();
-      return NextResponse.json(
-        {
-          error:
-            "The workplan has changed since the other party approved it. Return the workplan for changes so that both parties approve the same version.",
-          code: "STALE_APPROVAL",
-        },
-        { status: 409 }
-      );
-    }
-
-    let managementTrack: boolean;
-    try {
-      managementTrack = await resolveAppraisalManagementTrack(
-        appraisal as { employee_id: string; is_management?: boolean | null; management_track?: boolean | null }
-      );
-    } catch (err) {
-      // Leave no half-approved state: the approval just recorded is withdrawn
-      await withdrawOwn();
-      if (err instanceof ManagementTrackError) {
-        return NextResponse.json(
-          { error: "The employee's management track could not be confirmed from HR. Try again later.", code: "TRACK_UNAVAILABLE" },
-          { status: 503 }
-        );
-      }
-      throw err;
-    }
-
-    const transition = await transitionStatus(supabase, appraisalId, "IN_PROGRESS", user.id, "Both parties approved workplan", {
-      expectedFrom: "PENDING_APPROVAL",
-      managementTrack,
-      detail: { workplan_fingerprint: fingerprint, management_track: managementTrack },
-    });
-    if (transition.error) {
-      if (transition.code === "STATUS_MISMATCH" && transition.current === "IN_PROGRESS") {
-        // the other party's simultaneous request already moved the appraisal on
-        return NextResponse.json({ success: true, status: "IN_PROGRESS", bothApproved: true });
-      }
-      await withdrawOwn();
-      return NextResponse.json({ error: transition.error, code: transition.code }, { status: transitionHttpStatus(transition.code) });
-    }
-
-    await notifyAppraisalParties(appraisal, {
-      type: "appraisal.workplan_approved",
-      title: "Work plan approved",
-      body: "Both parties approved the work plan. The appraisal is now in progress.",
-    });
-
-    return NextResponse.json({ success: true, status: "IN_PROGRESS", bothApproved: true });
+    return NextResponse.json({ success: true, status: outcome.status, bothApproved: outcome.bothApproved });
   } catch (err) {
     console.error("[approve]", err instanceof Error ? err.message : err);
     return NextResponse.json({ error: "Could not record the approval. Please try again." }, { status: 500 });

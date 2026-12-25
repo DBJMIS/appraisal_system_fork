@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import { createPortal } from "react-dom";
-import { calcMetricPercentage, calcMgrResult, getDateVariance, type MetricType, type WorkplanMetricItem } from "@/lib/metric-calc";
+import { calcMetricPercentage, calcMgrResult, getDateVariance, kpiInputError, type MetricType, type WorkplanMetricItem } from "@/lib/metric-calc";
+import { ConfirmActionDialog } from "./ConfirmActionDialog";
 import { cn } from "@/utils/cn";
 import { formatScore, roundHalfUp, weightedContribution } from "@/lib/summary-calc";
 import { allowAppraisalTestBypassClient } from "@/lib/appraisal-test-bypass";
@@ -12,8 +13,10 @@ import { EvidenceBadge } from "@/components/appraisal/workplan/EvidenceBadge";
 import { EvidenceModal } from "@/components/appraisal/workplan/EvidenceModal";
 import { WorkplanUploadModal } from "@/components/appraisal/workplan/WorkplanUploadModal";
 import { MidyearResultValue, MidyearScoreLine, useMidyearFinalReviewContext } from "@/components/appraisal/workplan/MidyearFinalReviewContext";
+import { MidyearCarryForwardAction, useMidyearCarryForward } from "@/components/appraisal/workplan/MidyearCarryForward";
 import { MIDYEAR_BUTTON, MidyearLastSaved } from "@/components/appraisal/checkins/MidyearReviewWorkspace";
 import { DRAFT_SAVED_MS } from "@/hooks/useDraftSaveFeedback";
+import { formatCheckInDate } from "@/lib/midyear-config";
 import { NumericDraftInput } from "@/components/appraisal/workplan/NumericDraftInput";
 import { AppraisalSectionSkeleton } from "@/components/appraisal/AppraisalSectionSkeleton";
 import {
@@ -213,12 +216,7 @@ const inputBase = [
 
 function formatDeadline(iso: string | null | undefined): string {
   if (!iso) return "—";
-  try {
-    const d = new Date(iso);
-    return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
-  } catch {
-    return iso;
-  }
+  return formatCheckInDate(iso) ?? iso;
 }
 
 function getResultPillStyle(percent: number | null | undefined): { bg: string; text: string; border: string } {
@@ -433,6 +431,10 @@ export function WorkplanSection({
   const [idsToDelete, setIdsToDelete] = useState<string[]>([]);
   // Objectives whose supervisor result was entered or accepted in this session; only these are saved
   const [mgrTouched, setMgrTouched] = useState<Set<string>>(() => new Set());
+  const mgrTouchedRef = useRef(mgrTouched);
+  useEffect(() => {
+    mgrTouchedRef.current = mgrTouched;
+  }, [mgrTouched]);
   // Objectives where the supervisor pressed Accept (and has not changed the figure since)
   const [mgrAccepted, setMgrAccepted] = useState<Set<string>>(() => new Set());
   const [loading, setLoading] = useState(true);
@@ -478,6 +480,8 @@ export function WorkplanSection({
   const midyearContext = useMidyearFinalReviewContext(appraisalId, showActualResults);
   const showMidyearColumn = showActualResults && midyearContext != null;
   const canSaveAssessment = canEditActualResults || canEditManagerWorkplanRatings;
+  const carryForward = useMidyearCarryForward(appraisalId, canEditActualResults);
+  const [carriedIds, setCarriedIds] = useState<Set<string>>(() => new Set());
   const [assessmentJustSaved, setAssessmentJustSaved] = useState(false);
   const [assessmentLastSavedAt, setAssessmentLastSavedAt] = useState<number | null>(null);
 
@@ -674,6 +678,14 @@ export function WorkplanSection({
       if ((field === "metric_actual_raw" || field === "metric_completion_date") && !canEditActualResults) return;
       if (managerFields.includes(field) && !canEditManagerWorkplanRatings) return;
       if (managerFields.includes(field)) setMgrTouched((prev) => new Set(prev).add(id));
+      if (actualFields.includes(field)) {
+        setCarriedIds((prev) => {
+          if (!prev.has(id)) return prev;
+          const next = new Set(prev);
+          next.delete(id);
+          return next;
+        });
+      }
       const val = value as string | number | null;
       setItems((prev) =>
         prev.map((row) => {
@@ -889,6 +901,161 @@ export function WorkplanSection({
     }
   }, [canEditManagerWorkplanRatings, workplan?.id, items, mgrTouched, mgrAccepted, loadWorkplan, onDirtyChange]);
 
+  // Accept saves straight away through the same route as Save Assessment; only that objective changes on screen, so
+  // unsaved figures on other objectives are kept.
+  const [acceptingIds, setAcceptingIds] = useState<Set<string>>(() => new Set());
+  const [acceptErrors, setAcceptErrors] = useState<Record<string, string>>({});
+  const [bulkAcceptOpen, setBulkAcceptOpen] = useState(false);
+
+  /** What "Accept all eligible" would do, using the server's accept rules; never includes the supervisor's own figures. */
+  const acceptPlan = useMemo(() => {
+    if (status !== "MANAGER_REVIEW" || !canEditManagerWorkplanRatings) return null;
+    const included: WorkplanItemRow[] = [];
+    const excluded: { row: WorkplanItemRow; reason: string }[] = [];
+    let verified = 0;
+    let saved = 0;
+    for (const row of items) {
+      if (row.id.startsWith("new-")) continue;
+      saved++;
+      const type = (row.metric_type ?? "PERCENT") as MetricType;
+      const employeeValue =
+        type === "DATE" ? row.metric_completion_date : row.metric_actual_raw ?? (type === "PERCENT" ? row.actual_result : null);
+      if (mgrTouched.has(row.id) && !mgrAccepted.has(row.id)) {
+        excluded.push({ row, reason: "You entered your own figure (not saved yet). Save Assessment keeps it." });
+        continue;
+      }
+      if (row.mgr_result != null) {
+        verified++;
+        continue;
+      }
+      if (employeeValue == null || employeeValue === "") {
+        excluded.push({ row, reason: "The employee has not entered a result. Enter yours." });
+      } else if (
+        kpiInputError({ type, target: row.metric_target, deadline: row.metric_deadline, raw: type === "DATE" ? null : Number(employeeValue), completionDate: type === "DATE" ? String(employeeValue) : null })
+      ) {
+        excluded.push({ row, reason: "The employee's figure is not a valid result. Enter yours." });
+      } else {
+        included.push(row);
+      }
+    }
+    return { included, excluded, verified, total: saved, outstanding: saved - verified };
+  }, [status, canEditManagerWorkplanRatings, items, mgrTouched, mgrAccepted]);
+
+  const objectiveLabel = (row: WorkplanItemRow) => row.major_task?.trim() || row.key_output?.trim() || "Objective";
+
+  /** Blank annual fields the employee's own Mid-Year figure could fill, and fields already entered (never replaced). */
+  const carryPlan = useMemo(() => {
+    if (!carryForward || !canEditActualResults) return null;
+    const candidates: { row: WorkplanItemRow; withMidyear: WorkplanItemRow }[] = [];
+    const kept: WorkplanItemRow[] = [];
+    for (const row of items) {
+      const source = carryForward.workplan[row.id];
+      if (!source) continue;
+      const type = (row.metric_type ?? "PERCENT") as MetricType;
+      const midyear = type === "DATE" ? source.completion_date : source.actual_raw;
+      if (midyear == null) continue;
+      const annual = type === "DATE" ? row.metric_completion_date : row.metric_actual_raw ?? (type === "PERCENT" ? row.actual_result : null);
+      if (annual != null && annual !== "") {
+        kept.push(row);
+        continue;
+      }
+      const invalid = kpiInputError({
+        type,
+        target: row.metric_target,
+        deadline: row.metric_deadline,
+        raw: type === "DATE" ? null : Number(midyear),
+        completionDate: type === "DATE" ? String(midyear) : null,
+      });
+      if (invalid) continue;
+      const withMidyear =
+        type === "DATE"
+          ? { ...row, metric_completion_date: String(midyear) }
+          : { ...row, metric_actual_raw: Number(midyear), actual_result: type === "PERCENT" ? Number(midyear) : row.actual_result };
+      candidates.push({ row, withMidyear });
+    }
+    return { candidates, kept };
+  }, [carryForward, canEditActualResults, items]);
+
+  const applyCarryForward = (ids: string[]) => {
+    for (const { row, withMidyear } of carryPlan?.candidates ?? []) {
+      if (!ids.includes(row.id)) continue;
+      const type = (row.metric_type ?? "PERCENT") as MetricType;
+      if (type === "DATE") updateRow(row.id, "metric_completion_date", withMidyear.metric_completion_date ?? null);
+      else updateRow(row.id, type === "PERCENT" ? "actual_result" : "metric_actual_raw", withMidyear.metric_actual_raw ?? null);
+    }
+    setCarriedIds((prev) => new Set([...prev, ...ids]));
+  };
+
+  const acceptEmployeeResult = useCallback(
+    async (rowId: string): Promise<string | null> => {
+      setAcceptingIds((prev) => new Set(prev).add(rowId));
+      setAcceptErrors((prev) => {
+        const next = { ...prev };
+        delete next[rowId];
+        return next;
+      });
+      try {
+        const res = await fetch(`/api/workplan-items/${rowId}/manager`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ accept: true }),
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          error?: string;
+          mgr_result?: number | null;
+          mgr_actual_raw?: number | null;
+          mgr_completion_date?: string | null;
+          mgr_assessment?: string | null;
+        };
+        if (!res.ok) {
+          const message = data.error ?? "The result could not be accepted.";
+          setAcceptErrors((prev) => ({ ...prev, [rowId]: message }));
+          return message;
+        }
+        setItems((prev) =>
+          prev.map((r) => {
+            if (r.id !== rowId) return r;
+            const isDate = r.metric_type === "DATE";
+            const accepted = {
+              ...r,
+              mgr_actual_raw: "mgr_actual_raw" in data ? data.mgr_actual_raw ?? null : isDate ? null : r.metric_actual_raw ?? (r.metric_type === "PERCENT" || !r.metric_type ? r.actual_result : null) ?? null,
+              mgr_completion_date: "mgr_completion_date" in data ? data.mgr_completion_date ?? null : isDate ? r.metric_completion_date ?? null : null,
+              mgr_assessment: ((data.mgr_assessment as WorkplanItemRow["mgr_assessment"]) ?? "ACCEPTED") as WorkplanItemRow["mgr_assessment"],
+            };
+            return { ...accepted, mgr_result: "mgr_result" in data ? data.mgr_result ?? null : calcMgrResult(accepted) };
+          })
+        );
+        setMgrAccepted((prev) => {
+          const next = new Set(prev);
+          next.delete(rowId);
+          return next;
+        });
+        setMgrTouched((prev) => {
+          const next = new Set(prev);
+          next.delete(rowId);
+          return next;
+        });
+        if (![...mgrTouchedRef.current].some((id) => id !== rowId)) {
+          setIsDirty(false);
+          onDirtyChange?.(false);
+        }
+        window.dispatchEvent(new CustomEvent("appraisal-completion-invalidate"));
+        return null;
+      } catch {
+        const message = "The result could not be accepted. Check your connection and try again.";
+        setAcceptErrors((prev) => ({ ...prev, [rowId]: message }));
+        return message;
+      } finally {
+        setAcceptingIds((prev) => {
+          const next = new Set(prev);
+          next.delete(rowId);
+          return next;
+        });
+      }
+    },
+    [onDirtyChange]
+  );
+
   useEffect(() => {
     if (!saveSuccess || !canSaveAssessment) return;
     setAssessmentLastSavedAt(Date.now());
@@ -1045,13 +1212,18 @@ export function WorkplanSection({
             </div>
             <div>
               <div style={{ fontFamily: "var(--ds-font-sans)", fontSize: "15px", fontWeight: 600, color: "#0d0d0d", letterSpacing: "-0.01em" }}>
-                {isPlanningPhase ? "Workplan Objectives" : "Performance Assessment"}
+                {isPlanningPhase || status === "IN_PROGRESS" ? "Workplan Objectives" : "Performance Assessment"}
               </div>
               <div style={{ fontSize: "12px", color: "#646f79", marginTop: "1px" }}>
-                {isPlanningPhase 
+                {isPlanningPhase
                   ? (canEditPlanningFields ? "Define objectives, tasks, and expected outputs. Total weight must equal 100%." : "Objectives for this appraisal period")
-                  : "Enter actual results achieved against each objective"
-                }
+                  : status === "IN_PROGRESS"
+                    ? "The approved plan for this cycle, for reference"
+                    : canEditActualResults
+                      ? "Enter actual results achieved against each objective"
+                      : canEditManagerWorkplanRatings
+                        ? "Verify each result: accept the employee's figure or enter your own"
+                        : "Results recorded against each objective"}
               </div>
               {showMidyearColumn && midyearContext.score && <MidyearScoreLine score={midyearContext.score} />}
             </div>
@@ -1151,8 +1323,12 @@ export function WorkplanSection({
               <rect x="3" y="11" width="18" height="11" rx="2" />
               <path d="M7 11V7a5 5 0 0110 0v4" />
             </svg>
-            <p className="text-[11px] text-ds-warning">
-              Workplan is locked — use Check-ins to track progress
+            <p className="text-[11px] text-ds-warning" data-workplan-lock-notice>
+              {status === "PENDING_APPROVAL"
+                ? "Awaiting approval — the plan cannot be edited unless it is returned to Draft."
+                : status === "IN_PROGRESS"
+                  ? "Agreed workplan — objectives, targets and weights are locked for the year. Track progress in Check-ins; results are entered in the Final Review."
+                  : "Objectives, targets and weights are locked as agreed."}
             </p>
           </div>
         )}
@@ -1171,9 +1347,118 @@ export function WorkplanSection({
                 <SaveIcon /> {saving ? "Saving…" : assessmentJustSaved ? "Saved ✓" : "Save Assessment"}
               </button>
               {assessmentLastSavedAt != null && <MidyearLastSaved at={assessmentLastSavedAt} />}
+              {carryForward && carryPlan && (
+                <MidyearCarryForwardAction
+                  carryForward={carryForward}
+                  noun="figures"
+                  saveLabel="Save Assessment"
+                  candidates={carryPlan.candidates.map(({ row, withMidyear }) => ({ id: row.id, label: objectiveLabel(row), value: empDisplayValue(withMidyear) }))}
+                  kept={carryPlan.kept.map((row) => ({ id: row.id, label: objectiveLabel(row) }))}
+                  onApply={applyCarryForward}
+                />
+              )}
             </div>
             {downloadExcelButton && <div className="flex sm:justify-end">{downloadExcelButton}</div>}
           </div>
+        )}
+
+        {acceptPlan && acceptPlan.total > 0 && (
+          <div
+            data-verification-summary
+            role="status"
+            className="flex flex-col gap-2 border-b border-ds-border bg-ds-surface px-6 py-2.5 text-[12px] sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div className="text-ds-text-primary">
+              <span className="font-semibold">
+                {acceptPlan.verified} of {acceptPlan.total} objectives verified
+              </span>
+              {acceptPlan.outstanding > 0 ? (
+                <span className="text-ds-text-secondary">
+                  {" "}
+                  · {acceptPlan.outstanding} still need your result. Accept the employee&apos;s figure or enter your own.
+                </span>
+              ) : (
+                <span className="text-ds-success"> · All objectives have your verified result.</span>
+              )}
+            </div>
+            {acceptPlan.outstanding > 0 && (
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  data-go-to-outstanding
+                  onClick={() => {
+                    const pending = new Set([...acceptPlan.included, ...acceptPlan.excluded.map((e) => e.row)].map((r) => r.id));
+                    const target = items.find((r) => pending.has(r.id));
+                    if (!target) return;
+                    const tr = document.querySelector<HTMLElement>(`[data-workplan-row="${target.id}"]`);
+                    tr?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+                    tr?.querySelector<HTMLElement>("[data-mgr-actual]")?.focus();
+                  }}
+                  className={MIDYEAR_BUTTON.secondary}
+                >
+                  Go to next outstanding
+                </button>
+                <button
+                  type="button"
+                  data-accept-all
+                  disabled={acceptPlan.included.length === 0 || acceptingIds.size > 0}
+                  onClick={() => setBulkAcceptOpen(true)}
+                  className={MIDYEAR_BUTTON.secondary}
+                  title={acceptPlan.included.length === 0 ? "No objective has an employee figure that can be accepted" : undefined}
+                >
+                  Accept all eligible ({acceptPlan.included.length})
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {acceptPlan && (
+          <ConfirmActionDialog
+            open={bulkAcceptOpen}
+            onOpenChange={setBulkAcceptOpen}
+            dataAttr="accept-all"
+            title={`Accept ${acceptPlan.included.length} employee ${acceptPlan.included.length === 1 ? "result" : "results"}?`}
+            description="Each figure below becomes your verified result, exactly as if you pressed Accept on that objective. Objectives you have changed, or without a usable employee figure, are left for you."
+            confirmLabel={`Accept ${acceptPlan.included.length}`}
+            busyLabel="Accepting…"
+            confirmDisabled={acceptPlan.included.length === 0}
+            onConfirm={async () => {
+              const failures: string[] = [];
+              for (const row of acceptPlan.included) {
+                const failure = await acceptEmployeeResult(row.id);
+                if (failure) failures.push(`${objectiveLabel(row)}: ${failure}`);
+              }
+              if (failures.length > 0) return `Not accepted — ${failures.join(" ")}`;
+              setBulkAcceptOpen(false);
+            }}
+          >
+            <div data-accept-preview className="space-y-3 text-[12px]">
+              <div>
+                <div className="font-semibold">Will be accepted</div>
+                <ul className="mt-1 space-y-0.5">
+                  {acceptPlan.included.map((row) => (
+                    <li key={row.id} className="flex justify-between gap-3">
+                      <span className="truncate">{objectiveLabel(row)}</span>
+                      <span className="shrink-0 font-medium">{empDisplayValue(row)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              {acceptPlan.excluded.length > 0 && (
+                <div>
+                  <div className="font-semibold">Left for you</div>
+                  <ul className="mt-1 space-y-0.5 text-ds-text-secondary">
+                    {acceptPlan.excluded.map(({ row, reason }) => (
+                      <li key={row.id}>
+                        <span className="text-ds-text-primary">{objectiveLabel(row)}</span> — {reason}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          </ConfirmActionDialog>
         )}
 
         {/* Table */}
@@ -1314,7 +1599,7 @@ export function WorkplanSection({
               </thead>
               <tbody>
                 {items.map((row) => (
-                  <tr key={row.id} style={{ transition: "background 0.13s" }} onMouseEnter={(e) => { e.currentTarget.style.background = "#f3f3f3"; }} onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}>
+                  <tr key={row.id} data-workplan-row={row.id} style={{ transition: "background 0.13s" }} onMouseEnter={(e) => { e.currentTarget.style.background = "#f3f3f3"; }} onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}>
                     {/* Draft: Corporate and Divisional as separate columns; read-only: single Objective column with expand */}
                     {canEditPlanningFields ? (
                       <>
@@ -1451,7 +1736,7 @@ export function WorkplanSection({
                     <td style={tdStyle}>
                       {canEditPlanningFields ? (
                         <>
-                          <textarea rows={2} style={{ ...textareaStyle, minWidth: "140px" }} value={row.major_task} onChange={(e) => updateRow(row.id, "major_task", e.target.value)} placeholder="Required" onFocus={(e) => { e.target.style.borderColor = "#0d0e10"; e.target.style.boxShadow = "0 0 0 1px var(--ds-focus)"; }} onBlur={(e) => { e.target.style.borderColor = "#8b949e"; e.target.style.boxShadow = "none"; }} />
+                          <textarea rows={2} style={{ ...textareaStyle, minWidth: "140px" }} value={row.major_task} onChange={(e) => updateRow(row.id, "major_task", e.target.value)} placeholder="Required" aria-label="Major tasks (required)" aria-required="true" onFocus={(e) => { e.target.style.borderColor = "#0d0e10"; e.target.style.boxShadow = "0 0 0 1px var(--ds-focus)"; }} onBlur={(e) => { e.target.style.borderColor = "#8b949e"; e.target.style.boxShadow = "none"; }} />
                           <IncompleteRowHint row={row} />
                         </>
                       ) : (
@@ -1460,14 +1745,14 @@ export function WorkplanSection({
                     </td>
                     <td style={tdStyle}>
                       {canEditPlanningFields ? (
-                        <textarea rows={2} style={textareaStyle} value={row.key_output} onChange={(e) => updateRow(row.id, "key_output", e.target.value)} placeholder="Required" onFocus={(e) => { e.target.style.borderColor = "#0d0e10"; e.target.style.boxShadow = "0 0 0 1px var(--ds-focus)"; }} onBlur={(e) => { e.target.style.borderColor = "#8b949e"; e.target.style.boxShadow = "none"; }} />
+                        <textarea rows={2} style={textareaStyle} value={row.key_output} onChange={(e) => updateRow(row.id, "key_output", e.target.value)} placeholder="Required" aria-label="Key output (required)" aria-required="true" onFocus={(e) => { e.target.style.borderColor = "#0d0e10"; e.target.style.boxShadow = "0 0 0 1px var(--ds-focus)"; }} onBlur={(e) => { e.target.style.borderColor = "#8b949e"; e.target.style.boxShadow = "none"; }} />
                       ) : (
                         <span style={{ fontSize: "13px", color: "#0d0d0d", whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{row.key_output || "—"}</span>
                       )}
                     </td>
                     <td style={tdStyle}>
                       {canEditPlanningFields ? (
-                        <textarea rows={2} style={{ ...textareaStyle, minWidth: "140px" }} value={row.performance_standard} onChange={(e) => updateRow(row.id, "performance_standard", e.target.value)} placeholder="Required" onFocus={(e) => { e.target.style.borderColor = "#0d0e10"; e.target.style.boxShadow = "0 0 0 1px var(--ds-focus)"; }} onBlur={(e) => { e.target.style.borderColor = "#8b949e"; e.target.style.boxShadow = "none"; }} />
+                        <textarea rows={2} style={{ ...textareaStyle, minWidth: "140px" }} value={row.performance_standard} onChange={(e) => updateRow(row.id, "performance_standard", e.target.value)} placeholder="Required" aria-label="Performance standard (required)" aria-required="true" onFocus={(e) => { e.target.style.borderColor = "#0d0e10"; e.target.style.boxShadow = "0 0 0 1px var(--ds-focus)"; }} onBlur={(e) => { e.target.style.borderColor = "#8b949e"; e.target.style.boxShadow = "none"; }} />
                       ) : (
                         <span style={{ fontSize: "13px", color: "#0d0d0d", whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{row.performance_standard || "—"}</span>
                       )}
@@ -1647,17 +1932,21 @@ export function WorkplanSection({
                                     <button
                                       type="button"
                                       data-mgr-accept
-                                      onClick={() => {
-                                        setMgrAccepted((prev) => new Set(prev).add(row.id));
-                                        updateRow(row.id, type === "DATE" ? "mgr_completion_date" : "mgr_actual_raw", employeeValue ?? null);
-                                      }}
-                                      className="rounded-md border border-ds-border bg-white px-2 py-0.5 text-[10px] font-semibold text-ds-text-primary hover:bg-ds-surface"
-                                      title="Use the employee's figure as your verified result"
+                                      disabled={acceptingIds.has(row.id)}
+                                      onClick={() => void acceptEmployeeResult(row.id)}
+                                      className="rounded-md border border-ds-border bg-white px-2 py-0.5 text-[10px] font-semibold text-ds-text-primary hover:bg-ds-surface disabled:opacity-50"
+                                      title="Save the employee's figure as your verified result"
+                                      aria-label={`Accept the employee's result for ${objectiveLabel(row)}`}
                                     >
-                                      Accept
+                                      {acceptingIds.has(row.id) ? "Saving…" : "Accept"}
                                     </button>
                                   )}
                                 </div>
+                                {acceptErrors[row.id] && (
+                                  <span role="alert" className="text-[10px] font-medium text-ds-error">
+                                    {acceptErrors[row.id]}
+                                  </span>
+                                )}
                                 {!mgrConfirmed && (
                                   <span data-mgr-unverified className="text-[10px] font-medium text-ds-warning">
                                     Not verified: enter a result or accept the employee&apos;s
@@ -1754,6 +2043,11 @@ export function WorkplanSection({
                             )}
                           </>
                         )}
+                        {carriedIds.has(row.id) && (
+                          <span data-carried-from-midyear className="mt-1 block text-[10px] text-ds-text-secondary">
+                            Copied from your Mid-Year Review
+                          </span>
+                        )}
                       </td>
                     )}
                     {status === "MANAGER_REVIEW" && (
@@ -1842,6 +2136,9 @@ export function WorkplanSection({
                             </TooltipContent>
                           </Tooltip>
                           <button
+                            type="button"
+                            aria-label="Delete objective"
+                            title="Delete objective"
                             onClick={() => deleteRow(row.id)}
                             style={{
                               width: "30px",
@@ -2012,6 +2309,7 @@ export function WorkplanSection({
             setShowUploadModal(false);
           }}
           onClose={() => setShowUploadModal(false)}
+          existingCount={items.filter((r) => !r.id.startsWith("new-")).length}
         />
       )}
 
