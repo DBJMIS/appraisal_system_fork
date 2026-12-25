@@ -67,6 +67,25 @@ describe("getCurrentUser Supabase credentials", () => {
   });
 });
 
+describe("getCurrentUser for a deactivated HR/admin user with a live session", () => {
+  it("resolves only employee access, whatever roles the session token still carries", async () => {
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "service-role-key");
+    mocks.getServerSession.mockResolvedValue({
+      user: { email: "hr@dbj.test", name: "HR", employee_id: "hr-emp", roles: ["hr", "admin"] },
+    });
+    const { FakeSupabase } = await import("../helpers/fake-supabase");
+    mocks.createClient.mockReturnValue(
+      new FakeSupabase({
+        app_users: [
+          { id: "hr-1", email: "hr@dbj.test", display_name: "HR", role: "admin", roles: ["hr", "admin"], employee_id: "hr-emp", division_id: null, is_active: false },
+        ],
+      })
+    );
+    const user = await getCurrentUser();
+    expect(user).toMatchObject({ id: "hr-emp", roles: ["employee"], source: "employees" });
+  });
+});
+
 describe("getCurrentUser without a session", () => {
   const seedRow = {
     id: "seed-admin",

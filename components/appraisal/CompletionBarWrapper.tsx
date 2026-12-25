@@ -86,20 +86,10 @@ export function CompletionBarWrapper({
         const data = await res.json();
         if (res.ok) window.location.reload();
         else alert(data.error || "Failed");
-      } else if (status === "MANAGER_REVIEW") {
+      } else if (status === "MANAGER_REVIEW" || status === "PENDING_SIGNOFF") {
+        // Signatures are collected only through Adobe Sign on the Sign-offs tab.
         window.dispatchEvent(new CustomEvent("appraisal-navigate-to-tab", { detail: { tabKey: "signoffs" } }));
         return;
-      } else if (status === "PENDING_SIGNOFF") {
-        const role = isEmployee ? "EMPLOYEE" : isManager ? "MANAGER" : null;
-        if (!role) return;
-        const res = await fetch(`/api/appraisals/${appraisalId}/signoff`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ role, stage: "PENDING_SIGNOFF" }),
-        });
-        const data = await res.json();
-        if (res.ok) window.location.reload();
-        else alert(data.error || "Failed");
       } else if (status === "HR_REVIEW") {
         const res = await fetch(`/api/appraisals/${appraisalId}/complete`, { method: "POST" });
         const data = await res.json();

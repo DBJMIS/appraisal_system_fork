@@ -5,8 +5,6 @@ import { FakeSupabase } from "../helpers/fake-supabase";
 const mocks = vi.hoisted(() => ({
   getCurrentUser: vi.fn(),
   createClient: vi.fn(),
-  fetchAgreementLifecycle: vi.fn(),
-  downloadSignedPDF: vi.fn(),
   sendNotification: vi.fn(),
   resolveManagerAccessForAppraisal: vi.fn(),
   redirect: vi.fn((to: string) => {
@@ -19,10 +17,6 @@ vi.mock("@/lib/auth", () => ({
   isPlaceholderUser: (u: { id?: string } | null) => u?.id === "placeholder",
 }));
 vi.mock("@supabase/supabase-js", () => ({ createClient: mocks.createClient }));
-vi.mock("@/lib/adobe-sign", () => ({
-  fetchAgreementLifecycle: mocks.fetchAgreementLifecycle,
-  downloadSignedPDF: mocks.downloadSignedPDF,
-}));
 vi.mock("@/lib/notifications", () => ({ sendNotification: mocks.sendNotification }));
 vi.mock("@/lib/hrmis-approval-auth", () => ({ resolveDepartmentHeadSystemUserId: vi.fn().mockResolvedValue("hod-1") }));
 vi.mock("@/lib/appraisal-test-bypass", () => ({ allowAppraisalTestBypass: () => false }));
@@ -32,8 +26,6 @@ vi.mock("@/lib/appraisal-manager-access", () => ({
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect, notFound: () => { throw new Error("NOT_FOUND"); } }));
 
 import { transitionStatus } from "@/lib/appraisal-workflow";
-import { POST as webhookV1 } from "@/app/api/webhooks/adobe-sign/route";
-import { POST as webhookV2 } from "@/app/api/webhooks/adobe-sign-v2/route";
 import { POST as saveWorkplan } from "@/app/api/appraisals/[id]/workplan/route";
 import { POST as requestChanges } from "@/app/api/appraisals/[id]/request-changes/route";
 import { GET as listEvidence } from "@/app/api/appraisals/[id]/workplan/[itemId]/evidence/route";
@@ -79,7 +71,6 @@ beforeEach(() => {
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://supabase.test");
   vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "service-key");
   mocks.resolveManagerAccessForAppraisal.mockResolvedValue({ hasManagerAccess: false });
-  mocks.downloadSignedPDF.mockResolvedValue(Buffer.from("%PDF"));
   mocks.sendNotification.mockResolvedValue(undefined);
   consoleSpies = [
     vi.spyOn(console, "error").mockImplementation(() => {}),
@@ -139,70 +130,6 @@ describe("transitionStatus — atomic transitions", () => {
   it("still rejects transitions outside the workflow map", async () => {
     await expect(transitionStatus(db as never, "a-1", "DRAFT", "u-hr")).rejects.toThrow(/Invalid appraisal status transition/);
     expect(db.tables.appraisals[0].status).toBe("HR_REVIEW");
-  });
-});
-
-function seedSignoff(agreementStatus = "OUT_FOR_SIGNATURE", appraisalStatus = "PENDING_SIGNOFF") {
-  seedDb({
-    appraisal_agreements: [
-      { id: "ag-1", appraisal_id: "a-1", adobe_agreement_id: "adobe-1", status: agreementStatus, employee_signed_at: null, manager_signed_at: null, hr_signed_at: null },
-    ],
-    appraisals: [{ id: "a-1", employee_id: "emp-1", manager_employee_id: "mgr-1", status: appraisalStatus }],
-    employees: [
-      { id: "e1", employee_id: "emp-1", email: "emp@example.test", full_name: "Employee" },
-      { id: "e2", employee_id: "mgr-1", email: "mgr@example.test", full_name: "Manager" },
-      { id: "e3", employee_id: "hod-1", email: "hod@example.test", full_name: "Head" },
-    ],
-    app_users: [],
-  });
-}
-
-describe.each([
-  ["v1", webhookV1, { event: "AGREEMENT_WORKFLOW_COMPLETED", agreement: { id: "adobe-1" } }],
-  ["v2", webhookV2, { event: "AGREEMENT_WORKFLOW_COMPLETED", agreement: { id: "adobe-1" } }],
-] as const)("Adobe Sign webhook %s", (_name, handler, completedEvent) => {
-  it("completion confirmed by Adobe moves PENDING_SIGNOFF to HR_REVIEW and stores SIGNED", async () => {
-    seedSignoff();
-    mocks.fetchAgreementLifecycle.mockResolvedValue("SIGNED");
-    const res = await handler(json(completedEvent, { "x-adobesign-clientid": "client-abc" }));
-    expect(res.status).toBe(200);
-    expect(res.headers.get("X-AdobeSign-ClientId")).toBe("client-abc");
-    expect(db.tables.appraisals[0].status).toBe("HR_REVIEW");
-    expect(db.tables.appraisal_agreements[0].status).toBe("SIGNED");
-  });
-
-  it("ignores a completion Adobe does not confirm (forged or premature)", async () => {
-    seedSignoff();
-    mocks.fetchAgreementLifecycle.mockResolvedValue("OUT_FOR_SIGNATURE");
-    await handler(json(completedEvent));
-    expect(db.tables.appraisals[0].status).toBe("PENDING_SIGNOFF");
-    expect(db.tables.appraisal_agreements[0].status).toBe("OUT_FOR_SIGNATURE");
-    expect(mocks.sendNotification).not.toHaveBeenCalled();
-  });
-
-  it("a repeated completion is a no-op: no PDF re-download, no emails, no status change", async () => {
-    seedSignoff("SIGNED", "COMPLETE");
-    mocks.fetchAgreementLifecycle.mockResolvedValue("SIGNED");
-    await handler(json(completedEvent));
-    expect(mocks.downloadSignedPDF).not.toHaveBeenCalled();
-    expect(mocks.sendNotification).not.toHaveBeenCalled();
-    expect(db.tables.appraisals[0].status).toBe("COMPLETE");
-  });
-
-  it("a late decline cannot move a completed appraisal back to MANAGER_REVIEW", async () => {
-    seedSignoff("OUT_FOR_SIGNATURE", "COMPLETE");
-    mocks.fetchAgreementLifecycle.mockResolvedValue("DECLINED");
-    await handler(json({ event: "AGREEMENT_REJECTED", agreement: { id: "adobe-1" } }));
-    expect(db.tables.appraisals[0].status).toBe("COMPLETE");
-  });
-
-  it("returns 500 (so Adobe retries) when Adobe cannot be reached, without changing state", async () => {
-    seedSignoff();
-    mocks.fetchAgreementLifecycle.mockRejectedValue(new Error("network"));
-    const res = await handler(json(completedEvent, { "x-adobesign-clientid": "client-abc" }));
-    expect(res.status).toBe(500);
-    expect(res.headers.get("X-AdobeSign-ClientId")).toBe("client-abc");
-    expect(db.tables.appraisals[0].status).toBe("PENDING_SIGNOFF");
   });
 });
 

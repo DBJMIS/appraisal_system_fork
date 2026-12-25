@@ -15,6 +15,7 @@ type Replay = Awaited<ReturnType<typeof replayMigrations>>;
 type Schema = Awaited<ReturnType<typeof introspect>>;
 
 const RESET_FILE = "0049_5_reset_appraisal_data.sql";
+const PGLITE_BOOT_TIMEOUT_MS = 60_000;
 
 let asIs: Replay;
 let live: Replay;
@@ -198,7 +199,7 @@ describe("known defects characterised on synthetic rows", () => {
     ).rejects.toThrow(/appraisals_status_check/);
   });
 
-  it("appraisal_agreements rejects the COMPLETED status written by the v2 Adobe webhook", async () => {
+  it("appraisal_agreements rejects statuses outside its CHECK, such as the COMPLETED the old v2 webhook wrote", async () => {
     await live.db.query(`insert into appraisal_agreements (appraisal_id, adobe_agreement_id) values ($1, 'agr-test')`, [appraisalId]);
     await expect(
       live.db.query(`update appraisal_agreements set status = 'COMPLETED' where adobe_agreement_id = 'agr-test'`)
@@ -1012,13 +1013,93 @@ describe("cycle reminder settings (0078) on synthetic rows", () => {
   });
 });
 
+describe("one open agreement per appraisal (0079) on synthetic rows", () => {
+  const MIGRATION = fs.readFileSync(
+    path.join(process.cwd(), "supabase/migrations/0079_one_active_agreement_per_appraisal.sql"),
+    "utf8"
+  );
+  let appraisalId: string;
+  const addAgreement = (adobeId: string, status = "OUT_FOR_SIGNATURE") =>
+    live.db.query(`insert into appraisal_agreements (appraisal_id, adobe_agreement_id, status) values ($1, $2, $3)`, [
+      appraisalId,
+      adobeId,
+      status,
+    ]);
+  const statuses = async () =>
+    (
+      await live.db.query<{ adobe_agreement_id: string; status: string }>(
+        `select adobe_agreement_id, status from appraisal_agreements where appraisal_id = $1 order by adobe_agreement_id`,
+        [appraisalId]
+      )
+    ).rows;
+
+  beforeAll(async () => {
+    await live.db.exec(`
+      insert into employees (employee_id, full_name) values ('SIG-EMP', 'Sign Employee'), ('SIG-MGR', 'Sign Manager');
+      insert into appraisal_cycles (name, cycle_type, fiscal_year, start_date, end_date, status)
+        values ('Signature cycle', 'annual', '2032', '2032-01-01', '2032-12-31', 'open');
+    `);
+    const appraisal = await live.db.query<{ id: string }>(`
+      insert into appraisals (cycle_id, employee_id, manager_employee_id, review_type)
+      select id, 'SIG-EMP', 'SIG-MGR', 'annual' from appraisal_cycles where name = 'Signature cycle' returning id`);
+    appraisalId = appraisal.rows[0].id;
+  });
+
+  it("rejects a second open agreement for the same appraisal", async () => {
+    await addAgreement("sig-1");
+    await expect(addAgreement("sig-2")).rejects.toThrow(/appraisal_agreements_one_open_per_appraisal/);
+  });
+
+  it("keeps closed agreements as history and allows a new one once the open one is closed", async () => {
+    await live.db.query(`update appraisal_agreements set status = 'CANCELLED' where adobe_agreement_id = 'sig-1'`);
+    await addAgreement("sig-3", "DECLINED");
+    await addAgreement("sig-4");
+    expect(await statuses()).toEqual([
+      { adobe_agreement_id: "sig-1", status: "CANCELLED" },
+      { adobe_agreement_id: "sig-3", status: "DECLINED" },
+      { adobe_agreement_id: "sig-4", status: "OUT_FOR_SIGNATURE" },
+    ]);
+  });
+
+  it("cannot reopen a closed agreement while another is open", async () => {
+    await expect(
+      live.db.query(`update appraisal_agreements set status = 'OUT_FOR_SIGNATURE' where adobe_agreement_id = 'sig-1'`)
+    ).rejects.toThrow(/appraisal_agreements_one_open_per_appraisal/);
+  });
+
+  it("can be applied again without changing anything", async () => {
+    const before = await statuses();
+    await live.db.exec(MIGRATION);
+    expect(await statuses()).toEqual(before);
+  });
+
+  it("refuses to apply, and changes nothing, when existing rows already violate the rule", async () => {
+    await live.db.exec(`drop index appraisal_agreements_one_open_per_appraisal`);
+    await addAgreement("sig-5");
+    await expect(live.db.exec(MIGRATION)).rejects.toThrow(/more than one OUT_FOR_SIGNATURE agreement/);
+    const index = await live.db.query(
+      `select 1 from pg_indexes where indexname = 'appraisal_agreements_one_open_per_appraisal'`
+    );
+    expect(index.rows).toHaveLength(0);
+    expect((await statuses()).filter((r) => r.status === "OUT_FOR_SIGNATURE")).toHaveLength(2);
+
+    await live.db.query(`update appraisal_agreements set status = 'CANCELLED' where adobe_agreement_id = 'sig-5'`);
+    await live.db.exec(MIGRATION);
+    await expect(addAgreement("sig-6")).rejects.toThrow(/appraisal_agreements_one_open_per_appraisal/);
+  });
+});
+
 describe("scratch database isolation", () => {
+  // Booting a fresh PGlite instance takes several seconds when the full suite runs in parallel.
   it("runs in memory with the Supabase shim roles", async () => {
     const db = await createScratchDb();
-    const roles = await db.query<{ rolname: string }>(
-      `select rolname from pg_roles where rolname in ('anon','authenticated','service_role') order by 1`
-    );
-    expect(roles.rows.map((r) => r.rolname)).toEqual(["anon", "authenticated", "service_role"]);
-    await db.close();
-  });
+    try {
+      const roles = await db.query<{ rolname: string }>(
+        `select rolname from pg_roles where rolname in ('anon','authenticated','service_role') order by 1`
+      );
+      expect(roles.rows.map((r) => r.rolname)).toEqual(["anon", "authenticated", "service_role"]);
+    } finally {
+      await db.close();
+    }
+  }, PGLITE_BOOT_TIMEOUT_MS);
 });

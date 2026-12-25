@@ -2,7 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { requireAdmin } from "@/lib/route-guards";
 import { legacyRoleForRoles } from "@/lib/app-user-legacy-role";
-import { appUserIsActiveAdmin, countOtherActiveAdmins, recordAppUserAudit } from "@/lib/app-user-audit";
+import {
+  AUDIT_FAILURE_MESSAGE,
+  appUserIsActiveAdmin,
+  countOtherActiveAdmins,
+  recordAppUserAudit,
+} from "@/lib/app-user-audit";
 
 function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -105,13 +110,35 @@ export async function PATCH(
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
-    await recordAppUserAudit(supabase, {
+    const audited = await recordAppUserAudit(supabase, {
       actorId: user.id,
       targetId: id,
       action: "update",
       previous: previous as Record<string, unknown>,
       next: data as Record<string, unknown>,
     });
+    if (!audited) {
+      const { error: restoreErr } = await supabase
+        .from("app_users")
+        .update({
+          display_name: previous.display_name,
+          role: previous.role,
+          roles: previous.roles,
+          employee_id: previous.employee_id,
+          division_id: previous.division_id,
+          is_active: previous.is_active,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", id);
+      if (restoreErr) {
+        console.error("[admin/users] unaudited change could not be reverted", { targetId: id, code: restoreErr.code });
+        return NextResponse.json(
+          { error: "The change could not be audited or reverted. Contact a system administrator." },
+          { status: 500 }
+        );
+      }
+      return NextResponse.json({ error: AUDIT_FAILURE_MESSAGE }, { status: 500 });
+    }
 
     return NextResponse.json({ ok: true, user: data });
   } catch (err) {

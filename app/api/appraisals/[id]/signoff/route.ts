@@ -52,6 +52,12 @@ export async function POST(
         { status: 400 }
       );
     }
+    if (stage === "PENDING_SIGNOFF") {
+      return NextResponse.json(
+        { error: "Sign-off at this stage is collected through Adobe Sign on the Sign-offs tab." },
+        { status: 409 }
+      );
+    }
 
     const { id: appraisalId } = await params;
     const supabase = getSupabaseAdmin();
@@ -71,9 +77,6 @@ export async function POST(
       return NextResponse.json({ error: "Invalid appraisal status" }, { status: 400 });
     }
 
-    if (stage === "PENDING_SIGNOFF" && status !== "PENDING_SIGNOFF") {
-      return NextResponse.json({ error: "Appraisal must be in PENDING_SIGNOFF for this sign-off" }, { status: 400 });
-    }
     if (stage === "HOD_REVIEW" && status !== "HOD_REVIEW") {
       return NextResponse.json({ error: "Appraisal must be in HOD_REVIEW for HOD sign-off" }, { status: 400 });
     }
@@ -125,35 +128,13 @@ export async function POST(
       return NextResponse.json({ error: insErr.message }, { status: 500 });
     }
 
-    const signoffLabel = `${role} signed off` + (stage !== "PENDING_SIGNOFF" ? ` (${stage})` : "");
+    const signoffLabel = `${role} signed off (${stage})`;
     await supabase.from("appraisal_audit").insert({
       appraisal_id: appraisalId,
       action_type: "signoff",
       actor_id: user.id,
       summary: signoffLabel,
     });
-
-    if (stage === "PENDING_SIGNOFF") {
-      const { data: signoffs } = await supabase
-        .from("appraisal_signoffs")
-        .select("role")
-        .eq("appraisal_id", appraisalId)
-        .eq("stage", "PENDING_SIGNOFF");
-      const hasEmployee = signoffs?.some((s) => s.role === "EMPLOYEE");
-      const hasManager = signoffs?.some((s) => s.role === "MANAGER");
-      if (hasEmployee && hasManager) {
-        const { error: transErr } = await transitionStatus(
-          supabase,
-          appraisalId,
-          "HOD_REVIEW",
-          user.id,
-          "Dual sign-off complete"
-        );
-        if (transErr) return NextResponse.json({ error: transErr }, { status: 400 });
-        return NextResponse.json({ success: true, status: "HOD_REVIEW", advanced: true });
-      }
-      return NextResponse.json({ success: true, status: "PENDING_SIGNOFF", advanced: false });
-    }
 
     if (stage === "HOD_REVIEW" && role === "HOD") {
       const { error: transErr } = await transitionStatus(

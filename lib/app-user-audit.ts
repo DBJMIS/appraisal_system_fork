@@ -2,7 +2,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 type AppUserAuditAction = "create" | "update";
 
-/** Non-blocking: a failed audit write is logged, never surfaced to the caller. */
+export const AUDIT_FAILURE_MESSAGE =
+  "The change was not saved because it could not be recorded in the audit log. Please try again.";
+
+/** Returns false when the audit row was not written; callers must then undo the change. */
 export async function recordAppUserAudit(
   supabase: SupabaseClient,
   params: {
@@ -12,7 +15,7 @@ export async function recordAppUserAudit(
     previous: Record<string, unknown> | null;
     next: Record<string, unknown> | null;
   }
-): Promise<void> {
+): Promise<boolean> {
   try {
     const { error } = await supabase.from("audit_log").insert({
       user_id: params.actorId,
@@ -24,9 +27,12 @@ export async function recordAppUserAudit(
     });
     if (error) {
       console.error("[app-user-audit] audit insert failed", { targetId: params.targetId, code: error.code });
+      return false;
     }
+    return true;
   } catch (err) {
     console.error("[app-user-audit] audit insert failed", { targetId: params.targetId, err });
+    return false;
   }
 }
 

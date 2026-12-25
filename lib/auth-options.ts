@@ -17,6 +17,33 @@ function getSupabaseService() {
   return createClient(url, key);
 }
 
+type ActiveAppUser = {
+  roles: string[];
+  legacyRole: string | null;
+  employee_id: string | null;
+  division_id: string | null;
+};
+
+/** Deactivated or missing app_users rows yield null, so a refreshed token carries no elevated roles. */
+async function loadActiveAppUser(email: string): Promise<ActiveAppUser | null> {
+  const supabase = getSupabaseService();
+  if (!supabase) return null;
+  const { data } = await supabase
+    .from("app_users")
+    .select("roles, role, employee_id, division_id")
+    .ilike("email", email)
+    .eq("is_active", true)
+    .maybeSingle();
+  if (!data) return null;
+  const roles = Array.isArray(data.roles) ? data.roles.map((r: unknown) => String(r)) : [];
+  return {
+    roles,
+    legacyRole: typeof data.role === "string" ? data.role : null,
+    employee_id: (data.employee_id as string | null) ?? null,
+    division_id: (data.division_id as string | null) ?? null,
+  };
+}
+
 const azureAdProvider = AzureADProvider({
   clientId: process.env.AZURE_AD_CLIENT_ID!,
   clientSecret: process.env.AZURE_AD_CLIENT_SECRET!,
@@ -50,6 +77,22 @@ export const authOptions: NextAuthOptions = {
       }
 
       if (token.authSource === "uat") {
+        // UAT identity comes from app_users, so a deactivated account loses its roles and identity.
+        const active = token.email ? await loadActiveAppUser(String(token.email)) : null;
+        if (!active) {
+          token.roles = [];
+          token.employee_id = null;
+          token.division_id = null;
+          return token;
+        }
+        token.roles =
+          active.roles.length > 0
+            ? active.roles
+            : active.legacyRole && active.legacyRole !== "individual"
+              ? [active.legacyRole]
+              : [];
+        token.employee_id = active.employee_id;
+        token.division_id = active.division_id;
         return token;
       }
 
@@ -60,7 +103,6 @@ export const authOptions: NextAuthOptions = {
         token.name = p?.name ?? token.name;
       }
 
-      const supabase = getSupabaseService();
       if (token.email) {
         // Identity from Dynamics HRMIS (systemusers) only.
         try {
@@ -97,18 +139,8 @@ export const authOptions: NextAuthOptions = {
         token.division_id = null;
       }
 
-      if (supabase && token.email) {
-        // Roles from app_users only.
-        const { data: appUser } = await supabase
-          .from("app_users")
-          .select("roles")
-          .ilike("email", String(token.email))
-          .maybeSingle();
-
-        token.roles = Array.isArray(appUser?.roles) ? appUser.roles.map((r) => String(r)) : [];
-      } else {
-        token.roles = [];
-      }
+      // Roles from active app_users rows only.
+      token.roles = token.email ? ((await loadActiveAppUser(String(token.email)))?.roles ?? []) : [];
       return token;
     },
     async session({ session, token }) {

@@ -13,7 +13,7 @@ const SUBMIT_LABELS: Record<AppraisalStatus, string> = {
   SELF_ASSESSMENT: "Submit Self-Assessment →",
   SUBMITTED: "Submitted",
   MANAGER_REVIEW: "Proceed to Sign-off →",
-  PENDING_SIGNOFF: "Sign Off →",
+  PENDING_SIGNOFF: "View Sign-off →",
   HOD_REVIEW: "Mark Complete →",
   HR_REVIEW: "Mark Complete →",
   COMPLETE: "",

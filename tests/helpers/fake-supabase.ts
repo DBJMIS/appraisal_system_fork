@@ -225,6 +225,13 @@ class FakeQuery implements PromiseLike<Result> {
     return { data: this.rows().map((r) => this.project(r)), error: null };
   }
 
+  /** `update(...).select().single()` applies the update and returns the updated row. */
+  private updatedRows(): Result & { rows?: Row[] } {
+    this.returning = true;
+    const result = this.execute();
+    return { ...result, rows: (result.data as Row[] | null) ?? [] };
+  }
+
   single(): Promise<Result> {
     if (this.op === "insert") {
       const result = this.execute();
@@ -232,12 +239,26 @@ class FakeQuery implements PromiseLike<Result> {
       if (this.inserted.length !== 1) return Promise.resolve({ data: null, error: { message: `expected 1 row, got ${this.inserted.length}` } });
       return Promise.resolve({ data: { ...this.inserted[0] }, error: null });
     }
+    if (this.op === "update") {
+      const result = this.updatedRows();
+      if (result.error) return Promise.resolve({ data: null, error: result.error });
+      const updated = result.rows ?? [];
+      if (updated.length !== 1) return Promise.resolve({ data: null, error: { message: `expected 1 row, got ${updated.length}` } });
+      return Promise.resolve({ data: updated[0], error: null });
+    }
     const rows = this.rows();
     if (rows.length !== 1) return Promise.resolve({ data: null, error: { message: `expected 1 row, got ${rows.length}` } });
     return Promise.resolve({ data: this.project(rows[0]), error: null });
   }
 
   maybeSingle(): Promise<Result> {
+    if (this.op === "update") {
+      const result = this.updatedRows();
+      if (result.error) return Promise.resolve({ data: null, error: result.error });
+      const updated = result.rows ?? [];
+      if (updated.length > 1) return Promise.resolve({ data: null, error: { message: "multiple rows" } });
+      return Promise.resolve({ data: updated[0] ?? null, error: null });
+    }
     const rows = this.rows();
     if (rows.length > 1) return Promise.resolve({ data: null, error: { message: "multiple rows" } });
     return Promise.resolve({ data: rows[0] ? this.project(rows[0]) : null, error: null });

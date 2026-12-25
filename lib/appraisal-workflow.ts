@@ -12,7 +12,7 @@ export const VALID_TRANSITIONS: Record<AppraisalStatus, AppraisalStatus[]> = {
   IN_PROGRESS: ["SELF_ASSESSMENT"],
   SELF_ASSESSMENT: ["MANAGER_REVIEW"],
   SUBMITTED: ["MANAGER_REVIEW"],
-  MANAGER_REVIEW: ["SELF_ASSESSMENT"],
+  MANAGER_REVIEW: ["SELF_ASSESSMENT", "PENDING_SIGNOFF"],
   PENDING_SIGNOFF: ["HR_REVIEW", "MANAGER_REVIEW"],
   // deprecated - retained for legacy records only
   HOD_REVIEW: ["HR_REVIEW"],
@@ -43,13 +43,29 @@ export function assertTransition(
   }
 }
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export interface TransitionOptions {
+  /** Only transition from this status; any other current status returns STATUS_MISMATCH instead of throwing. */
+  expectedFrom?: AppraisalStatus;
+  /** Extra context stored in appraisal_audit.detail. */
+  detail?: Record<string, unknown>;
+}
+
+export type TransitionErrorCode = "NOT_FOUND" | "STATUS_MISMATCH" | "CONFLICT" | "DB_ERROR";
+
+/**
+ * `userId` is a user/employee id, or a non-UUID system actor such as "system:e-signature".
+ * appraisal_audit.actor_id is a UUID column, so system actors are stored in detail.actor instead.
+ */
 export async function transitionStatus(
   supabase: SupabaseClient,
   appraisalId: string,
   toStatus: AppraisalStatus,
   userId: string,
-  note?: string
-): Promise<{ error: string | null }> {
+  note?: string,
+  options: TransitionOptions = {}
+): Promise<{ error: string | null; code?: TransitionErrorCode }> {
   const { data: row, error: fetchErr } = await supabase
     .from("appraisals")
     .select("status")
@@ -57,10 +73,13 @@ export async function transitionStatus(
     .single();
 
   if (fetchErr || !row) {
-    return { error: "Appraisal not found" };
+    return { error: "Appraisal not found", code: "NOT_FOUND" };
   }
 
   const fromStatus = (row.status as string) as AppraisalStatus;
+  if (options.expectedFrom && fromStatus !== options.expectedFrom) {
+    return { error: `Appraisal is ${fromStatus}, not ${options.expectedFrom}.`, code: "STATUS_MISMATCH" };
+  }
   assertTransition(fromStatus, toStatus);
 
   const updatePayload: Record<string, unknown> = { status: toStatus };
@@ -78,10 +97,10 @@ export async function transitionStatus(
 
   if (updateErr) {
     console.error("[appraisal-workflow] status update failed", { appraisalId, toStatus, code: updateErr.code });
-    return { error: "Could not update the appraisal status. Please try again." };
+    return { error: "Could not update the appraisal status. Please try again.", code: "DB_ERROR" };
   }
   if (!updated || updated.length === 0) {
-    return { error: "This appraisal was updated by someone else. Refresh the page and try again." };
+    return { error: "This appraisal was updated by someone else. Refresh the page and try again.", code: "CONFLICT" };
   }
 
   const { error: timelineErr } = await supabase.from("appraisal_timeline").insert({
@@ -96,12 +115,17 @@ export async function transitionStatus(
   }
 
   const auditSummary = (note && note.trim()) ? note.trim() : `${fromStatus} → ${toStatus}`;
-  const { error: auditErr } = await supabase.from("appraisal_audit").insert({
+  const isUserActor = UUID_PATTERN.test(userId);
+  const auditRow: Record<string, unknown> = {
     appraisal_id: appraisalId,
     action_type: "status_change",
-    actor_id: userId,
+    actor_id: isUserActor ? userId : null,
     summary: auditSummary,
-  });
+  };
+  if (!isUserActor || options.detail) {
+    auditRow.detail = { actor: userId, from_status: fromStatus, to_status: toStatus, ...options.detail };
+  }
+  const { error: auditErr } = await supabase.from("appraisal_audit").insert(auditRow);
   if (auditErr) {
     console.error("[appraisal-workflow] audit insert failed", { appraisalId, toStatus, code: auditErr.code });
   }

@@ -3,7 +3,9 @@ import { createClient } from "@supabase/supabase-js";
 import { getCurrentUser } from "@/lib/auth";
 import { generateAppraisalPDFWithScore } from "@/lib/appraisal-pdf";
 import { persistScoreSnapshot } from "@/lib/appraisal-score-snapshot";
-import { uploadTransientDocument, createAgreement } from "@/lib/adobe-sign";
+import { uploadTransientDocument, createAgreement, cancelAgreement } from "@/lib/adobe-sign";
+import { transitionStatus } from "@/lib/appraisal-workflow";
+import { ESIGN_SYSTEM_ACTOR, recordAgreementAudit } from "@/lib/signoff-agreements";
 import { resolveDepartmentHeadSystemUserId } from "@/lib/hrmis-approval-auth";
 import { resolveManagerAccessForAppraisal } from "@/lib/appraisal-manager-access";
 import { allowAppraisalTestBypass } from "@/lib/appraisal-test-bypass";
@@ -55,15 +57,20 @@ export async function POST(
       return NextResponse.json({ error: "Appraisal must be in MANAGER_REVIEW status" }, { status: 400 });
     }
 
-    const { data: existing } = await supabase
+    const { data: active, error: activeErr } = await supabase
       .from("appraisal_agreements")
       .select("id")
       .eq("appraisal_id", appraisalId)
-      .in("status", ["OUT_FOR_SIGNATURE"])
-      .maybeSingle();
-
-    if (existing) {
-      return NextResponse.json({ error: "An active sign-off agreement already exists" }, { status: 400 });
+      .eq("status", "OUT_FOR_SIGNATURE")
+      .limit(1);
+    if (activeErr) {
+      return NextResponse.json({ error: "Could not check for an existing sign-off agreement" }, { status: 500 });
+    }
+    if (active && active.length > 0) {
+      return NextResponse.json(
+        { error: "An active sign-off agreement already exists. Cancel it before sending a new one." },
+        { status: 409 }
+      );
     }
 
     const report = await fetchCompletionReport(supabase, appraisalId);
@@ -131,6 +138,26 @@ export async function POST(
     }
 
     const body = await req.json().catch(() => ({}));
+
+    // Claim the appraisal first: only one concurrent request can move it out of MANAGER_REVIEW,
+    // so only one agreement can be created.
+    const claim = await transitionStatus(
+      supabase,
+      appraisalId,
+      "PENDING_SIGNOFF",
+      currentUser.id,
+      "Submitted for e-signature",
+      { expectedFrom: "MANAGER_REVIEW" }
+    );
+    if (claim.error) {
+      const status = claim.code === "DB_ERROR" ? 500 : 409;
+      return NextResponse.json({ error: claim.error }, { status });
+    }
+    const releaseClaim = (note: string) =>
+      transitionStatus(supabase, appraisalId, "MANAGER_REVIEW", ESIGN_SYSTEM_ACTOR, note, {
+        expectedFrom: "PENDING_SIGNOFF",
+      });
+
     if (body.managerComments != null) {
       await supabase
         .from("appraisals")
@@ -138,40 +165,80 @@ export async function POST(
         .eq("id", appraisalId);
     }
 
-    const { pdf: pdfBuffer, scoreSource } = await generateAppraisalPDFWithScore(appraisalId);
+    let agreementId: string;
+    let draftPath: string;
+    let scoreSource: Awaited<ReturnType<typeof generateAppraisalPDFWithScore>>["scoreSource"];
+    try {
+      const generated = await generateAppraisalPDFWithScore(appraisalId);
+      scoreSource = generated.scoreSource;
 
-    const draftPath = `${appraisalId}/draft-${Date.now()}.pdf`;
-    const { error: storageError } = await supabase.storage
-      .from("appraisal-pdfs")
-      .upload(draftPath, pdfBuffer, { contentType: "application/pdf" });
+      draftPath = `${appraisalId}/draft-${Date.now()}.pdf`;
+      const { error: storageError } = await supabase.storage
+        .from("appraisal-pdfs")
+        .upload(draftPath, generated.pdf, { contentType: "application/pdf" });
+      if (storageError) throw new Error("Draft PDF could not be stored");
 
-    if (storageError) {
-      return NextResponse.json({ error: `Storage upload failed: ${storageError.message}` }, { status: 500 });
+      const filename = `Appraisal_${(emp.full_name ?? "Employee").replace(/\s/g, "_")}_FY2026.pdf`;
+      const transientId = await uploadTransientDocument(generated.pdf, filename);
+      agreementId = await createAgreement({
+        transientDocumentId: transientId,
+        agreementName: `FY 2026 Annual Appraisal — ${emp.full_name ?? "Employee"}`,
+        signers,
+      });
+    } catch (startErr) {
+      console.error("[signoff/submit] agreement could not be created", {
+        appraisalId,
+        error: startErr instanceof Error ? startErr.message : "unknown",
+      });
+      await releaseClaim("E-signature request could not be created; returned to Manager Review");
+      return NextResponse.json(
+        { error: "The sign-off request could not be sent to Adobe Sign. The appraisal is back in Manager Review; please try again." },
+        { status: 502 }
+      );
     }
 
-    const filename = `Appraisal_${(emp.full_name ?? "Employee").replace(/\s/g, "_")}_FY2026.pdf`;
-    const transientId = await uploadTransientDocument(pdfBuffer, filename);
-
-    const webhookUrl = `${process.env.NEXT_PUBLIC_APP_URL ?? ""}/api/webhooks/adobe-sign`;
-    const agreementId = await createAgreement({
-      transientDocumentId: transientId,
-      agreementName: `FY 2026 Annual Appraisal — ${emp.full_name ?? "Employee"}`,
-      signers,
-      webhookUrl,
-    });
-
-    await supabase.from("appraisal_agreements").insert({
+    const { error: insertErr } = await supabase.from("appraisal_agreements").insert({
       appraisal_id: appraisalId,
       adobe_agreement_id: agreementId,
       status: "OUT_FOR_SIGNATURE",
       draft_pdf_path: draftPath,
       initiated_by: currentUser.employee_id ?? null,
     });
+    if (insertErr) {
+      // The agreement exists in Adobe but not here: withdraw it so it can never be signed unseen.
+      let withdrawn = false;
+      try {
+        await cancelAgreement(agreementId, "Sign-off request could not be recorded by the appraisal system");
+        withdrawn = true;
+      } catch {
+        withdrawn = false;
+      }
+      await releaseClaim("E-signature request could not be recorded; returned to Manager Review");
+      await recordAgreementAudit(supabase, {
+        appraisalId,
+        actor: currentUser.id,
+        summary: withdrawn
+          ? "Sign-off request could not be recorded and was withdrawn from Adobe Sign"
+          : "Sign-off request could not be recorded and could not be withdrawn from Adobe Sign. HR must cancel it in Adobe Sign.",
+        detail: { provider_agreement_id: agreementId, withdrawn },
+      });
+      console.error("[signoff/submit] agreement row insert failed", { appraisalId, withdrawn });
+      return NextResponse.json(
+        {
+          error: withdrawn
+            ? "The sign-off request could not be saved and was withdrawn from Adobe Sign. Please try again."
+            : "The sign-off request could not be saved. Contact HR before trying again.",
+        },
+        { status: 500 }
+      );
+    }
 
-    await supabase
-      .from("appraisals")
-      .update({ status: "PENDING_SIGNOFF" })
-      .eq("id", appraisalId);
+    await recordAgreementAudit(supabase, {
+      appraisalId,
+      actor: currentUser.id,
+      summary: `Sign-off agreement sent to ${signers.length} signer(s) through Adobe Sign`,
+      detail: { provider_agreement_id: agreementId, signer_count: signers.length },
+    });
 
     if (scoreSource) {
       try {
@@ -204,7 +271,7 @@ export async function POST(
 
     return NextResponse.json({ success: true, agreementId });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("[signoff/submit] failed", { error: err instanceof Error ? err.message : "unknown" });
+    return NextResponse.json({ error: "Sign-off could not be submitted. Please try again." }, { status: 500 });
   }
 }

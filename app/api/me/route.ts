@@ -24,6 +24,7 @@ export async function GET() {
     .from("app_users")
     .select("roles")
     .ilike("email", email)
+    .eq("is_active", true)
     .maybeSingle();
 
   return NextResponse.json({
