@@ -118,14 +118,6 @@ const Feedback360Icon = () => (
   </svg>
 );
 
-const ApiTesterIcon = () => (
-  <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-    <path d="M18 20V10" />
-    <path d="M12 20V4" />
-    <path d="M6 20v-6" />
-  </svg>
-);
-
 const OperationalPlanIcon = () => (
   <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5}>
     <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
@@ -376,23 +368,6 @@ export function Sidebar() {
           </>
         )}
 
-        {process.env.NODE_ENV === "development" && (
-          <div className="mt-5 space-y-px">
-            <Link
-              href="/achieveit-api-tester.html"
-              title={collapsed ? "AchieveIt API Tester" : undefined}
-              className={cn(
-                "group relative flex items-center rounded-ds-button text-[13px] text-white/40 transition-colors duration-100 hover:text-white/65",
-                collapsed ? "justify-center p-2.5" : "gap-2.5 px-2.5 py-[7px]"
-              )}
-            >
-              <span className="shrink-0">
-                <ApiTesterIcon />
-              </span>
-              {!collapsed && <span className="truncate">AchieveIt tester</span>}
-            </Link>
-          </div>
-        )}
       </nav>
 
       {/* User block */}

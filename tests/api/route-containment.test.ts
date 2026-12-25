@@ -1,12 +1,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { NextRequest } from "next/server";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 
 const mocks = vi.hoisted(() => ({
   getCurrentUser: vi.fn(),
   generateAppraisalsForCycle: vi.fn(),
   calculateAppraisalScore: vi.fn(),
   generateRecommendation: vi.fn(),
-  copyPreviousWorkplan: vi.fn(),
   createClient: vi.fn(),
 }));
 
@@ -22,9 +23,6 @@ vi.mock("@/lib/score-engine", () => ({
 }));
 vi.mock("@/lib/recommendation-engine", () => ({
   generateRecommendation: mocks.generateRecommendation,
-}));
-vi.mock("@/lib/workplan-copy", () => ({
-  copyPreviousWorkplan: mocks.copyPreviousWorkplan,
 }));
 vi.mock("@supabase/supabase-js", () => ({
   createClient: mocks.createClient,
@@ -88,7 +86,11 @@ describe("POST /api/workplans/copy-previous (retired)", () => {
     asUser(key);
     const res = await copyPreviousPOST();
     expect(res.status).toBe(410);
-    expect(mocks.copyPreviousWorkplan).not.toHaveBeenCalled();
+    expect(mocks.createClient).not.toHaveBeenCalled();
+  });
+
+  it("has no copy implementation left to re-enable", () => {
+    expect(existsSync(join(process.cwd(), "lib", "workplan-copy.ts"))).toBe(false);
   });
 });
 

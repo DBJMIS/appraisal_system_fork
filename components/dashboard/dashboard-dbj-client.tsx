@@ -436,7 +436,7 @@ function QuickActionsGrid({ pending360 }: { pending360: number }) {
       ),
     },
     {
-      href: "/workplans",
+      href: "/appraisals",
       title: "My Workplan",
       subtitle: "Goals and objectives",
       iconBg: "#ecfdf5",

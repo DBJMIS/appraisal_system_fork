@@ -94,7 +94,7 @@ describe("middleware: fail closed", () => {
 });
 
 describe("middleware: existing protection is unchanged", () => {
-  it.each(["/dashboard", "/appraisals/a-1", "/admin", "/hr/midyear"])("redirects an unauthenticated visit to %s to /login", async (path) => {
+  it.each(["/dashboard", "/appraisals/a-1", "/admin", "/hr/midyear", "/reporting-test"])("redirects an unauthenticated visit to %s to /login", async (path) => {
     const res = await middleware(req(path));
     expect(redirectedTo(res)).toBe("/login");
     expect(new URL(res.headers.get("location")!).searchParams.get("callbackUrl")).toBe(path);

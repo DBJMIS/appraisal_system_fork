@@ -85,8 +85,6 @@ describe("score snapshot guards", () => {
     expect(users).toEqual([
       "app/api/appraisals/[id]/calculate-score/route.ts",
       "app/appraisals/[id]/summary/page.tsx",
-      "components/appraisal/SummarySection.tsx",
-      "lib/dashboard-data.ts",
       "lib/dashboard-employee-strip.ts",
       "lib/history-data.ts",
       "lib/hr-review-data.ts",
