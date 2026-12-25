@@ -1,5 +1,5 @@
 type Row = Record<string, unknown>;
-type Result = { data: unknown; error: { message: string } | null; count?: number | null };
+type Result = { data: unknown; error: { message: string; code?: string } | null; count?: number | null };
 type Filter = (row: Row) => boolean;
 
 /**
@@ -29,7 +29,11 @@ export class FakeSupabase {
   rpc(name: string, args: Record<string, unknown> = {}): Promise<Result> {
     this.rpcCalls.push({ name, args });
     const handler = this.rpcHandlers[name];
-    return Promise.resolve(handler ? handler(args, this) : { data: null, error: { message: `function ${name} does not exist` } });
+    return Promise.resolve(
+      handler
+        ? handler(args, this)
+        : { data: null, error: { code: "PGRST202", message: `Could not find the function public.${name} in the schema cache` } }
+    );
   }
 
   newId() {

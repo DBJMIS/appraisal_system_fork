@@ -1,9 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { requireAdmin } from "@/lib/route-guards";
-import { legacyRoleForRoles } from "@/lib/app-user-legacy-role";
-import { AUDIT_FAILURE_MESSAGE, recordAppUserAudit } from "@/lib/app-user-audit";
-import { randomUUID } from "crypto";
+import { APP_USER_ADMIN_RPC, appUserAdminFailure } from "@/lib/app-user-audit";
 
 function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -105,6 +103,7 @@ const ALLOWED_ROLES = ["admin", "hr"] as const;
  * POST /api/admin/users
  * Create a new app user. Admin only. Body: email (required), display_name?, roles?, employee_id?, division_id?, is_active?.
  * aad_object_id is set to a placeholder UUID until the user signs in (can be updated later).
+ * Requires migration 0081 (admin_create_app_user); returns 503 until it is applied.
  */
 export async function POST(request: NextRequest) {
   try {
@@ -136,48 +135,19 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "roles can only include hr and admin" }, { status: 400 });
     }
 
-    const aad_object_id = randomUUID();
-    const role = legacyRoleForRoles(roles);
-    const { data: created, error } = await supabase
-      .from("app_users")
-      .insert({
-        aad_object_id,
-        email,
-        display_name,
-        role,
-        roles,
-        employee_id,
-        division_id,
-        is_active,
-      })
-      .select("id, email, display_name, role, roles, employee_id, division_id, is_active, created_at")
-      .single();
-
-    if (error) {
-      if (error.code === "23505") return NextResponse.json({ error: "A user with this email already exists" }, { status: 409 });
-      return NextResponse.json({ error: error.message }, { status: 500 });
-    }
-    const audited = await recordAppUserAudit(supabase, {
-      actorId: user.id,
-      targetId: String(created.id),
-      action: "create",
-      previous: null,
-      next: created as Record<string, unknown>,
+    // The user row and its audit_log row are written in one transaction; aad_object_id gets a
+    // placeholder until the user signs in, and the legacy role is derived from roles.
+    const { data: created, error } = await supabase.rpc(APP_USER_ADMIN_RPC.create, {
+      p_actor_id: user.id,
+      p_user: { email, display_name, roles, employee_id, division_id, is_active },
     });
-    if (!audited) {
-      const { error: removeErr } = await supabase.from("app_users").delete().eq("id", created.id);
-      if (removeErr) {
-        console.error("[admin/users] unaudited user could not be removed", { targetId: created.id, code: removeErr.code });
-        return NextResponse.json(
-          { error: "The new user could not be audited or removed. Contact a system administrator." },
-          { status: 500 }
-        );
-      }
-      return NextResponse.json({ error: AUDIT_FAILURE_MESSAGE }, { status: 500 });
+    if (error) {
+      const failure = appUserAdminFailure(error);
+      return NextResponse.json({ error: failure.error }, { status: failure.status });
     }
     return NextResponse.json(created);
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Create user failed";
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("[admin/users] create failed", { error: err instanceof Error ? err.message : "unknown" });
+    return NextResponse.json({ error: "Create user failed" }, { status: 500 });
   }
 }

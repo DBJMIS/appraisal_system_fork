@@ -1,57 +1,36 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { PostgrestError } from "@supabase/supabase-js";
 
-type AppUserAuditAction = "create" | "update";
+/**
+ * User administration goes through the database functions from migration 0081, which write the app_users
+ * change and its audit_log row in one transaction and enforce the last-active-admin rule under a lock.
+ */
+export const APP_USER_ADMIN_RPC = {
+  create: "admin_create_app_user",
+  update: "admin_update_app_user",
+} as const;
 
-export const AUDIT_FAILURE_MESSAGE =
-  "The change was not saved because it could not be recorded in the audit log. Please try again.";
+export type AppUserAdminFailure = { status: number; error: string };
 
-/** Returns false when the audit row was not written; callers must then undo the change. */
-export async function recordAppUserAudit(
-  supabase: SupabaseClient,
-  params: {
-    actorId: string;
-    targetId: string;
-    action: AppUserAuditAction;
-    previous: Record<string, unknown> | null;
-    next: Record<string, unknown> | null;
-  }
-): Promise<boolean> {
-  try {
-    const { error } = await supabase.from("audit_log").insert({
-      user_id: params.actorId,
-      entity_type: "app_user",
-      entity_id: params.targetId,
-      action: params.action,
-      previous_data: params.previous,
-      new_data: params.next,
+/** PostgREST and Postgres codes for a function that does not exist (migration 0081 not applied). */
+const MISSING_FUNCTION_CODES = new Set(["PGRST202", "42883"]);
+
+export function appUserAdminFailure(error: Pick<PostgrestError, "code" | "message">): AppUserAdminFailure {
+  const message = error.message ?? "";
+  if (MISSING_FUNCTION_CODES.has(error.code)) {
+    console.error("[admin/users] database function missing; apply migration 0081_atomic_app_user_admin.sql", {
+      code: error.code,
     });
-    if (error) {
-      console.error("[app-user-audit] audit insert failed", { targetId: params.targetId, code: error.code });
-      return false;
-    }
-    return true;
-  } catch (err) {
-    console.error("[app-user-audit] audit insert failed", { targetId: params.targetId, err });
-    return false;
+    return {
+      status: 503,
+      error: "User administration is unavailable until the database is updated. Contact a system administrator.",
+    };
   }
-}
-
-function rowRoles(row: { roles?: unknown; role?: unknown }): string[] {
-  if (Array.isArray(row.roles) && row.roles.length > 0) return row.roles.map((r) => String(r).toLowerCase());
-  return typeof row.role === "string" ? [row.role.toLowerCase()] : [];
-}
-
-export function appUserIsActiveAdmin(row: { roles?: unknown; role?: unknown; is_active?: unknown } | null | undefined): boolean {
-  if (!row || row.is_active === false) return false;
-  return rowRoles(row).includes("admin");
-}
-
-/** Number of active admins other than `excludeId`; null when the lookup fails. */
-export async function countOtherActiveAdmins(supabase: SupabaseClient, excludeId: string): Promise<number | null> {
-  const { data, error } = await supabase
-    .from("app_users")
-    .select("id, role, roles, is_active")
-    .eq("is_active", true);
-  if (error) return null;
-  return (data ?? []).filter((row) => row.id !== excludeId && appUserIsActiveAdmin(row)).length;
+  if (message.includes("APP_USER_NOT_FOUND") || error.code === "22P02") return { status: 404, error: "User not found" };
+  if (message.includes("LAST_ACTIVE_ADMIN")) return { status: 400, error: "At least one active admin must remain" };
+  if (error.code === "23505") return { status: 409, error: "A user with this email already exists" };
+  console.error("[admin/users] change not saved", { code: error.code });
+  return {
+    status: 500,
+    error: "The change was not saved and nothing was recorded. Please try again.",
+  };
 }
