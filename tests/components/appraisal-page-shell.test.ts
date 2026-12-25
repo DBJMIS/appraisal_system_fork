@@ -59,7 +59,10 @@ async function flush() {
   }
 }
 
-async function renderTabs(status: string, opts: { employee?: boolean; manager?: boolean; hr?: boolean } = {}) {
+async function renderTabs(
+  status: string,
+  opts: { employee?: boolean; manager?: boolean; hr?: boolean; startFinalReviewBlocker?: string | null } = {}
+) {
   await act(async () => {
     root.render(
       createElement(AppraisalTabs, {
@@ -70,6 +73,7 @@ async function renderTabs(status: string, opts: { employee?: boolean; manager?: 
         isManager: !!opts.manager,
         isHR: !!opts.hr,
         showLeadership: false,
+        startFinalReviewBlocker: opts.startFinalReviewBlocker ?? null,
       }),
     );
   });
@@ -109,8 +113,18 @@ describe("appraisal tab bar", () => {
     await renderTabs("MANAGER_REVIEW", { manager: true });
     expect(tabLabels()).toEqual(["Workplan", "Core Competencies", "Technical", "Productivity", "HR Actions", "Summary", "Sign-offs", "Audit trail"]);
 
+    // IN_PROGRESS: the agreed competencies and weights stay visible for reference (Batch 6 §7)
     await renderTabs("IN_PROGRESS", { employee: true });
-    expect(tabLabels()).toEqual(["Workplan", "Check-ins"]);
+    expect(tabLabels()).toEqual(["Workplan", "Check-ins", "Core Competencies", "Technical", "Productivity"]);
+  });
+
+  it("IN_PROGRESS competency tabs are marked reference-only and offer nothing to save", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ canSubmit: false, blockers: [] }) })));
+    await renderTabs("IN_PROGRESS", { employee: true });
+    await act(async () => tabs()[2].click());
+    expect(container.querySelector("[data-reference-notice]")?.textContent).toContain("Nothing can be changed here");
+    const saveButtons = [...container.querySelectorAll("button")].filter((b) => /save/i.test(b.textContent ?? ""));
+    expect(saveButtons).toEqual([]);
   });
 
   it("after IN_PROGRESS shows a read-only Check-ins tab only when a formal Mid-Year review exists", async () => {
@@ -146,6 +160,20 @@ describe("appraisal tab bar", () => {
     expect(tabs()[0].getAttribute("aria-selected")).toBe("false");
     expect(container.querySelector('[data-section="core"]')).not.toBeNull();
     expect(tabs()[1].className).toContain("border-ds-accent");
+  });
+
+  it("an action-required link (?tab=) opens that tab, but only if this user can see it", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ canSubmit: false, blockers: [] }) })));
+    window.history.replaceState(null, "", "/appraisals/a-1?tab=core");
+    await renderTabs("DRAFT", { employee: true });
+    expect(container.querySelector('[data-section="core"]')).not.toBeNull();
+
+    act(() => root.unmount());
+    root = createRoot(container);
+    window.history.replaceState(null, "", "/appraisals/a-1?tab=signoffs");
+    await renderTabs("DRAFT", { employee: true });
+    expect(container.querySelector('[data-section="workplan"]')).not.toBeNull();
+    window.history.replaceState(null, "", "/");
   });
 });
 
@@ -202,7 +230,10 @@ describe("Start Final Review", () => {
     expect(container.textContent).not.toMatch(/Start self-assessment/i);
   });
 
-  it("clicking it calls the existing start-self-assessment action and reloads into the new stage", async () => {
+  const confirmDialog = () => document.body.querySelector<HTMLElement>('[data-confirm-dialog="start-final-review"]');
+  const confirmButton = () => confirmDialog()!.querySelector<HTMLButtonElement>("[data-confirm-dialog-confirm]")!;
+
+  it("clicking it asks for confirmation first, then calls the existing start-self-assessment action and reloads", async () => {
     const fetchMock = vi.fn(async (url: string, init?: RequestInit) =>
       String(url).endsWith("/start-self-assessment")
         ? { ok: true, status: 200, json: async () => ({ success: true, status: "SELF_ASSESSMENT", init }) }
@@ -211,12 +242,15 @@ describe("Start Final Review", () => {
     vi.stubGlobal("fetch", fetchMock);
     await renderTabs("IN_PROGRESS", { employee: true });
     await act(async () => startButton()!.click());
-    const starts = fetchMock.mock.calls.filter(([url]) => String(url).includes("start-self-assessment"));
-    expect(starts).toEqual([["/api/appraisals/a-1/start-self-assessment", { method: "POST" }]]);
+    const starts = () => fetchMock.mock.calls.filter(([url]) => String(url).includes("start-self-assessment"));
+    expect(starts()).toEqual([]);
+    expect(confirmDialog()!.textContent).toMatch(/self-assessment/i);
+    await act(async () => confirmButton().click());
+    expect(starts()).toEqual([["/api/appraisals/a-1/start-self-assessment", { method: "POST" }]]);
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
-  it("a refused start still shows the server's message and does not reload", async () => {
+  it("a refused start shows the server's message in the dialog and does not reload", async () => {
     const alertMock = vi.fn();
     vi.stubGlobal("alert", alertMock);
     vi.stubGlobal(
@@ -229,8 +263,33 @@ describe("Start Final Review", () => {
     );
     await renderTabs("IN_PROGRESS", { employee: true });
     await act(async () => startButton()!.click());
-    expect(alertMock).toHaveBeenCalledWith("Complete the Mid-Year Review before starting self-assessment.");
+    await act(async () => confirmButton().click());
+    expect(confirmDialog()!.querySelector("[data-confirm-dialog-error]")!.textContent).toBe(
+      "Complete the Mid-Year Review before starting self-assessment."
+    );
+    expect(alertMock).not.toHaveBeenCalled();
     expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("when the Mid-Year Review still blocks it, the button is disabled and says why before anything is confirmed", async () => {
+    const fetchMock = vi.fn(async (_url: string) => ({ ok: true, status: 200, json: async () => ({ canSubmit: false, blockers: [] }) }));
+    vi.stubGlobal("fetch", fetchMock);
+    const why = "Complete the Mid-Year Review before starting self-assessment.";
+    await renderTabs("IN_PROGRESS", { employee: true, startFinalReviewBlocker: why });
+    expect(startButton()!.disabled).toBe(true);
+    expect(startButton()!.title).toBe(why);
+    expect(container.querySelector("[data-start-final-blocker]")!.textContent).toBe(why);
+    await act(async () => startButton()!.click());
+    expect(confirmDialog()).toBeNull();
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes("start-self-assessment"))).toBe(false);
+  });
+
+  it("the page asks the same Mid-Year rule the start-self-assessment route enforces", () => {
+    const page = read("app/appraisals/[id]/page.tsx");
+    const route = read("app/api/appraisals/[id]/start-self-assessment/route.ts");
+    expect(route).toContain("midyearSelfAssessmentBlocker(");
+    expect(page).toMatch(/appraisal\.status === "IN_PROGRESS"\s*\?\s*await midyearSelfAssessmentBlocker\(/);
+    expect(page).toContain("startFinalReviewBlocker={startFinalReviewBlocker}");
   });
 
   it("is shown only to the employee and only in IN_PROGRESS", async () => {
@@ -285,5 +344,44 @@ describe("appraisal page header source", () => {
   it("still renders the completion bar and tabs", () => {
     expect(page).toContain("<CompletionBarWrapperClient");
     expect(page).toContain("<AppraisalTabs");
+  });
+
+  it("names the supervisor at every stage, not only once the appraisal reaches Manager Review", () => {
+    const lookup = page.indexOf('.eq("employee_id", appraisal.manager_employee_id)');
+    const agreementBlockEnd = page.search(/if \(agg\) agreement = agg as AppraisalAgreement;\r?\n {2}\}/);
+    expect(lookup).toBeGreaterThan(-1);
+    expect(agreementBlockEnd).toBeGreaterThan(-1);
+    expect(lookup).toBeGreaterThan(agreementBlockEnd);
+    expect(page).not.toContain('let managerName = "—"');
+  });
+});
+
+describe("completion bar visibility", () => {
+  it("is hidden once the appraisal is sent for signature: nothing is editable and nothing is left to submit", async () => {
+    const { CompletionBarWrapper } = await import("@/components/appraisal/CompletionBarWrapper");
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ sections: [], completedFields: 3, totalFields: 3, canSubmit: true, blockers: [] }) })));
+    const show = async (status: string, who: { isEmployee?: boolean; isManager?: boolean; isHR?: boolean }) => {
+      await act(async () => {
+        root.render(
+          createElement(CompletionBarWrapper, {
+            appraisalId: "a-1",
+            status: status as never,
+            userRole: "MANAGER" as never,
+            showLeadership: false,
+            isEmployee: !!who.isEmployee,
+            isManager: !!who.isManager,
+            isHR: !!who.isHR,
+          })
+        );
+      });
+      await flush();
+      return container.textContent ?? "";
+    };
+    expect(await show("MANAGER_REVIEW", { isManager: true })).toContain("Ready to submit");
+    for (const status of ["PENDING_SIGNOFF", "HR_REVIEW"]) {
+      expect(await show(status, { isManager: true })).toBe("");
+      expect(await show(status, { isHR: true })).toBe("");
+    }
+    expect(await show("MANAGER_REVIEW", { isEmployee: true })).toBe("");
   });
 });

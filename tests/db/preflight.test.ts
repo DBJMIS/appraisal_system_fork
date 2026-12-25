@@ -78,7 +78,7 @@ describe("pre-flight against a database with every migration applied", () => {
   });
 
   it("reports every migration from 0069 onwards as applied", () => {
-    for (const v of ["0069", "0070", "0071", "0072", "0073", "0074", "0075", "0076", "0077", "0078", "0079", "0080", "0081", "0082", "0083"]) {
+    for (const v of ["0069", "0070", "0071", "0072", "0073", "0074", "0075", "0076", "0077", "0078", "0079", "0080", "0081", "0082", "0083", "0084"]) {
       expect(byId(rows, `A6-${v}`)).toMatchObject({ result: "PASS", detail: `${v}: applied` });
     }
   });
@@ -144,6 +144,28 @@ describe("pre-flight against a database with every migration applied", () => {
       expect(byId(after, check), check).toMatchObject({ result: "WARN", detail: expect.stringMatching(/^1 /) });
     }
   });
+
+  it("counts open HR corrections, and how many were returned to the supervisor (D22)", async () => {
+    expect(byId(rows, "D22")).toMatchObject({ result: "PASS", detail: expect.stringMatching(/^0 open HR correction/) });
+    const id = (await db.query<{ id: string }>("select id from appraisals limit 1")).rows[0].id;
+    const correction = (returned: boolean, status: "OPEN" | "RESOLVED") =>
+      db.query(
+        `insert into appraisal_corrections (appraisal_id, issue_type, reason, original_status, returned_to_status,
+           next_responsible_role, raised_by, status, resolved_by, resolved_at, resolution_note)
+         values ($1, 'ASSESSMENT', 'Pre-flight synthetic correction', 'HR_REVIEW', $2, 'SUPERVISOR', 'pf-hr', $3,
+           $4, $5, $6)`,
+        status === "OPEN"
+          ? [id, returned ? "MANAGER_REVIEW" : null, status, null, null, null]
+          : [id, returned ? "MANAGER_REVIEW" : null, status, "pf-hr", new Date().toISOString(), "Resolved in the pre-flight test"]
+      );
+    await correction(true, "RESOLVED");
+    await correction(true, "OPEN");
+    const after = await runPreflight(db);
+    expect(byId(after, "D22")).toMatchObject({
+      result: "WARN",
+      detail: expect.stringMatching(/^1 open HR correction\(s\), 1 of them returned to the supervisor/),
+    });
+  });
 });
 
 describe("pre-flight against a database at 0068 with Supabase migration history", () => {
@@ -184,6 +206,9 @@ describe("pre-flight against a database at 0068 with Supabase migration history"
     expect(byId(rows, "A3").detail).toContain("0083");
     expect(byId(rows, "A6-0083")).toMatchObject({ result: "WARN", detail: "0083: not applied yet" });
     expect(byId(rows, "D21")).toMatchObject({ result: "PASS", detail: expect.stringContaining("0083 not applied") });
+    expect(byId(rows, "A3").detail).toContain("0084");
+    expect(byId(rows, "A6-0084")).toMatchObject({ result: "WARN", detail: "0084: not applied yet" });
+    expect(byId(rows, "D22")).toMatchObject({ result: "PASS", detail: expect.stringContaining("0084 not applied") });
     expect(byId(rows, "D16").result).toBe("PASS");
     expect(byId(rows, "D17").detail).toContain("0082 not applied");
   });

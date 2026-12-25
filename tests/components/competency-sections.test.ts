@@ -123,6 +123,56 @@ describe.each(CATEGORY_TYPES)("%s section with zero saved ratings", (type) => {
   });
 });
 
+describe("Mid-Year ratings carry-forward in the employee's Final Review (Batch 6)", () => {
+  const carry = {
+    available: true,
+    completedAt: "2026-07-10T10:00:00Z",
+    workplan: {},
+    ratings: { "core-f1": "5", "core-f2": "7", "productivity-f1": "9" },
+  };
+  const selfProps = { appraisalId: "a-1", appraisalStatus: "SELF_ASSESSMENT", canEditSelfRatings: true, canEditManagerRatings: false };
+  const routes = () => ({
+    "/api/appraisals/a-1/factor-ratings": {
+      body: factorRatingsResponse({
+        ratings: [{ factor_id: "core-f1", self_rating_code: "8", manager_rating_code: null, self_comments: null, manager_comments: null }],
+      }),
+    },
+    "/api/appraisals/a-1/midyear-carry-forward": { body: carry },
+  });
+  const rowSelect = (name: string) =>
+    [...container.querySelectorAll("tbody tr")].find((tr) => tr.textContent?.includes(name))!.querySelector<HTMLSelectElement>("[data-rating-select]")!;
+  const dialog = () => document.body.querySelector<HTMLElement>('[data-confirm-dialog="carry-forward"]');
+
+  it("copies the employee's own Mid-Year rating into blank ratings only; nothing is saved until Save Ratings", async () => {
+    routeFetch(routes());
+    await render(createElement(CoreCompetenciesSection as ComponentType<typeof selfProps>, selfProps));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    const open = container.querySelector<HTMLButtonElement>("[data-carry-forward-open]")!;
+    expect(open.textContent).toContain("Use my Mid-Year ratings (1)");
+
+    await act(async () => open.click());
+    const preview = dialog()!.querySelector("[data-carry-forward-preview]")!.textContent ?? "";
+    expect(preview).toMatch(/Will be copied.*core factor 2.*7 – /);
+    expect(preview).toMatch(/Already entered — not changed.*core factor 1/);
+    expect(preview).not.toContain("productivity");
+
+    await act(async () => dialog()!.querySelector<HTMLButtonElement>("[data-confirm-dialog-confirm]")!.click());
+    expect(rowSelect("core factor 2").value).toBe("7");
+    expect(rowSelect("core factor 1").value).toBe("8");
+    expect(fetchMock.mock.calls.some(([, i]) => (i as RequestInit | undefined)?.method === "POST")).toBe(false);
+    expect(container.querySelector("[data-carry-forward-applied]")!.textContent).toContain("1 rating copied from your Mid-Year Review");
+  });
+
+  it("is not offered when the employee cannot edit their own ratings", async () => {
+    routeFetch(routes());
+    await render(createElement(CoreCompetenciesSection as ComponentType<typeof selfProps>, { ...selfProps, canEditSelfRatings: false, canEditManagerRatings: true }));
+    expect(fetchMock.mock.calls.some(([u]) => String(u).includes("midyear-carry-forward"))).toBe(false);
+    expect(container.querySelector("[data-carry-forward-open]")).toBeNull();
+  });
+});
+
 describe("Technical competencies rating scale", () => {
   const competencies = [
     { id: "t-1", name: "Budgeting", required_level: "6", weight: 50, self_rating: null, manager_rating: "8", self_comments: null, manager_comments: null, display_order: 1 },

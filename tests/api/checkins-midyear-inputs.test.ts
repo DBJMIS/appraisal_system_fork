@@ -263,6 +263,26 @@ describe("informal check-ins are unchanged", () => {
     );
   });
 
+  it("keeps an informal check-in's figure and completion date with the check-in, never on the annual workplan", async () => {
+    seed({ midyear: false });
+    await create({ title: "Q2", check_in_type: "QUARTERLY" });
+    const id = db.tables.check_ins[0].id as string;
+    mocks.getCurrentUser.mockResolvedValue(EMPLOYEE);
+    db.writes = [];
+    const res = await patch(id, {
+      action: "EMPLOYEE_SAVE_DRAFT",
+      responses: [
+        { workplan_item_id: "wi-num", employee_status: "ON_TRACK", progress_pct: 50, progress_actual: 9 },
+        { workplan_item_id: "wi-date", employee_status: "COMPLETE", progress_pct: 100, completion_date: "2026-05-30" },
+      ],
+    });
+    expect(res.status).toBe(200);
+    expect(db.writes.map((w) => w.table)).toEqual(["check_in_responses", "check_in_responses"]);
+    expect(db.writes[0].payload).toMatchObject({ employee_actual_raw: 9 });
+    expect(db.writes[1].payload).toMatchObject({ employee_completion_date: "2026-05-30" });
+    expect(db.writes[0].payload).not.toHaveProperty("employee_result");
+  });
+
   it("GET adds no Mid-Year payload when there is no formal review", async () => {
     seed({ midyear: false });
     await create({ title: "Q2", check_in_type: "QUARTERLY" });

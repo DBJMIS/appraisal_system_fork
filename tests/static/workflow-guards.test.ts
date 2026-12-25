@@ -20,9 +20,15 @@ const SOURCE = [...walk("app"), ...walk("lib"), ...walk("components"), ...walk("
 const ROUTES = walk("app/api").filter((f) => f.endsWith("/route.ts"));
 
 describe("workflow transition table", () => {
-  it("migration 0082 allows exactly the pairs in VALID_TRANSITIONS", () => {
-    const sql = read("supabase/migrations/0082_workflow_integrity.sql");
-    const body = sql.slice(sql.indexOf("appraisal_transition_allowed(p_from text"), sql.indexOf("-- ── Atomic status transition"));
+  it("the latest migration defining appraisal_transition_allowed allows exactly the pairs in VALID_TRANSITIONS", () => {
+    const defining = readdirSync(join(ROOT, "supabase/migrations"))
+      .filter((f) => f.endsWith(".sql"))
+      .sort()
+      .filter((f) => read(`supabase/migrations/${f}`).includes("FUNCTION public.appraisal_transition_allowed(p_from text"));
+    expect(defining.length).toBeGreaterThan(0);
+    const sql = read(`supabase/migrations/${defining[defining.length - 1]}`);
+    const start = sql.indexOf("appraisal_transition_allowed(p_from text");
+    const body = sql.slice(start, sql.indexOf("$$;", start));
     const sqlPairs = [...body.matchAll(/\('([A-Z_]+)',\s*'([A-Z_]+)'\)/g)].map((m) => `${m[1]}>${m[2]}`).sort();
     const tsPairs = Object.entries(VALID_TRANSITIONS)
       .flatMap(([from, tos]) => tos.map((to) => `${from}>${to}`))
@@ -41,6 +47,33 @@ describe("workflow transition table", () => {
 
   it("nothing moves an appraisal into HOD_REVIEW (legacy records only)", () => {
     for (const tos of Object.values(VALID_TRANSITIONS)) expect(tos).not.toContain("HOD_REVIEW");
+  });
+
+  it("only the complete route leaves HR_REVIEW through transitionStatus; a return goes through open_appraisal_correction", () => {
+    const callers = SOURCE.filter((f) => /expectedFrom:\s*["']HR_REVIEW["']/.test(read(f)));
+    expect(callers).toEqual(["app/api/appraisals/[id]/complete/route.ts"]);
+    const openers = SOURCE.filter((f) => read(f).includes('"open_appraisal_correction"'));
+    expect(openers).toEqual(["lib/appraisal-corrections.ts"]);
+  });
+});
+
+describe("appraisal cycle status", () => {
+  it("no code filters appraisal_cycles by a status the cycle_status enum does not have", () => {
+    const enumSql = read("supabase/migrations/0002_appraisal_cycles_and_appraisals.sql");
+    const values = /create type cycle_status as enum \(([^)]*)\)/i.exec(enumSql)![1].match(/'([a-z_]+)'/g)!.map((v) => v.slice(1, -1));
+    const offenders: string[] = [];
+    for (const f of SOURCE) {
+      const src = read(f);
+      for (const m of src.matchAll(/\.from\(\s*["']appraisal_cycles["']\s*\)([\s\S]{0,400}?)(?:;|\n\s*\n)/g)) {
+        for (const s of m[1].matchAll(/\.(?:eq|neq|in)\(\s*["']status["']\s*,\s*(\[[^\]]*\]|["'][^"']*["'])/g)) {
+          for (const v of s[1].match(/["']([^"']*)["']/g) ?? []) {
+            if (!values.includes(v.slice(1, -1))) offenders.push(`${f}: ${v}`);
+          }
+        }
+      }
+    }
+    expect(values).toEqual(["draft", "open", "closed", "archived"]);
+    expect(offenders).toEqual([]);
   });
 });
 

@@ -1564,6 +1564,172 @@ describe("score integrity (0083) on synthetic rows", () => {
   });
 });
 
+describe("HR corrections (0084) on synthetic rows", () => {
+  const HR = "00000000-0000-4000-8000-0000000000c4";
+  let held: string;
+  let returned: string;
+  const open = (appraisalId: string, issue: string, returnToSupervisor: boolean, reason = "Rating for objective two is wrong") =>
+    live.db
+      .query<{ r: { ok: boolean; code?: string; id?: string; returned?: boolean } }>(
+        `select open_appraisal_correction($1, $2, $3, null, 'SUPERVISOR', 'HC-MGR', $4, $5) as r`,
+        [appraisalId, issue, reason, returnToSupervisor, HR]
+      )
+      .then((res) => res.rows[0].r);
+  const resolve = (correctionId: string, note: string) =>
+    live.db
+      .query<{ r: { ok: boolean; code?: string } }>(`select resolve_appraisal_correction($1, $2, $3) as r`, [correctionId, note, HR])
+      .then((res) => res.rows[0].r);
+  const statusOf = (appraisalId: string) =>
+    live.db.query<{ status: string }>(`select status from appraisals where id = $1`, [appraisalId]).then((r) => r.rows[0].status);
+  const corrections = (appraisalId: string) =>
+    live.db
+      .query<{ status: string; original_status: string; returned_to_status: string | null; agreement_id: string | null; score_snapshot_id: string | null }>(
+        `select status, original_status, returned_to_status, agreement_id, score_snapshot_id from appraisal_corrections
+         where appraisal_id = $1 order by raised_at`,
+        [appraisalId]
+      )
+      .then((r) => r.rows);
+  const audit = (appraisalId: string) =>
+    live.db
+      .query<{ action_type: string }>(`select action_type from appraisal_audit where appraisal_id = $1 order by acted_at, action_type`, [appraisalId])
+      .then((r) => r.rows.map((x) => x.action_type));
+
+  async function signedAppraisal(employee: string) {
+    const a = await live.db.query<{ id: string }>(
+      `insert into appraisals (cycle_id, employee_id, manager_employee_id, review_type, status)
+       select id, $1, 'HC-MGR', 'annual', 'HR_REVIEW' from appraisal_cycles where name = 'Correction cycle' returning id`,
+      [employee]
+    );
+    const id = a.rows[0].id;
+    const snap = await live.db.query<{ id: string }>(
+      `insert into appraisal_score_snapshots (appraisal_id, score_type, revision, is_management_track, total_points, components, inputs, engine_version)
+       values ($1, 'FINAL', 1, false, 81, '[]'::jsonb, '{}'::jsonb, 'summary-calc/v2') returning id`,
+      [id]
+    );
+    await live.db.query(
+      `insert into appraisal_agreements (appraisal_id, adobe_agreement_id, status, score_snapshot_id) values ($1, $2, 'SIGNED', $3)`,
+      [id, `hc-${employee}`, snap.rows[0].id]
+    );
+    return id;
+  }
+
+  beforeAll(async () => {
+    await live.db.exec(`
+      insert into employees (employee_id, full_name) values ('HC-EMP1', 'Correction One'), ('HC-EMP2', 'Correction Two'), ('HC-MGR', 'Correction Manager');
+      insert into appraisal_cycles (name, cycle_type, fiscal_year, start_date, end_date, status)
+        values ('Correction cycle', 'annual', '2035', '2035-01-01', '2035-12-31', 'open');
+    `);
+    held = await signedAppraisal("HC-EMP1");
+    returned = await signedAppraisal("HC-EMP2");
+  });
+
+  it.each([
+    "open_appraisal_correction(uuid, text, text, text, text, text, boolean, text)",
+    "resolve_appraisal_correction(uuid, text, text)",
+  ])("%s is executable by the service role only", async (signature) => {
+    const privs = await live.db.query<{ grantee: string; allowed: boolean }>(
+      `select r as grantee, has_function_privilege(r, $1, 'execute') as allowed
+       from unnest(array['anon', 'authenticated', 'service_role']) as r order by r`,
+      [`public.${signature}`]
+    );
+    expect(privs.rows).toEqual([
+      { grantee: "anon", allowed: false },
+      { grantee: "authenticated", allowed: false },
+      { grantee: "service_role", allowed: true },
+    ]);
+  });
+
+  it("anon and authenticated cannot read or write the corrections table", async () => {
+    const privs = await live.db.query<{ grantee: string; allowed: boolean }>(
+      `select r as grantee, has_table_privilege(r, 'public.appraisal_corrections', 'select, insert, update, delete') as allowed
+       from unnest(array['anon', 'authenticated']) as r order by r`
+    );
+    expect(privs.rows).toEqual([
+      { grantee: "anon", allowed: false },
+      { grantee: "authenticated", allowed: false },
+    ]);
+  });
+
+  it("recording a correction keeps the appraisal in HR Review and captures the signed agreement and FINAL revision", async () => {
+    const r = await open(held, "ASSESSMENT", false);
+    expect(r).toMatchObject({ ok: true, returned: false });
+    expect(await statusOf(held)).toBe("HR_REVIEW");
+    const [row] = await corrections(held);
+    expect(row).toMatchObject({ status: "OPEN", original_status: "HR_REVIEW", returned_to_status: null });
+    expect(row.agreement_id).not.toBeNull();
+    expect(row.score_snapshot_id).not.toBeNull();
+    expect(await audit(held)).toContain("correction_opened");
+  });
+
+  it("only one correction can be open on an appraisal", async () => {
+    expect(await open(held, "ADMINISTRATIVE", false)).toMatchObject({ ok: false, code: "CORRECTION_ALREADY_OPEN" });
+    expect(await corrections(held)).toHaveLength(1);
+  });
+
+  it("an appraisal with an open correction cannot become COMPLETE, by any writer", async () => {
+    await expect(live.db.query(`update appraisals set status = 'COMPLETE' where id = $1`, [held])).rejects.toThrow(/CORRECTION_OPEN/);
+    expect(await statusOf(held)).toBe("HR_REVIEW");
+  });
+
+  it("resolving needs a note; once resolved the appraisal can complete and the correction stays as history", async () => {
+    const [{ id }] = (await live.db.query<{ id: string }>(`select id from appraisal_corrections where appraisal_id = $1`, [held])).rows;
+    expect(await resolve(id, "short")).toMatchObject({ ok: false, code: "NOTE_REQUIRED" });
+    expect(await resolve(id, "Supervisor confirmed the rating with HR")).toMatchObject({ ok: true });
+    expect(await resolve(id, "Supervisor confirmed the rating with HR")).toMatchObject({ ok: false, code: "ALREADY_RESOLVED" });
+    await live.db.query(`update appraisals set status = 'COMPLETE' where id = $1`, [held]);
+    expect(await corrections(held)).toEqual([expect.objectContaining({ status: "RESOLVED" })]);
+    expect(await audit(held)).toEqual(expect.arrayContaining(["correction_opened", "correction_resolved"]));
+  });
+
+  it("only assessment and signature issues can be returned; a refused return records nothing", async () => {
+    for (const issue of ["ADMINISTRATIVE", "DATA_INTEGRITY"]) {
+      expect(await open(returned, issue, true)).toMatchObject({ ok: false, code: "RETURN_NOT_ALLOWED" });
+    }
+    expect(await corrections(returned)).toEqual([]);
+    expect(await statusOf(returned)).toBe("HR_REVIEW");
+  });
+
+  it("a return moves to MANAGER_REVIEW, supersedes the FINAL as APPRAISAL_REOPENED and leaves the signed agreement as it was", async () => {
+    const before = (await live.db.query(`select * from appraisal_agreements where appraisal_id = $1`, [returned])).rows;
+    expect(await open(returned, "ASSESSMENT", true)).toMatchObject({ ok: true, returned: true });
+    expect(await statusOf(returned)).toBe("MANAGER_REVIEW");
+    expect(await corrections(returned)).toEqual([expect.objectContaining({ status: "OPEN", returned_to_status: "MANAGER_REVIEW" })]);
+    const finals = await live.db.query<{ current: boolean; reason: string | null }>(
+      `select superseded_at is null as current, superseded_reason as reason from appraisal_score_snapshots
+       where appraisal_id = $1 and score_type = 'FINAL'`,
+      [returned]
+    );
+    expect(finals.rows).toEqual([{ current: false, reason: "APPRAISAL_REOPENED" }]);
+    expect((await live.db.query(`select * from appraisal_agreements where appraisal_id = $1`, [returned])).rows).toEqual(before);
+  });
+
+  it("a returned correction cannot be resolved until the appraisal is back in HR Review", async () => {
+    const [{ id }] = (await live.db.query<{ id: string }>(`select id from appraisal_corrections where appraisal_id = $1`, [returned])).rows;
+    expect(await resolve(id, "Corrected and signed again by everyone")).toMatchObject({ ok: false, code: "NOT_BACK_IN_HR_REVIEW" });
+  });
+
+  it("a correction cannot be raised outside HR Review", async () => {
+    expect(await open(returned, "ASSESSMENT", false)).toMatchObject({ ok: false, code: "STATUS_MISMATCH", current: "MANAGER_REVIEW" });
+  });
+
+  it("the table refuses unknown issue types and short reasons", async () => {
+    await expect(
+      live.db.query(
+        `insert into appraisal_corrections (appraisal_id, issue_type, reason, original_status, next_responsible_role, raised_by)
+         values ($1, 'OTHER', 'A long enough reason', 'HR_REVIEW', 'HR', 'x')`,
+        [held]
+      )
+    ).rejects.toThrow(/appraisal_corrections_issue_type_check/);
+    await expect(
+      live.db.query(
+        `insert into appraisal_corrections (appraisal_id, issue_type, reason, original_status, next_responsible_role, raised_by)
+         values ($1, 'ADMINISTRATIVE', 'short', 'HR_REVIEW', 'HR', 'x')`,
+        [held]
+      )
+    ).rejects.toThrow(/appraisal_corrections_reason_check/);
+  });
+});
+
 describe("retired reset script (supabase/admin/reset_appraisal_data.sql)", () => {
   it("refuses to run without the session confirmation and leaves every row in place", async () => {
     const script = fs.readFileSync(path.join(process.cwd(), "supabase/admin/reset_appraisal_data.sql"), "utf8");

@@ -77,6 +77,8 @@ import { POST as cancelSignoff } from "@/app/api/appraisals/[id]/signoff/cancel/
 import { POST as dispute } from "@/app/api/appraisals/[id]/dispute/route";
 import { POST as reconcile } from "@/app/api/appraisals/[id]/check-adobe-status/route";
 import { POST as complete } from "@/app/api/appraisals/[id]/complete/route";
+import * as corrections from "@/app/api/appraisals/[id]/corrections/route";
+import { POST as resolveCorrection } from "@/app/api/appraisals/[id]/corrections/[correctionId]/resolve/route";
 import * as hrRecommendations from "@/app/api/appraisals/[id]/hr-recommendations/route";
 import * as delegation from "@/app/api/appraisals/[id]/delegation/route";
 import { POST as reassign } from "@/app/api/appraisals/[id]/reassign-supervisor/route";
@@ -402,6 +404,70 @@ describe("E2E-01 full planning", () => {
     const res = await saveResults(U.employee, [item("it-1", 50)]);
     expect(res.status).toBe(409);
     expect(JSON.stringify(db.tables.workplan_items)).toBe(before);
+  });
+});
+
+describe("E2E-01b agreement recorded at submission (Batch 6, switched)", () => {
+  const agreeSubmit = (u: AnyUser) => run(u, () => submitPlan(req({ agreeToPlan: true }), ctx()));
+
+  it("is ignored while WORKPLAN_SUBMIT_APPROVAL_ENABLED is off", async () => {
+    const res = await agreeSubmit(U.employee);
+    expect(res.status).toBe(200);
+    expect(res.body.approvalRecorded).toBe(false);
+    expect(statusOf()).toBe("PENDING_APPROVAL");
+    expect(db.tables.appraisal_approvals).toEqual([]);
+  });
+
+  describe("with the switch on", () => {
+    beforeEach(() => vi.stubEnv("WORKPLAN_SUBMIT_APPROVAL_ENABLED", "true"));
+
+    it("records the submitter's approval of exactly the submitted plan; only the other party still approves", async () => {
+      const res = await agreeSubmit(U.employee);
+      expect(res.status).toBe(200);
+      expect(res.body.approvalRecorded).toBe(true);
+      expect(statusOf()).toBe("PENDING_APPROVAL");
+      expect(db.tables.appraisal_approvals.map((a) => a.role)).toEqual(["EMPLOYEE"]);
+      const audit = db.tables.appraisal_audit.find((a) => a.action_type === "approval")!;
+      expect(audit.summary).toBe("Employee approved workplan when submitting it");
+      expect((audit.detail as Record<string, unknown>).source).toBe("submit");
+
+      expect((await run(U.employee, () => approve(req({ role: "EMPLOYEE" }), ctx()))).body.code).toBe("ALREADY_APPROVED");
+      expect((await run(U.manager, () => approve(req({ role: "MANAGER" }), ctx()))).status).toBe(200);
+      expect(statusOf()).toBe("IN_PROGRESS");
+      const [a, b] = db.tables.appraisal_approvals;
+      expect(a.workplan_fingerprint).toBe(b.workplan_fingerprint);
+      expect(transitions()).toEqual(["DRAFT>PENDING_APPROVAL", "PENDING_APPROVAL>IN_PROGRESS"]);
+    });
+
+    it("the supervisor can agree when submitting too", async () => {
+      expect((await agreeSubmit(U.manager)).body.approvalRecorded).toBe(true);
+      expect(db.tables.appraisal_approvals.map((a) => a.role)).toEqual(["MANAGER"]);
+      expect((await run(U.employee, () => approve(req({ role: "EMPLOYEE" }), ctx()))).status).toBe(200);
+      expect(statusOf()).toBe("IN_PROGRESS");
+    });
+
+    it("without the explicit agreement, submitting still approves nothing", async () => {
+      expect((await run(U.employee, () => submitPlan(req(), ctx()))).body.approvalRecorded).toBe(false);
+      expect((await run(U.employee, () => submitPlan(req({ agreeToPlan: "yes" }), ctx()))).status).toBe(409);
+      expect(db.tables.appraisal_approvals).toEqual([]);
+    });
+
+    it("a return clears the submitter's approval; the revised plan needs both approvals again", async () => {
+      await agreeSubmit(U.employee);
+      expect((await run(U.manager, () => requestChanges(req({ reason: "Split the second objective" }), ctx()))).status).toBe(200);
+      expect(statusOf()).toBe("DRAFT");
+      expect(db.tables.appraisal_approvals).toEqual([]);
+      expect((await run(U.employee, () => submitPlan(req(), ctx()))).status).toBe(200);
+      expect((await run(U.manager, () => approve(req({ role: "MANAGER" }), ctx()))).body.bothApproved).toBe(false);
+      expect(statusOf()).toBe("PENDING_APPROVAL");
+    });
+
+    it("an incomplete plan is refused before anything is recorded", async () => {
+      row("it-2").weight = 30;
+      expect((await agreeSubmit(U.employee)).status).toBe(422);
+      expect(statusOf()).toBe("DRAFT");
+      expect(db.tables.appraisal_approvals).toEqual([]);
+    });
   });
 });
 
@@ -951,6 +1017,139 @@ describe("E2E-16 HR finalisation", () => {
     db.tables.workplans[0].status = "approved";
     expect((await run(U.hr, () => complete(req({}), ctx()))).status).toBe(200);
     expect(statusOf()).toBe("COMPLETE");
+  });
+});
+
+describe("E2E-16b HR correction in HR Review (Batch 6)", () => {
+  const raise = (u: AnyUser, body: Record<string, unknown>) => run(u, () => corrections.POST(req(body), ctx()));
+  const listCorrections = (u: AnyUser) => run(u, () => corrections.GET(req({}, "GET"), ctx()));
+  const resolve = (u: AnyUser, correctionId: string, note: string) =>
+    run(u, () => resolveCorrection(req({ note }), { params: Promise.resolve({ id: "a-1", correctionId }) }));
+  const openCorrection = () => (db.tables.appraisal_corrections ?? []).find((c) => c.status === "OPEN");
+
+  beforeEach(async () => {
+    seed("IN_PROGRESS");
+    db.tables.appraisal_corrections = [];
+    db.tables.appraisal_approvals.push(
+      { id: "ap-e", appraisal_id: "a-1", role: "EMPLOYEE", workplan_fingerprint: "fp" },
+      { id: "ap-m", appraisal_id: "a-1", role: "MANAGER", workplan_fingerprint: "fp" }
+    );
+    await submittedSelfAssessment();
+    await supervisorAssessed();
+    await sentForSignature();
+    mocks.getAgreementState.mockResolvedValue(ALL_SIGNED);
+    expect((await run(U.manager, () => reconcile(req({}), ctx()))).status).toBe(200);
+    expect(statusOf()).toBe("HR_REVIEW");
+  });
+
+  it("only HR (not on their own appraisal) records a correction; it needs a type and a reason", async () => {
+    expect((await raise(U.manager, { issueType: "ADMINISTRATIVE", reason: "HR recommendation missing" })).status).toBe(403);
+    expect((await raise(U.employee, { issueType: "ADMINISTRATIVE", reason: "HR recommendation missing" })).status).toBe(403);
+    expect((await raise(U.hrSelf, { issueType: "ADMINISTRATIVE", reason: "HR recommendation missing" })).status).toBe(403);
+    expect((await raise(U.hr, { issueType: "OTHER", reason: "HR recommendation missing" })).status).toBe(422);
+    expect((await raise(U.hr, { issueType: "ADMINISTRATIVE", reason: "short" })).status).toBe(422);
+    expect(db.tables.appraisal_corrections).toEqual([]);
+  });
+
+  it("an open correction blocks completion until HR resolves it with a note; everything is audited", async () => {
+    const raised = await raise(U.hr, { issueType: "ADMINISTRATIVE", reason: "HR recommendation missing", blocker: "No recommendation" });
+    expect(raised.status, JSON.stringify(raised.body)).toBe(200);
+    expect(raised.body.returned).toBe(false);
+    expect(statusOf()).toBe("HR_REVIEW");
+    const c = openCorrection()!;
+    expect(c).toMatchObject({ issue_type: "ADMINISTRATIVE", original_status: "HR_REVIEW", next_responsible_role: "HR", returned_to_status: null });
+    expect(c.agreement_id).toBe(db.tables.appraisal_agreements[0].id);
+    expect(c.score_snapshot_id).toBe(db.tables.appraisal_score_snapshots.find((s) => s.score_type === "FINAL")!.id);
+
+    expect((await raise(U.hr, { issueType: "ASSESSMENT", reason: "A second correction" })).status).toBe(409);
+
+    const blocked = await run(U.hr, () => complete(req({}), ctx()));
+    expect(blocked.status).toBe(409);
+    expect(blocked.body.code).toBe("CORRECTION_OPEN");
+    expect(statusOf()).toBe("HR_REVIEW");
+
+    const listed = await listCorrections(U.hr);
+    expect(listed.status).toBe(200);
+    expect((listed.body.blockers as { code: string }[]).map((b) => b.code)).toEqual(["CORRECTION_OPEN"]);
+    expect(listed.body.returnEnabled).toBe(false);
+
+    expect((await resolve(U.manager, c.id as string, "Recommendation entered")).status).toBe(403);
+    expect((await resolve(U.hr, c.id as string, "ok")).status).toBe(422);
+    expect((await resolve(U.hr, c.id as string, "Recommendation entered by HR")).status).toBe(200);
+    expect((await resolve(U.hr, c.id as string, "Recommendation entered by HR")).status).toBe(409);
+
+    expect((await run(U.hr, () => complete(req({}), ctx()))).status).toBe(200);
+    expect(statusOf()).toBe("COMPLETE");
+    const audit = db.tables.appraisal_audit.map((a) => a.action_type);
+    expect(audit).toEqual(expect.arrayContaining(["correction_opened", "correction_resolved"]));
+  });
+
+  it("returning to the supervisor is refused while the switch is off, and nothing is recorded", async () => {
+    const res = await raise(U.hr, { issueType: "ASSESSMENT", reason: "Rating for objective 2 is wrong", returnToSupervisor: true });
+    expect(res.status).toBe(403);
+    expect(res.body.code).toBe("RETURN_DISABLED");
+    expect(statusOf()).toBe("HR_REVIEW");
+    expect(db.tables.appraisal_corrections).toEqual([]);
+  });
+
+  it("with the switch on, an assessment correction returns to the supervisor, supersedes the FINAL record and needs a new signature", async () => {
+    vi.stubEnv("HR_RETURN_FOR_CORRECTION_ENABLED", "true");
+    const adminReturn = await raise(U.hr, { issueType: "ADMINISTRATIVE", reason: "Cannot be returned to supervisor", returnToSupervisor: true });
+    expect(adminReturn.status).toBe(400);
+
+    db.tables.appraisal_agreements[0].created_at = "2026-11-01T09:00:00.000Z";
+    const firstAgreement = { ...db.tables.appraisal_agreements[0] };
+    const firstFinal = db.tables.appraisal_score_snapshots.find((s) => s.score_type === "FINAL")!;
+    const res = await raise(U.hr, { issueType: "ASSESSMENT", reason: "Rating for objective 2 is wrong", returnToSupervisor: true });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body.returned).toBe(true);
+    expect(statusOf()).toBe("MANAGER_REVIEW");
+    const c = openCorrection()!;
+    expect(c).toMatchObject({ returned_to_status: "MANAGER_REVIEW", next_responsible_role: "SUPERVISOR", next_responsible_employee_id: MGR });
+
+    // The signed agreement and its PDF are kept; the FINAL record it was signed against is superseded.
+    expect(db.tables.appraisal_agreements[0]).toEqual(firstAgreement);
+    expect(firstFinal.superseded_at ?? null).not.toBeNull();
+
+    // The supervisor sees the correction, but HR cannot resolve it before the appraisal is signed again.
+    const seen = await listCorrections(U.manager);
+    expect(seen.status).toBe(200);
+    expect((seen.body.corrections as unknown[]).length).toBe(1);
+    expect(seen.body.blockers).toEqual([]);
+    expect((await listCorrections(U.employee)).status).toBe(403);
+    expect((await resolve(U.hr, c.id as string, "Corrected by the supervisor")).status).toBe(409);
+    expect(openCorrection()).toBeDefined();
+
+    // The completed agreement is still the latest one, but it cannot move the returned appraisal on.
+    mocks.getAgreementState.mockResolvedValue(ALL_SIGNED);
+    await run(U.manager, () => reconcile(req({}), ctx()));
+    expect(statusOf()).toBe("MANAGER_REVIEW");
+    await syncAgreementWithProvider(client(), String(firstAgreement.adobe_agreement_id), { source: "webhook" });
+    expect(statusOf()).toBe("MANAGER_REVIEW");
+    expect(db.tables.appraisal_agreements[0]).toEqual(firstAgreement);
+
+    expect((await verify(U.manager, "it-2", 45)).status).toBe(200);
+    await sentForSignature();
+    expect(db.tables.appraisal_agreements).toHaveLength(2);
+    db.tables.appraisal_agreements[1].created_at ??= "2026-11-20T09:00:00.000Z"; // the database default
+    expect((await run(U.manager, () => reconcile(req({}), ctx()))).status).toBe(200);
+    expect(statusOf()).toBe("HR_REVIEW");
+
+    expect((await run(U.hr, () => complete(req({}), ctx()))).body.code).toBe("CORRECTION_OPEN");
+    expect((await resolve(U.hr, c.id as string, "Corrected by the supervisor and signed again")).status).toBe(200);
+    const completed = await run(U.hr, () => complete(req({}), ctx()));
+    expect(completed.status, JSON.stringify(completed.body)).toBe(200);
+    expect(statusOf()).toBe("COMPLETE");
+    expect(db.tables.appraisal_agreements[0]).toEqual(firstAgreement);
+    const current = db.tables.appraisal_score_snapshots.filter((s) => s.score_type === "FINAL" && s.superseded_at == null);
+    expect(current).toHaveLength(1);
+    expect(db.tables.appraisal_agreements[1].score_snapshot_id).toBe(current[0].id);
+  });
+
+  it("a correction cannot be raised outside HR Review", async () => {
+    appraisal().status = "PENDING_SIGNOFF";
+    expect((await raise(U.hr, { issueType: "ADMINISTRATIVE", reason: "HR recommendation missing" })).status).toBe(409);
+    expect(db.tables.appraisal_corrections).toEqual([]);
   });
 });
 

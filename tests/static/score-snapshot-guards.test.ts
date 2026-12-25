@@ -73,8 +73,9 @@ describe("score snapshot guards", () => {
     ]);
     expect(readersOf("findScoreSnapshot")).toEqual(["lib/midyear-score.ts"]);
     expect(readersOf("listMidyearScoreRevisions")).toEqual(["app/api/appraisals/[id]/score-snapshots/route.ts"]);
+    // lib/appraisal-finalisation.ts: the completion check shared by the complete route and HR corrections
     expect(readersOf("loadCurrentFinalScore")).toEqual([
-      "app/api/appraisals/[id]/complete/route.ts",
+      "lib/appraisal-finalisation.ts",
       "lib/appraisal-score-view.ts",
       "lib/history-data.ts",
     ]);

@@ -371,7 +371,8 @@ describe("Final Review workplan: Save Assessment action", () => {
     await act(async () => saveButton()!.click());
     await flush();
     const bodies = fetchMock.mock.calls.filter(([, i]) => i?.method === "PATCH").map(([, i]) => JSON.parse(String(i!.body)));
-    expect(bodies).toEqual([{ mgr_actual_raw: 35, mgr_completion_date: null }]);
+    // Accept saves at once; the later figure is then saved as the supervisor's own result (the server marks it OVERRIDDEN)
+    expect(bodies).toEqual([{ accept: true }, { mgr_actual_raw: 35, mgr_completion_date: null }]);
   });
 
   it.each([
@@ -405,5 +406,175 @@ describe("Final Review workplan: Save Assessment action", () => {
     expect(fetchMock).toHaveBeenCalledWith("/api/appraisals/a-1/workplan/export-excel");
     expect(anchorClick).toHaveBeenCalledTimes(1);
     anchorClick.mockRestore();
+  });
+});
+
+describe("Final Review workplan: Mid-Year carry-forward for the employee (Batch 6)", () => {
+  const CARRY = {
+    available: true,
+    completedAt: "2026-07-10T10:00:00Z",
+    workplan: { "i-1": { actual_raw: 45, completion_date: null }, "i-3": { actual_raw: 55, completion_date: null } },
+    ratings: {},
+  };
+  const withCarry = (extra?: Handler) =>
+    stubFetch(CONTEXT, (url, init) => (url.endsWith("/midyear-carry-forward") ? jsonResponse(CARRY) : extra?.(url, init)));
+  const dialog = () => document.body.querySelector<HTMLElement>('[data-confirm-dialog="carry-forward"]');
+  const actual = (task: string) => rowOf(task).querySelector<HTMLInputElement>("[data-actual-ytd]")!.value;
+
+  it("previews and copies the employee's Mid-Year figure only into blank fields, without saving", async () => {
+    withCarry();
+    await renderWorkplan("SELF_ASSESSMENT");
+    const open = container.querySelector<HTMLButtonElement>("[data-carry-forward-open]")!;
+    expect(open.textContent).toContain("Use my Mid-Year figures (1)");
+
+    await act(async () => open.click());
+    await flush();
+    const preview = dialog()!.querySelector("[data-carry-forward-preview]")!.textContent ?? "";
+    expect(preview).toMatch(/Will be copied.*Task three.*55%/);
+    expect(preview).toMatch(/Already entered — not changed.*Task one/);
+    expect(dialog()!.textContent).toContain("they are not verified annual results");
+
+    await act(async () => dialog()!.querySelector<HTMLButtonElement>("[data-confirm-dialog-confirm]")!.click());
+    await flush();
+    expect(actual("Task three")).toBe("55");
+    expect(actual("Task one")).toBe("40");
+    expect(rowOf("Task three").querySelector("[data-carried-from-midyear]")).not.toBeNull();
+    expect(rowOf("Task one").querySelector("[data-carried-from-midyear]")).toBeNull();
+    expect(container.querySelector("[data-carry-forward-applied]")!.textContent).toContain(
+      "1 figure copied from your Mid-Year Review (completed 10 Jul 2026)"
+    );
+    expect(fetchMock.mock.calls.some(([, i]) => i?.method === "POST")).toBe(false);
+  });
+
+  it("the copied figure is saved only with Save Assessment, as the employee's own entry", async () => {
+    let saved: { items: { id: string; actual_result: number | null }[] } | null = null;
+    withCarry((url, init) => {
+      if (url.endsWith("/api/appraisals/a-1/workplan") && init?.method === "POST") {
+        saved = JSON.parse(String(init.body));
+        return jsonResponse({ ok: true });
+      }
+      return undefined;
+    });
+    await renderWorkplan("SELF_ASSESSMENT");
+    await act(async () => container.querySelector<HTMLButtonElement>("[data-carry-forward-open]")!.click());
+    await flush();
+    await act(async () => dialog()!.querySelector<HTMLButtonElement>("[data-confirm-dialog-confirm]")!.click());
+    await flush();
+    await act(async () => saveButton()!.click());
+    await flush();
+    expect(saved!.items.find((i) => i.id === "i-3")!.actual_result).toBe(55);
+    expect(saved!.items.find((i) => i.id === "i-1")!.actual_result).toBe(40);
+  });
+});
+
+describe("Final Review workplan: supervisor verification (Batch 6)", () => {
+  const patches = () =>
+    fetchMock.mock.calls
+      .filter(([, i]) => i?.method === "PATCH")
+      .map(([u, i]) => ({ url: String(u), body: JSON.parse(String(i!.body)) }));
+  const summary = () => container.querySelector("[data-verification-summary]")!.textContent ?? "";
+  const acceptAll = () => container.querySelector<HTMLButtonElement>("[data-accept-all]");
+  const dialog = () => document.body.querySelector<HTMLElement>('[data-confirm-dialog="accept-all"]');
+  const acceptedFromServer = (url: string) => {
+    const id = url.split("/")[3];
+    const raw = id === "i-1" ? 40 : 90;
+    return jsonResponse({ success: true, mgr_actual_raw: raw, mgr_completion_date: null, mgr_result: raw, mgr_assessment: "ACCEPTED" });
+  };
+  const typeMgr = async (task: string, value: string) => {
+    const input = rowOf(task).querySelector<HTMLInputElement>("[data-mgr-actual]")!;
+    await act(async () => input.dispatchEvent(new FocusEvent("focus", { bubbles: true })));
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => input.dispatchEvent(new FocusEvent("blur", { bubbles: true })));
+  };
+
+  it("Accept saves that one objective at once and updates the outstanding count", async () => {
+    stubFetch(CONTEXT, (url, init) => (url.includes("/api/workplan-items/") && init?.method === "PATCH" ? acceptedFromServer(url) : undefined));
+    await renderWorkplan("MANAGER_REVIEW", "manager");
+    expect(summary()).toContain("0 of 3 objectives verified");
+    expect(summary()).toContain("3 still need your result");
+
+    await act(async () => rowOf("Task one").querySelector<HTMLButtonElement>("[data-mgr-accept]")!.click());
+    await flush();
+    expect(patches()).toEqual([{ url: "/api/workplan-items/i-1/manager", body: { accept: true } }]);
+    expect(rowOf("Task one").querySelector<HTMLInputElement>("[data-mgr-actual]")!.value).toBe("40");
+    expect(summary()).toContain("1 of 3 objectives verified");
+    expect(summary()).toContain("2 still need your result");
+
+    await act(async () => container.querySelector<HTMLButtonElement>("[data-go-to-outstanding]")!.click());
+    expect(document.activeElement).toBe(rowOf("Task two").querySelector("[data-mgr-actual]"));
+  });
+
+  it("Accept all eligible previews what will and will not be accepted, and never touches the supervisor's own figure", async () => {
+    stubFetch(CONTEXT, (url, init) => (url.includes("/api/workplan-items/") && init?.method === "PATCH" ? acceptedFromServer(url) : undefined));
+    await renderWorkplan("MANAGER_REVIEW", "manager");
+    await typeMgr("Task two", "70");
+    expect(acceptAll()!.textContent).toContain("Accept all eligible (1)");
+
+    await act(async () => acceptAll()!.click());
+    await flush();
+    const preview = dialog()!.querySelector("[data-accept-preview]")!.textContent ?? "";
+    expect(preview).toMatch(/Will be accepted.*Task one/);
+    expect(preview).toMatch(/Left for you.*Task two.*not saved yet.*Task three.*has not entered a result/);
+    expect(patches()).toEqual([]);
+
+    await act(async () => dialog()!.querySelector<HTMLButtonElement>("[data-confirm-dialog-confirm]")!.click());
+    await flush();
+    expect(patches()).toEqual([{ url: "/api/workplan-items/i-1/manager", body: { accept: true } }]);
+    expect(rowOf("Task two").querySelector<HTMLInputElement>("[data-mgr-actual]")!.value).toBe("70");
+    expect(dialog()).toBeNull();
+  });
+
+  it("a result the supervisor already overrode is counted as verified and left out of the bulk accept", async () => {
+    const overridden = {
+      ...WORKPLAN,
+      items: [item("i-1", "Task one", 40), item("i-2", "Task two", 90, { mgr_actual_raw: 70, mgr_result: 70, mgr_assessment: "OVERRIDDEN" }), item("i-3", "Task three", null)],
+    };
+    stubFetch(CONTEXT, (url, init) => {
+      if (url.endsWith("/api/appraisals/a-1/workplan") && !init?.method) return jsonResponse(overridden);
+      return url.includes("/api/workplan-items/") && init?.method === "PATCH" ? acceptedFromServer(url) : undefined;
+    });
+    await renderWorkplan("MANAGER_REVIEW", "manager");
+    expect(summary()).toContain("1 of 3 objectives verified");
+    expect(acceptAll()!.textContent).toContain("Accept all eligible (1)");
+    await act(async () => acceptAll()!.click());
+    await flush();
+    expect(dialog()!.querySelector("[data-accept-preview]")!.textContent).not.toContain("Task two");
+    await act(async () => dialog()!.querySelector<HTMLButtonElement>("[data-confirm-dialog-confirm]")!.click());
+    await flush();
+    expect(patches().map((p) => p.url)).toEqual(["/api/workplan-items/i-1/manager"]);
+  });
+
+  it("a refused acceptance is reported by objective and the others still go through", async () => {
+    stubFetch(CONTEXT, (url, init) => {
+      if (!(url.includes("/api/workplan-items/") && init?.method === "PATCH")) return undefined;
+      return url.includes("/i-2/") ? jsonResponse({ error: "Enter a valid result.", code: "VALIDATION_FAILED" }, 422) : acceptedFromServer(url);
+    });
+    await renderWorkplan("MANAGER_REVIEW", "manager");
+    expect(acceptAll()!.textContent).toContain("Accept all eligible (2)");
+    await act(async () => acceptAll()!.click());
+    await flush();
+    await act(async () => dialog()!.querySelector<HTMLButtonElement>("[data-confirm-dialog-confirm]")!.click());
+    await flush();
+    expect(patches().map((p) => p.url)).toEqual(["/api/workplan-items/i-1/manager", "/api/workplan-items/i-2/manager"]);
+    expect(dialog()!.querySelector("[data-confirm-dialog-error]")!.textContent).toContain("Task two: Enter a valid result.");
+    expect(rowOf("Task one").querySelector<HTMLInputElement>("[data-mgr-actual]")!.value).toBe("40");
+    expect(rowOf("Task two").querySelector<HTMLInputElement>("[data-mgr-actual]")!.value).toBe("");
+  });
+
+  it("there is no carry-forward for the supervisor: the employee's Mid-Year inputs are not requested", async () => {
+    stubFetch(CONTEXT);
+    await renderWorkplan("MANAGER_REVIEW", "manager");
+    expect(fetchMock.mock.calls.some(([u]) => String(u).includes("midyear-carry-forward"))).toBe(false);
+    expect(container.querySelector("[data-carry-forward-open]")).toBeNull();
+  });
+
+  it("there is no bulk accept for the employee or outside Final Review", async () => {
+    stubFetch(CONTEXT);
+    await renderWorkplan("MANAGER_REVIEW", "employee");
+    expect(acceptAll()).toBeNull();
+    expect(container.querySelector("[data-verification-summary]")).toBeNull();
   });
 });

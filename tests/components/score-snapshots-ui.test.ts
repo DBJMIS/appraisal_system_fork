@@ -147,7 +147,10 @@ describe("appraisal tabs", () => {
 
   it("after IN_PROGRESS the Check-ins tab is listed only when a formal review exists, read-only", () => {
     const tabsBlock = source.slice(source.indexOf("const tabs: Tab[] = isInProgress"), source.indexOf("const renderContent"));
-    expect(tabsBlock).toMatch(/\{ id: "workplan", label: "Workplan" \},\s*\{ id: "checkins", label: checkInsLabel \},\s*\]/);
+    expect(tabsBlock).toMatch(/\{ id: "workplan", label: "Workplan" \},\s*\{ id: "checkins", label: checkInsLabel \},\s*\{ id: "core"/);
+    // IN_PROGRESS adds the competency tabs as reference only; no summary, sign-off or HR tab before the Final Review
+    const inProgressBranch = tabsBlock.slice(0, tabsBlock.indexOf(": ["));
+    expect(inProgressBranch).not.toMatch(/"summary"|"signoffs"|"hractions"/);
     expect(tabsBlock).toMatch(/\.\.\.\(hasFormalMidyearHistory \? \[\{ id: "checkins" as const, label: checkInsLabel \}\] : \[\]\)/);
     expect(source).toMatch(/readOnly=\{readOnly \|\| !isInProgress\}/);
     expect(source).toMatch(/!isInProgress && !hasFormalMidyearHistory && activeTab === "checkins"/);

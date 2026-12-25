@@ -306,16 +306,16 @@ describe("Check-ins tab label", () => {
 
   it("Mid-Year disabled: Check-ins", async () => {
     await renderTabs("IN_PROGRESS");
-    expect(tabLabels()).toEqual(["Workplan", "Check-ins"]);
+    expect(tabLabels().slice(0, 2)).toEqual(["Workplan", "Check-ins"]);
     act(() => root.unmount());
     root = createRoot(container);
     await renderTabs("IN_PROGRESS", false);
-    expect(tabLabels()).toEqual(["Workplan", "Check-ins"]);
+    expect(tabLabels().slice(0, 2)).toEqual(["Workplan", "Check-ins"]);
   });
 
   it("Mid-Year enabled: Reviews & Check-ins, same tab and position", async () => {
     await renderTabs("IN_PROGRESS", true);
-    expect(tabLabels()).toEqual(["Workplan", "Reviews & Check-ins"]);
+    expect(tabLabels().slice(0, 2)).toEqual(["Workplan", "Reviews & Check-ins"]);
     await act(async () => (container.querySelectorAll<HTMLButtonElement>('[role="tab"]')[1]).click());
     expect(container.querySelector('[data-section="checkins"]')).not.toBeNull();
 

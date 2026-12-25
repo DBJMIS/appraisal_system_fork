@@ -32,6 +32,10 @@ function fakeTransition(args: Record<string, unknown>, db: FakeSupabase): Result
   const to = String(args.p_to_status);
   if (from !== args.p_expected_from) return { data: { ok: false, code: "STATUS_MISMATCH", current: from }, error: null };
   if (!isValidTransition(from, to)) return { data: { ok: false, code: "INVALID_TRANSITION", current: from }, error: null };
+  // trigger guard_complete_with_open_correction (migration 0084)
+  if (to === "COMPLETE" && (db.tables.appraisal_corrections ?? []).some((c) => c.appraisal_id === row.id && c.status === "OPEN")) {
+    return { data: null, error: { code: "P0001", message: "CORRECTION_OPEN" } };
+  }
   const now = new Date().toISOString();
   const update: Row = { status: to, updated_at: now };
   if (to === "SUBMITTED" || to === "MANAGER_REVIEW") update.submitted_at = now;
@@ -108,6 +112,104 @@ function fakeReassign(args: Record<string, unknown>, db: FakeSupabase): Result {
   return { data: { ok: true, from_manager: current, to_manager: next, revoked_delegations: revoked }, error: null };
 }
 
+/** Same behaviour as public.open_appraisal_correction (migration 0084). */
+function fakeOpenCorrection(args: Record<string, unknown>, db: FakeSupabase): Result {
+  const actor = String(args.p_actor ?? "").trim();
+  if (!actor) return { data: null, error: { code: "P0001", message: "CORRECTION_ACTOR_REQUIRED" } };
+  const row = (db.tables.appraisals ?? []).find((r) => r.id === args.p_appraisal_id);
+  if (!row) return { data: { ok: false, code: "NOT_FOUND" }, error: null };
+  if (row.status !== "HR_REVIEW") return { data: { ok: false, code: "STATUS_MISMATCH", current: row.status }, error: null };
+  const issueType = String(args.p_issue_type);
+  const reason = String(args.p_reason ?? "").trim();
+  if (!["ADMINISTRATIVE", "ASSESSMENT", "SIGNATURE_AGREEMENT", "DATA_INTEGRITY"].includes(issueType) || reason.length < 10) {
+    return { data: null, error: { code: "23514", message: "violates check constraint" } };
+  }
+  const returning = args.p_return_to_supervisor === true;
+  if (returning && !["ASSESSMENT", "SIGNATURE_AGREEMENT"].includes(issueType)) {
+    return { data: { ok: false, code: "RETURN_NOT_ALLOWED" }, error: null };
+  }
+  const corrections = (db.tables.appraisal_corrections ??= []);
+  if (corrections.some((c) => c.appraisal_id === row.id && c.status === "OPEN")) {
+    return { data: { ok: false, code: "CORRECTION_ALREADY_OPEN" }, error: null };
+  }
+  const agreement = [...(db.tables.appraisal_agreements ?? [])]
+    .filter((a) => a.appraisal_id === row.id)
+    .sort((a, b) => String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")))[0];
+  const snapshot = (db.tables.appraisal_score_snapshots ?? []).find(
+    (s) => s.appraisal_id === row.id && s.score_type === "FINAL" && s.superseded_at == null
+  );
+  const now = new Date().toISOString();
+  const id = db.newId();
+  corrections.push({
+    id,
+    appraisal_id: row.id,
+    issue_type: issueType,
+    reason,
+    finalisation_blocker: typeof args.p_blocker === "string" && args.p_blocker.trim() ? args.p_blocker.trim() : null,
+    original_status: row.status,
+    returned_to_status: returning ? "MANAGER_REVIEW" : null,
+    next_responsible_role: args.p_next_role,
+    next_responsible_employee_id: args.p_next_employee ?? null,
+    agreement_id: agreement?.id ?? null,
+    score_snapshot_id: snapshot?.id ?? null,
+    status: "OPEN",
+    raised_by: actor,
+    raised_at: now,
+    resolved_by: null,
+    resolved_at: null,
+    resolution_note: null,
+  });
+  (db.tables.appraisal_audit ??= []).push({
+    id: db.newId(),
+    appraisal_id: row.id,
+    action_type: "correction_opened",
+    actor_id: UUID.test(actor) ? actor : null,
+    acted_at: now,
+    summary: `HR raised a correction: ${reason}`,
+    detail: { actor, correction_id: id, issue_type: issueType, original_status: row.status, returned_to_supervisor: returning },
+  });
+  if (returning) {
+    const t = fakeTransition(
+      {
+        p_appraisal_id: row.id,
+        p_expected_from: "HR_REVIEW",
+        p_to_status: "MANAGER_REVIEW",
+        p_actor: actor,
+        p_note: `Returned by HR for correction: ${reason}`,
+        p_detail: { correction_id: id, issue_type: issueType },
+      },
+      db
+    );
+    if (!(t.data as { ok?: boolean } | null)?.ok) return { data: null, error: { code: "P0001", message: "CORRECTION_RETURN_FAILED" } };
+  }
+  return { data: { ok: true, id, returned: returning }, error: null };
+}
+
+/** Same behaviour as public.resolve_appraisal_correction (migration 0084). */
+function fakeResolveCorrection(args: Record<string, unknown>, db: FakeSupabase): Result {
+  const actor = String(args.p_actor ?? "").trim();
+  if (!actor) return { data: null, error: { code: "P0001", message: "CORRECTION_ACTOR_REQUIRED" } };
+  const note = String(args.p_note ?? "").trim();
+  if (note.length < 10) return { data: { ok: false, code: "NOTE_REQUIRED" }, error: null };
+  const row = (db.tables.appraisal_corrections ?? []).find((c) => c.id === args.p_correction_id);
+  if (!row) return { data: { ok: false, code: "NOT_FOUND" }, error: null };
+  if (row.status !== "OPEN") return { data: { ok: false, code: "ALREADY_RESOLVED" }, error: null };
+  const appraisal = (db.tables.appraisals ?? []).find((r) => r.id === row.appraisal_id);
+  if (appraisal?.status !== "HR_REVIEW") return { data: { ok: false, code: "NOT_BACK_IN_HR_REVIEW", current: appraisal?.status }, error: null };
+  const now = new Date().toISOString();
+  Object.assign(row, { status: "RESOLVED", resolved_by: actor, resolved_at: now, resolution_note: note });
+  (db.tables.appraisal_audit ??= []).push({
+    id: db.newId(),
+    appraisal_id: row.appraisal_id,
+    action_type: "correction_resolved",
+    actor_id: UUID.test(actor) ? actor : null,
+    acted_at: now,
+    summary: `HR resolved the correction: ${note}`,
+    detail: { actor, correction_id: row.id, issue_type: row.issue_type },
+  });
+  return { data: { ok: true, id: row.id }, error: null };
+}
+
 /**
  * Minimal in-memory stand-in for the supabase-js query builder, covering the calls
  * used by the routes under test. Unique constraints are enforced on insert and update.
@@ -120,6 +222,8 @@ export class FakeSupabase {
   rpcHandlers: Record<string, (args: Record<string, unknown>, db: FakeSupabase) => Result> = {
     transition_appraisal_status: fakeTransition,
     reassign_appraisal_supervisor: fakeReassign,
+    open_appraisal_correction: fakeOpenCorrection,
+    resolve_appraisal_correction: fakeResolveCorrection,
   };
   rpcCalls: { name: string; args: Record<string, unknown> }[] = [];
   private uniques: Record<string, string[][]>;
@@ -240,6 +344,12 @@ class FakeQuery implements PromiseLike<Result> {
   /** `is(col, null)` also matches rows that do not have the column at all. */
   is(col: string, value: null | boolean) {
     this.filters.push((r) => (value === null ? r[col] == null : r[col] === value));
+    return this;
+  }
+  /** Only `not(col, "is", value)` is supported. */
+  not(col: string, op: string, value: null | boolean) {
+    if (op !== "is") throw new Error(`FakeSupabase: not(${op}) is not supported`);
+    this.filters.push((r) => (value === null ? r[col] != null : r[col] !== value));
     return this;
   }
   order(col: string, opts?: { ascending?: boolean }) {

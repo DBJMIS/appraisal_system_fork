@@ -68,11 +68,18 @@ function statusPayload(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function stubFetch(status: unknown, submit: () => ReturnType<typeof jsonResponse> = () => jsonResponse({ error: "Adobe Sign unavailable" }, 500)) {
+const READY = { canSubmit: true, blockers: [] as string[] };
+
+function stubFetch(
+  status: unknown,
+  submit: () => ReturnType<typeof jsonResponse> = () => jsonResponse({ error: "Adobe Sign unavailable" }, 500),
+  completion: unknown = READY
+) {
   submitBodies = [];
   fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     const u = String(url);
     if (u.includes("/signoff/status")) return status === 500 ? jsonResponse({}, 500) : jsonResponse(status);
+    if (u.endsWith("/completion")) return completion === 500 ? jsonResponse({}, 500) : jsonResponse(completion);
     if (u.endsWith("/signoff/submit")) {
       submitBodies.push(JSON.parse(String(init?.body)));
       return submit();
@@ -89,9 +96,10 @@ async function renderTab(
     appraisal?: Partial<AppraisalData>;
     role?: "manager" | "hr" | "employee";
     showLeadership?: boolean;
+    completion?: unknown;
   } = {}
 ) {
-  stubFetch(opts.status ?? statusPayload());
+  stubFetch(opts.status ?? statusPayload(), undefined, opts.completion);
   const role = opts.role ?? "manager";
   await act(async () => {
     root.render(
@@ -252,7 +260,7 @@ describe("Adobe Sign CTA placement", () => {
     expect(cta()!.disabled).toBe(true);
   });
 
-  it("submits the same request with the manager comments", async () => {
+  it("submits the same request with the manager comments, after a confirmation that previews what is sent", async () => {
     const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
     await renderTab();
     const textarea = q<HTMLTextAreaElement>("[data-manager-comments] textarea")!;
@@ -263,12 +271,42 @@ describe("Adobe Sign CTA placement", () => {
     });
     await act(async () => cta()!.click());
     await flush();
+    const submitCalls = () => fetchMock.mock.calls.filter(([u]) => String(u).endsWith("/api/appraisals/a-1/signoff/submit"));
+    expect(submitCalls()).toHaveLength(0);
 
-    const submitCalls = fetchMock.mock.calls.filter(([u]) => String(u).endsWith("/api/appraisals/a-1/signoff/submit"));
-    expect(submitCalls).toHaveLength(1);
-    expect(submitCalls[0][1].method).toBe("POST");
+    const dialog = document.body.querySelector<HTMLElement>('[data-confirm-dialog="send-for-signature"]')!;
+    const preview = dialog.querySelector("[data-send-preview]")!.textContent!;
+    expect(preview).toContain("Jane Employee");
+    expect(preview).toContain("53.7 · Far Below Expectations");
+    expect(preview).toContain("Employee (Jane Employee) → Manager (Mark Manager) → HOD (Helen Head)");
+    expect(preview).toContain("Included");
+
+    await act(async () => dialog.querySelector<HTMLButtonElement>("[data-confirm-dialog-confirm]")!.click());
+    await flush();
+    expect(submitCalls()).toHaveLength(1);
+    expect(submitCalls()[0][1].method).toBe("POST");
     expect(submitBodies).toEqual([{ managerComments: "Strong year overall." }]);
-    expect(alertSpy).toHaveBeenCalledWith("Adobe Sign unavailable");
+    expect(dialog.querySelector("[data-confirm-dialog-error]")!.textContent).toBe("Adobe Sign unavailable");
+    expect(alertSpy).not.toHaveBeenCalled();
+  });
+
+  it("is disabled, listing what is outstanding, until the same completion check the server runs passes", async () => {
+    await renderTab({ completion: { canSubmit: false, blockers: ["Core Competencies: 2 ratings missing", "Workplan: 1 objective incomplete"] } });
+    expect(cta()!.disabled).toBe(true);
+    const readiness = q('[data-signoff-readiness="blocked"]')!;
+    expect(readiness.textContent).toContain("2 items to finish before sending");
+    expect(readiness.textContent).toContain("Core competencies — 2 ratings missing");
+    const navigate = vi.fn();
+    window.addEventListener("appraisal-navigate-to-tab", navigate);
+    await act(async () => [...readiness.querySelectorAll("button")].find((b) => b.textContent === "Go to Core Comp.")!.click());
+    window.removeEventListener("appraisal-navigate-to-tab", navigate);
+    expect((navigate.mock.calls[0][0] as CustomEvent).detail).toEqual({ tabKey: "core" });
+  });
+
+  it("stays disabled with a message when the completion check cannot be loaded", async () => {
+    await renderTab({ completion: 500 });
+    expect(cta()!.disabled).toBe(true);
+    expect(q('[data-signoff-readiness="error"]')!.textContent).toMatch(/Could not check/);
   });
 
   it("replaces the CTA with the current status when an agreement is out for signature", async () => {
