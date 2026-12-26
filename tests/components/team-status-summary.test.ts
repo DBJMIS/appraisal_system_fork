@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/lib/auth", () => ({ getCurrentUser: vi.fn(async () => mocks.user) }));
 vi.mock("@/lib/appraisals-list-data", () => ({ getAppraisalsListForUser: vi.fn(async () => mocks.list) }));
+vi.mock("@/lib/org-chart-data", () => ({ loadOrgChartForUser: vi.fn(async () => ({ viewer: null, reports: [] })) }));
 
 function mount(html: string) {
   const el = document.createElement("div");
@@ -94,15 +95,8 @@ describe("My Appraisals page", () => {
     const { default: AppraisalsPage } = await import("@/app/appraisals/page");
     const el = mount(renderToStaticMarkup(await AppraisalsPage()));
 
-    const tables = el.querySelectorAll("table");
-    expect(tables).toHaveLength(2);
-    expect(tables[0].querySelector("[data-team-summary]")).toBeNull();
-
-    const teamRows = [...tables[1].querySelectorAll("tbody tr")];
-    expect(teamRows[0].querySelector("[data-team-summary]")!.textContent).toBe(
-      "Team: 3 appraisals·2 Draft·1 In Progress"
-    );
-    expect(teamRows[1].querySelector("[data-team-summary]")).toBeNull();
-    expect(tables[1].querySelectorAll("thead th")).toHaveLength(5);
+    expect(el.textContent).toContain("Alex Manager");
+    expect(el.textContent).toContain("Casey Contributor");
+    expect(el.querySelector("[data-team-summary]")).toBeNull();
   });
 });

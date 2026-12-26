@@ -30,7 +30,7 @@ export function EmployeeCell({ name, email, className }: EmployeeCellProps) {
         {initials}
       </div>
       <div className="min-w-0">
-        <p className="truncate text-sm font-medium text-ds-text-primary">{name}</p>
+        <p className="break-words text-sm font-medium text-ds-text-primary">{name}</p>
         {email && <p className="truncate text-xs text-ds-text-secondary">{email}</p>}
       </div>
     </div>

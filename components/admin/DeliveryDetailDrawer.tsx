@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { APP_HEADER_OFFSET, formatSyncTime } from "./SyncDetailDrawer";
 import { DeliveryStatusBadge } from "./DeliveryStatusBadge";
-import { formatMidyearDate } from "@/lib/midyear-config";
+import { formatCycleLabel, formatMidyearDate } from "@/lib/midyear-config";
 
 export type DeliveryDetailResponse = {
   id: string;
@@ -205,7 +205,7 @@ export function DeliveryDetailDrawer({
               <dl className="grid grid-cols-2 gap-x-4 gap-y-3" data-delivery-fields>
                 <Field label="Employee">{d.appraisal.employeeName}</Field>
                 <Field label="Appraisal">
-                  {[d.appraisal.cycleName, d.appraisal.statusLabel].filter(Boolean).join(" · ") || "—"}
+                  {[d.appraisal.cycleName ? formatCycleLabel(d.appraisal.cycleName) : null, d.appraisal.statusLabel].filter(Boolean).join(" · ") || "—"}
                 </Field>
                 <Field label="Recipient">
                   {d.recipientName} <span className="text-ds-text-secondary">({roleLabel(d.recipientRole)})</span>

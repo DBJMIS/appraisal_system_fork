@@ -1,6 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/utils";
+import { formatCycleLabel } from "@/lib/midyear-config";
 
 interface CycleChipProps {
   year: string;
@@ -15,7 +16,7 @@ export function CycleChip({ year, className }: CycleChipProps) {
         className
       )}
     >
-      {year}
+      {formatCycleLabel(year)}
     </span>
   );
 }

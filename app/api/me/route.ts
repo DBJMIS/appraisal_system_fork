@@ -24,7 +24,7 @@ export async function GET() {
   // Roles/elevation from app_users only.
   const { data: appUser } = await supabase
     .from("app_users")
-    .select("roles")
+    .select("roles, role")
     .ilike("email", email)
     .eq("is_active", true)
     .maybeSingle();
@@ -38,6 +38,7 @@ export async function GET() {
     employee_id: employeeId,
     division_id: divisionId,
     roles: Array.isArray(appUser?.roles) ? appUser.roles : [],
+    role: typeof appUser?.role === "string" ? appUser.role : null,
     heads_department: headsDepartment,
   });
 }

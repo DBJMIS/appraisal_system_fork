@@ -5,7 +5,9 @@ import { getReportingStructureFromDynamics } from "@/lib/reporting-structure";
 import { ProfileHero } from "@/components/profile/ProfileHero";
 import { IdentityCard } from "@/components/profile/IdentityCard";
 import { DivisionCard } from "@/components/profile/DivisionCard";
-import { DirectReports } from "@/components/profile/DirectReports";
+import { ProfileOrgChart } from "@/components/profile/ProfileOrgChart";
+import { loadProfileOrgChart } from "@/lib/org-chart-data";
+import { formatCycleLabel } from "@/lib/midyear-config";
 import { ReportsToCard } from "@/components/profile/ReportsToCard";
 
 function getSupabase() {
@@ -82,10 +84,11 @@ export default async function ProfilePage() {
 
   const manager = structure.managers[0] ?? null;
   const directReports = structure.directReports;
+  const orgReports = await loadProfileOrgChart(user);
   const isActive = true;
 
   return (
-    <div className="min-h-full -m-6 md:-m-8">
+    <div className="min-h-full -m-4 md:-m-8">
       {/* Hero - full bleed */}
       <ProfileHero
         fullName={user.name || "Unknown User"}
@@ -124,11 +127,11 @@ export default async function ProfilePage() {
           className="grid grid-cols-1 xl:grid-cols-[1fr_380px] gap-5 animate-fade-up"
           style={{ animationDelay: "0.18s" }}
         >
-          <DirectReports reports={directReports} />
+          <ProfileOrgChart reports={orgReports} />
           <ReportsToCard
             manager={manager}
             cycleAppraisals={cycleData.appraisals}
-            activeCycleName={cycleData.cycleName}
+            activeCycleName={cycleData.cycleName ? formatCycleLabel(cycleData.cycleName) : null}
           />
         </div>
       </div>

@@ -11,6 +11,7 @@ import { DASHBOARD_WORKFLOW_ORDER } from "@/lib/dashboard-employee-strip";
 import { statusToneStyle, type StatusTone } from "@/lib/appraisal-status-display";
 import { avatarAccent } from "@/lib/avatar-accent";
 import { GRADE_BANDS } from "@/lib/summary-calc";
+import { formatCycleLabel } from "@/lib/midyear-config";
 
 const NAVY = "#0d0d0d";
 const TEAL = "#0d0e10";
@@ -1523,7 +1524,7 @@ export function DashboardDbjClient({
                         <strong>{item.employeeName}</strong>
                         <span style={{ color: MUTED }}> → </span>
                         <strong>{item.toStatus.replace(/_/g, " ")}</strong>
-                        <span style={{ color: MUTED }}> · {item.cycleName}</span>
+                        <span style={{ color: MUTED }}> · {formatCycleLabel(item.cycleName)}</span>
                       </div>
                     </div>
                     <div style={{ fontSize: 11, color: MUTED, flexShrink: 0 }}>{formatRelativeTime(item.at)}</div>

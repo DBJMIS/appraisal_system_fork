@@ -6,6 +6,7 @@ import { GRADE_LETTERS, type DistributionBlock } from "@/lib/reporting/analytics
 import { loadReportingCycles, pickReportingCycle } from "@/lib/reporting/cycles";
 import { GRADE_BANDS } from "@/lib/summary-calc";
 import { CycleChoiceNote, CyclePicker, PopulationRules } from "@/components/reporting/CyclePicker";
+import { formatCycleLabel } from "@/lib/midyear-config";
 
 interface PageProps {
   searchParams: Promise<{ cycle?: string }>;
@@ -201,7 +202,7 @@ export default async function HRAnalyticsPage({ searchParams }: PageProps) {
                     <tr key={t.cycleId}>
                       <td className={td}>
                         <Link href={`/hr/analytics?cycle=${t.cycleId}`} className="text-ds-accent underline">
-                          {t.cycleName}
+                          {formatCycleLabel(t.cycleName)}
                         </Link>
                       </td>
                       <td className={`${td} text-right`}>{t.counted}</td>

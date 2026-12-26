@@ -11,7 +11,7 @@ import { statusConfig, statusToneClasses } from "@/lib/appraisal-status-display"
 import { AppraisalWorkflowSteps, WORKFLOW_STEPS } from "@/components/appraisal/AppraisalWorkflowSteps";
 import { MidyearSubStatus } from "@/components/appraisal/MidyearSubStatus";
 import { HrWorkflowActions } from "@/components/appraisal/HrWorkflowActions";
-import { midyearConfigFromRow, type MidyearConfig, type MidyearCycleFields } from "@/lib/midyear-config";
+import { formatCycleLabel, midyearConfigFromRow, type MidyearConfig, type MidyearCycleFields } from "@/lib/midyear-config";
 import { pickCurrentFormalReview, type FormalReviewLike } from "@/lib/midyear-display";
 import { loadWorkplanReturnNotice } from "@/lib/workplan-return-notice";
 import { isWorkplanSubmitApprovalEnabled } from "@/lib/workplan-approval";
@@ -256,7 +256,7 @@ export default async function AppraisalDetailPage({
   const periodEnd = formatCycleDate(appraisal.cycleEndDate);
   const metadata: { label: string; value: string }[] = [
     { label: "Review", value: formatReviewType(appraisal.review_type) },
-    { label: "Cycle", value: appraisal.cycleName },
+    { label: "Cycle", value: formatCycleLabel(appraisal.cycleName) },
     ...(periodStart && periodEnd ? [{ label: "Period", value: `${periodStart} – ${periodEnd}` }] : []),
     ...(appraisal.managerName && appraisal.managerName !== "—" ? [{ label: "Manager", value: appraisal.managerName }] : []),
   ];

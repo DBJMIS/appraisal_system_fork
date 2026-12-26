@@ -2,6 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { requireAppraisalReportViewer } from "@/lib/reporting/access";
 import { getMidyearReportData, MIDYEAR_COMPLETION_STATES, type MidyearReportData } from "@/lib/midyear-report-data";
 import { formatScore, formatScoreChange } from "@/lib/score-comparison";
+import { formatCycleLabel } from "@/lib/midyear-config";
 
 interface PageProps {
   searchParams: Promise<{ cycle?: string }>;
@@ -64,7 +65,7 @@ export default async function MidyearReportPage({ searchParams }: PageProps) {
             >
               {cycles.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.name}
+                  {formatCycleLabel(c.name)}
                 </option>
               ))}
             </select>

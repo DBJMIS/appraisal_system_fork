@@ -23,8 +23,9 @@ import {
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { useAuth } from "@/hooks/use-auth";
 import { cn } from "@/utils/cn";
-import { avatarAccent } from "@/lib/avatar-accent";
 import { NotificationBell } from "@/components/layout/notification-bell";
+import { getBreadcrumb } from "@/lib/breadcrumb";
+import { displayRoleLabel } from "@/lib/role-display";
 
 interface TopNavProps {
   onMenuClick?: () => void;
@@ -68,53 +69,6 @@ const LogOutIcon = () => (
   </svg>
 );
 
-const pathLabels: Record<string, string> = {
-  "/dashboard": "Dashboard",
-  "/appraisals": "My Appraisals",
-  "/feedback": "360 Feedback",
-  "/development": "Development Profile",
-  "/profile": "My Profile",
-  "/manager/reviews": "Team Reviews",
-  "/admin/appraisals": "All Appraisals",
-  "/admin/appraisals/exceptions": "Workflow exceptions",
-  "/admin/appraisals/create-missing": "Create missing appraisals",
-  "/admin": "HR Administration",
-  "/admin/360": "All 360 Reviews",
-  "/admin/users": "User administration",
-};
-
-function getBreadcrumb(pathname: string): { parent: string | null; current: string } {
-  const label = pathLabels[pathname];
-  if (label) {
-    return { parent: "Home", current: label };
-  }
-
-  if (pathname.startsWith("/development/eq")) {
-    return { parent: "Development Profile", current: "EQ Assessment" };
-  }
-
-  if (pathname.startsWith("/appraisals/")) {
-    return { parent: "Appraisals", current: "Appraisal details" };
-  }
-  if (pathname.startsWith("/feedback/cycles/") && pathname.includes("/review/")) {
-    return { parent: "360 Feedback", current: "Complete review" };
-  }
-  if (pathname.startsWith("/feedback/cycles/") && pathname.includes("/report")) {
-    return { parent: "360 Feedback", current: "Report" };
-  }
-  if (pathname.startsWith("/feedback/")) {
-    return { parent: "360 Feedback", current: "Feedback cycle" };
-  }
-  if (pathname.startsWith("/admin/")) {
-    return { parent: "HR Administration", current: pathname.split("/").pop() || "Details" };
-  }
-  if (pathname.startsWith("/manager/")) {
-    return { parent: "Team Reviews", current: "Details" };
-  }
-  
-  return { parent: null, current: "Page" };
-}
-
 export function TopNav({ onMenuClick, className }: TopNavProps) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
@@ -132,7 +86,7 @@ export function TopNav({ onMenuClick, className }: TopNavProps) {
   return (
     <header
       className={cn(
-        "sticky top-0 z-50 flex h-14 shrink-0 items-center justify-between border-b border-ds-border bg-ds-background px-6",
+        "sticky top-0 z-50 flex h-14 shrink-0 items-center justify-between border-b border-ds-border bg-ds-background px-4 md:px-8",
         className
       )}
     >
@@ -175,12 +129,18 @@ export function TopNav({ onMenuClick, className }: TopNavProps) {
         {/* User dropdown */}
         <DropdownMenu open={open} onOpenChange={setOpen}>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" className="relative ml-2 h-8 w-8 rounded-full p-0" aria-label="Account menu">
+            <Button variant="ghost" className="relative ml-2 h-11 gap-2.5 rounded-ds-button px-2 md:h-10" aria-label="Account menu">
               <Avatar className="h-8 w-8">
-                <AvatarFallback className={cn("border text-xs font-semibold", avatarAccent(user?.name).className)}>
+                <AvatarFallback className="border border-ds-border bg-ds-surface text-xs font-semibold text-ds-text-secondary">
                   {initials}
                 </AvatarFallback>
               </Avatar>
+              <span className="hidden min-w-0 text-left sm:block">
+                <span className="block truncate text-[13px] font-medium text-ds-text-primary">{user?.name ?? "User"}</span>
+                <span className="block truncate text-[12px] text-ds-text-secondary">
+                  {displayRoleLabel({ roles: user?.roles, role: user?.role, headsDepartment: user?.heads_department })}
+                </span>
+              </span>
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-56">
@@ -188,11 +148,9 @@ export function TopNav({ onMenuClick, className }: TopNavProps) {
               <div className="flex flex-col space-y-1">
                 <p className="text-sm font-medium text-ds-text-primary">{user?.name ?? "User"}</p>
                 <p className="text-xs font-normal text-ds-text-secondary">{user?.email ?? "—"}</p>
-                {user?.roles?.length ? (
-                  <p className="text-xs font-normal capitalize text-ds-text-secondary">
-                    {user.roles.join(", ")}
-                  </p>
-                ) : null}
+                <p className="text-xs font-normal text-ds-text-secondary">
+                  {displayRoleLabel({ roles: user?.roles, role: user?.role, headsDepartment: user?.heads_department })}
+                </p>
               </div>
             </DropdownMenuLabel>
             <DropdownMenuSeparator />

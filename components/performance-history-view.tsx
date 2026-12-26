@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { HISTORY_ISSUE_LABELS, type PerformanceHistoryItem } from "@/lib/history-data";
 import { formatScore } from "@/lib/summary-calc";
+import { fiscalYearLabel } from "@/lib/midyear-config";
 
 function pctText(v: number | null): string {
   return v == null ? "—" : `${formatScore(v)}%`;
@@ -198,7 +199,7 @@ export function PerformanceHistoryView({
                         <TableCell className="font-medium">
                           {item.cycle_name}
                           <span className="block text-xs text-muted-foreground font-normal">
-                            {item.fiscal_year}
+                            {fiscalYearLabel(item.fiscal_year) ?? item.fiscal_year}
                             {item.cycle_type !== "annual"
                               ? ` • ${item.cycle_type}`
                               : ""}
@@ -318,7 +319,7 @@ export function PerformanceHistoryView({
                             {item.cycle_name}
                           </CardTitle>
                           <p className="text-xs text-muted-foreground mt-0.5">
-                            {item.fiscal_year}
+                            {fiscalYearLabel(item.fiscal_year) ?? item.fiscal_year}
                             {item.cycle_type !== "annual"
                               ? ` • ${item.cycle_type}`
                               : ""}{" "}

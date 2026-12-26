@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { EqResultsCard } from "@/components/development/eq-results-card";
+import { fiscalYearLabel } from "@/lib/midyear-config";
 
 export interface DevProfileSkill {
   id: string;
@@ -288,7 +289,7 @@ export function DevelopmentProfileForm({
         <div className="flex items-center gap-3 px-4 py-3 rounded-[8px] bg-ds-surface border border-ds-border-strong mb-5">
           <span className="w-2 h-2 rounded-full bg-ds-accent animate-pulse flex-shrink-0" />
           <p className="text-[12px] text-ds-info font-medium flex-1">
-            <strong>FY {activeAppraisal.fiscal_year} appraisal is active</strong> — Review and update your development goals before submitting your self-assessment.
+            <strong>{fiscalYearLabel(activeAppraisal.fiscal_year) ?? activeAppraisal.fiscal_year} appraisal is active</strong> — Review and update your development goals before submitting your self-assessment.
           </p>
           <Link
             href={`/appraisals/${activeAppraisal.id}?tab=development`}

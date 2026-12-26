@@ -13,6 +13,7 @@ vi.mock("@/lib/auth", () => ({
   getCurrentUser: vi.fn(async () => ({ id: "u1", email: null, name: "Viewer", roles: ["manager"], employee_id: "sys-viewer" })),
 }));
 vi.mock("@/lib/appraisals-list-data", () => ({ getAppraisalsListForUser: vi.fn(async () => mocks.list) }));
+vi.mock("@/lib/org-chart-data", () => ({ loadOrgChartForUser: vi.fn(async () => ({ viewer: null, reports: [] })) }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -200,15 +201,10 @@ describe("My Appraisals page with team hierarchy", () => {
     const el = document.createElement("div");
     el.innerHTML = renderToStaticMarkup(await AppraisalsPage());
 
-    const [mine, team] = [...el.querySelectorAll("table")];
-    expect(mine.querySelectorAll("tbody tr")).toHaveLength(1);
-    expect(mine.querySelector("[data-team-toggle]")).toBeNull();
-    expect(mine.querySelector("tbody a")!.textContent!.trim()).toBe("Open");
-
-    const teamRows = team.querySelectorAll("tbody tr");
-    expect(teamRows).toHaveLength(1);
-    expect(teamRows[0].querySelector("[data-team-toggle]")!.getAttribute("aria-expanded")).toBe("false");
-    expect(team.textContent).not.toContain("Brown, Alicia");
-    expect(team.querySelectorAll("thead th")).toHaveLength(5);
+    expect(el.textContent).toContain("Your appraisal");
+    expect(el.textContent).toContain("Open appraisal");
+    expect(el.textContent).toContain("Morgan, Alex");
+    expect(el.textContent).not.toContain("Brown, Alicia");
+    expect(el.querySelector("[role='tab'][aria-selected='true']")!.textContent).toBe("Chart");
   });
 });

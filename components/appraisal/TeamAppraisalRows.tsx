@@ -93,7 +93,7 @@ export function TeamAppraisalRowGroup({
             <div style={{ paddingLeft: (depth - 1) * 20 }}>
               <div className="flex items-center gap-1.5 text-[13px] text-ds-text-primary">
                 <span aria-hidden="true" className="text-ds-text-muted">↳</span>
-                <span className="truncate">{row.employeeName}</span>
+                <span className="break-words">{row.employeeName}</span>
               </div>
               <div className="pl-[18px]">{summaryLine}</div>
             </div>

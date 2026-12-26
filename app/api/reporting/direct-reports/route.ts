@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { isHrOrAdmin } from "@/lib/route-guards";
 import { getDirectReportsForEmployee, getReportingStructureFromDynamics } from "@/lib/reporting-structure";
+import { loadOrgChartChildren } from "@/lib/org-chart-data";
 
 function sameId(a: string | null | undefined, b: string | null | undefined): boolean {
   const norm = (v: string | null | undefined) => String(v ?? "").replace(/^\{|\}$/g, "").trim().toLowerCase();
@@ -32,6 +33,12 @@ export async function GET(request: NextRequest) {
       if (!inScope) {
         return Response.json({ error: "Forbidden" }, { status: 403 });
       }
+    }
+
+    if (request.nextUrl.searchParams.get("chart") === "1") {
+      const own = await getReportingStructureFromDynamics(user.employee_id ?? null, user.email ?? null);
+      const oversight = !sameId(own.employee_id, employeeId);
+      return Response.json(await loadOrgChartChildren(user, employeeId, oversight));
     }
 
     const reports = await getDirectReportsForEmployee(employeeId);

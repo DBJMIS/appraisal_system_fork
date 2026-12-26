@@ -40,7 +40,7 @@ export function AppShell({ children }: AppShellProps) {
       {/* Main content */}
       <div className="flex flex-1 flex-col min-w-0">
         <TopNav onMenuClick={() => setSidebarOpen((o) => !o)} />
-        <main className="flex-1 overflow-auto bg-ds-canvas p-6 md:p-8">
+        <main className="flex-1 overflow-auto bg-ds-canvas p-4 md:p-8">
           {children}
         </main>
       </div>

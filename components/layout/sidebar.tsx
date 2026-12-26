@@ -6,7 +6,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/utils/cn";
 import { useAuth } from "@/hooks/use-auth";
-import { avatarAccent } from "@/lib/avatar-accent";
 
 interface NavItem {
   href: string;
@@ -14,16 +13,7 @@ interface NavItem {
   icon: React.ReactNode;
   exactMatch?: boolean;
   section?: "main" | "department" | "hr" | "admin";
-  accent?: NavAccent;
-}
-
-type NavAccent = "coral" | "mint" | "lavender" | "amber";
-
-const NAV_ACCENT: Record<NavAccent, { icon: string; marker: string }> = {
-  coral: { icon: "text-ds-coral", marker: "bg-ds-coral" },
-  mint: { icon: "text-ds-mint", marker: "bg-ds-mint" },
-  lavender: { icon: "text-ds-lavender", marker: "bg-ds-lavender" },
-  amber: { icon: "text-ds-amber", marker: "bg-ds-amber" },
+  accent?: "coral" | "mint" | "lavender" | "amber";
 };
 
 const GridIcon = () => (
@@ -180,11 +170,11 @@ const navItems: NavItem[] = [
 
 function navLinkClass(isActive: boolean, collapsed: boolean) {
   return cn(
-    "group relative flex items-center rounded-ds-button text-[13px] transition-colors duration-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60",
-    collapsed ? "justify-center p-2.5" : "gap-2.5 px-2.5 py-[7px]",
+    "group relative flex min-h-10 items-center rounded-ds-button text-sm transition-colors duration-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60",
+    collapsed ? "justify-center p-2.5" : "gap-2.5 px-2.5 py-2",
     isActive
-      ? "bg-white/[0.09] font-medium text-white"
-      : "font-normal text-white/65 hover:bg-white/[0.05] hover:text-white"
+      ? "bg-white/[0.12] font-medium text-white"
+      : "font-medium text-white/70 hover:bg-white/[0.06] hover:text-white"
   );
 }
 
@@ -196,36 +186,15 @@ function NavLinkItem({ item, isActive, collapsed }: { item: NavItem; isActive: b
       aria-current={isActive ? "page" : undefined}
       className={navLinkClass(isActive, collapsed)}
     >
-      {isActive && <ActiveMarker accent={item.accent} />}
-      <NavIcon accent={item.accent} isActive={isActive}>
-        {item.icon}
-      </NavIcon>
+      <NavIcon isActive={isActive}>{item.icon}</NavIcon>
       {!collapsed && <span className="truncate">{item.label}</span>}
     </Link>
   );
 }
 
-function ActiveMarker({ accent }: { accent?: NavAccent }) {
+function NavIcon({ isActive, children }: { isActive: boolean; children: React.ReactNode }) {
   return (
-    <span
-      aria-hidden="true"
-      className={cn("absolute inset-y-1.5 left-0 w-0.5 rounded-full", accent ? NAV_ACCENT[accent].marker : "bg-white/60")}
-    />
-  );
-}
-
-function NavIcon({ accent, isActive, children }: { accent?: NavAccent; isActive: boolean; children: React.ReactNode }) {
-  return (
-    <span
-      className={cn(
-        "shrink-0 transition-[color,opacity] duration-100",
-        accent
-          ? cn(NAV_ACCENT[accent].icon, isActive ? "opacity-100" : "opacity-75 group-hover:opacity-100")
-          : isActive
-            ? "text-white/80"
-            : "text-white/40 group-hover:text-white/60"
-      )}
-    >
+    <span className={cn("shrink-0", isActive ? "text-white" : "text-white/55 group-hover:text-white/80")}>
       {children}
     </span>
   );
@@ -250,15 +219,6 @@ export function Sidebar() {
   const adminItems = isAdmin
     ? navItems.filter((i) => i.section === "admin" && (isHR ? i.href !== "/admin" : true))
     : [];
-
-  const initials = user?.name
-    ? user.name
-        .split(" ")
-        .map((n) => n[0])
-        .join("")
-        .toUpperCase()
-        .slice(0, 2)
-    : "U";
 
   return (
     <aside
@@ -379,30 +339,6 @@ export function Sidebar() {
         )}
 
       </nav>
-
-      {/* User block */}
-      <div className="border-t border-white/[0.08] px-3 py-3">
-        <div
-          className={cn(
-            "flex items-center gap-2.5 rounded-ds-button p-2",
-            collapsed && "justify-center"
-          )}
-        >
-          <div className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-xs font-semibold", avatarAccent(user?.name).className)}>
-            {initials}
-          </div>
-          {!collapsed && (
-            <div className="flex flex-col overflow-hidden">
-              <span className="truncate text-[13px] font-medium text-white">
-                {user?.name || "User"}
-              </span>
-              <span className="truncate text-[11px] text-white/45">
-                {user?.roles?.[0] || "Employee"}
-              </span>
-            </div>
-          )}
-        </div>
-      </div>
     </aside>
   );
 }

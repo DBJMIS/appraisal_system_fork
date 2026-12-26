@@ -14,6 +14,7 @@ import { EmployeeCell } from "@/components/ui/employee-cell";
 import { CycleChip } from "@/components/ui/cycle-chip";
 import { EmptyState } from "@/components/ui/empty-state";
 import { AppraisalsListControls } from "@/components/appraisals-list-controls";
+import { formatCycleLabel } from "@/lib/midyear-config";
 
 const ListIcon = () => (
   <svg className="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -114,7 +115,7 @@ export default async function AdminAppraisalsPage({
                 {newWithoutAppraisal.length} employee{newWithoutAppraisal.length > 1 ? "s" : ""} added since cycle started without an appraisal
               </p>
               <p className="mt-0.5 text-[11px]" style={{ color: "#8a5a00" }}>
-                These employees are in Dynamics but have no appraisal record for {activeCycle?.name ?? "the active cycle"}
+                These employees are in Dynamics but have no appraisal record for {activeCycle?.name ? formatCycleLabel(activeCycle.name) : "the active cycle"}
               </p>
             </div>
           </div>

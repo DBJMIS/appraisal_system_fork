@@ -17,6 +17,7 @@ import {
   cycleToForm,
   cycleMidyearStatus,
 } from "../admin-shared";
+import { fiscalYearLabel, formatCycleLabel } from "@/lib/midyear-config";
 
 const MIDYEAR_PILL: Record<"Off" | "On" | "Scored", { background: string; color: string; border: string }> = {
   Off: { background: "#f3f3f3", color: "#646f79", border: "#e7e7e7" },
@@ -64,9 +65,9 @@ export function CyclesTab() {
         <tbody>
           {cycles.map((c) => (
             <tr key={c.id} style={{ transition: "background 0.13s" }} onMouseEnter={(e) => { e.currentTarget.style.background = "#f3f3f3"; }} onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}>
-              <td style={{ ...tdStyle, fontWeight: 600, color: "#0d0d0d" }}>{c.name}</td>
+              <td style={{ ...tdStyle, fontWeight: 600, color: "#0d0d0d" }}>{formatCycleLabel(c.name)}</td>
               <td style={tdStyle}>{c.cycle_type.replace("_", " ")}</td>
-              <td style={tdStyle}>{c.fiscal_year}</td>
+              <td style={tdStyle}>{fiscalYearLabel(c.fiscal_year) ?? c.fiscal_year}</td>
               <td style={tdStyle}>{c.start_date}</td>
               <td style={tdStyle}>{c.end_date}</td>
               <td style={tdStyle}><StatusBadge status={c.status} /></td>

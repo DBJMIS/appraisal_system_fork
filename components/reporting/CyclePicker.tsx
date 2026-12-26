@@ -1,5 +1,6 @@
 import type { CycleChoice, ReportingCycle } from "@/lib/reporting/cycles";
 import { POPULATION_RULES } from "@/lib/reporting/population";
+import { formatCycleLabel } from "@/lib/midyear-config";
 
 /** GET form: every report is for one cycle, chosen here. Extra params (filters) are kept. */
 export function CyclePicker({
@@ -23,7 +24,7 @@ export function CyclePicker({
         >
           {cycles.map((c) => (
             <option key={c.id} value={c.id}>
-              {c.name}
+              {formatCycleLabel(c.name)}
               {String(c.status ?? "").toLowerCase() === "open" ? " (open)" : ""}
             </option>
           ))}
@@ -39,7 +40,7 @@ export function CyclePicker({
 export function CycleChoiceNote({ choice }: { choice: CycleChoice }) {
   if (!choice.cycle) return <p className="text-[13px] text-ds-text-secondary">No appraisal cycle exists yet.</p>;
   if (choice.requestedNotFound) {
-    return <p className="text-[13px] text-ds-warning">That cycle was not found; showing {choice.cycle.name} instead.</p>;
+    return <p className="text-[13px] text-ds-warning">That cycle was not found; showing {formatCycleLabel(choice.cycle.name)} instead.</p>;
   }
   return null;
 }

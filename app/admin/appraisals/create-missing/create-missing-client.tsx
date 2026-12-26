@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { formatCycleLabel } from "@/lib/midyear-config";
 
 type CreateMissingResult = {
   created: number;
@@ -58,7 +59,7 @@ export function CreateMissingClient({ people, cycleName }: { people: MissingAppr
         <div className="rounded-ds-panel border border-ds-border-subtle bg-ds-bg-card px-4 py-3" data-create-missing-list>
           <p className="text-[13px] text-ds-text-primary">
             {people.length === 1 ? "This employee" : `These ${people.length} employees`} will get a draft annual appraisal
-            {cycleName ? ` for ${cycleName}` : ""}. Eligibility and supervisor are checked against HRMIS for each person
+            {cycleName ? ` for ${formatCycleLabel(cycleName)}` : ""}. Eligibility and supervisor are checked against HRMIS for each person
             when you create them; anyone who already has an appraisal is left unchanged.
           </p>
           <ul className="mt-2 space-y-1 text-[13px]">

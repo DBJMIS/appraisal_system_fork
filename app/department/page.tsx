@@ -9,6 +9,7 @@ import { loadReportingCycles, pickReportingCycle } from "@/lib/reporting/cycles"
 import { loadDepartmentOverview, type DepartmentOverview } from "@/lib/reporting/department";
 import { GRADE_BANDS } from "@/lib/summary-calc";
 import { CycleChoiceNote, CyclePicker } from "@/components/reporting/CyclePicker";
+import { formatCycleLabel } from "@/lib/midyear-config";
 
 interface PageProps {
   searchParams: Promise<{ cycle?: string }>;
@@ -59,7 +60,7 @@ export default async function DepartmentOverviewPage({ searchParams }: PageProps
         <div>
           <h1 className="text-ds-page-title text-ds-text-primary">Department overview</h1>
           <p className="text-muted-foreground">
-            Appraisals in the departments you head, for {choice.cycle?.name ?? "the cycle"}. Read-only: open an appraisal to see it in full.
+            Appraisals in the departments you head, for {choice.cycle?.name ? formatCycleLabel(choice.cycle.name) : "the cycle"}. Read-only: open an appraisal to see it in full.
           </p>
         </div>
         {cycles.length > 0 && <CyclePicker cycles={cycles} choice={choice} />}
