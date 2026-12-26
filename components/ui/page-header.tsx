@@ -15,8 +15,8 @@ export function PageHeader({ title, subtitle, className, action }: PageHeaderPro
   return (
     <div className={cn("flex items-start justify-between gap-4", className)}>
       <div className="min-w-0">
-        <h1 className="text-ds-page-title tracking-[-0.01em] text-ds-text-primary">{title}</h1>
-        {subtitle && <p className="mt-1 text-[13px] leading-[1.45] text-ds-text-secondary">{subtitle}</p>}
+        <h1 className="text-ds-page-title text-ds-text-primary">{title}</h1>
+        {subtitle && <p className="mt-1 text-ds-body text-ds-text-secondary">{subtitle}</p>}
       </div>
       {action && <div className="shrink-0">{action}</div>}
     </div>

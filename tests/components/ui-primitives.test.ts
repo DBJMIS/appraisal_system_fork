@@ -49,7 +49,8 @@ describe("Button", () => {
     const merged = cn(buttonVariants({ className: "rounded-full bg-red-500" }));
     expect(merged).toContain("rounded-full");
     expect(merged).not.toContain("rounded-ds-button");
-    expect(merged.split(" ")).not.toContain("bg-ds-primary");
+    expect(buttonVariants({ variant: "default" })).toContain("bg-ds-accent");
+    expect(merged.split(" ")).not.toContain("bg-ds-accent");
   });
 
   it("still fires onClick and respects disabled", async () => {
@@ -143,6 +144,8 @@ describe("status and label components", () => {
     await render(createElement(StatusBadge, { status: "COMPLETE" }));
     expect(container.innerHTML).toContain("text-ds-success");
     await render(createElement(StatusBadge, { status: "PENDING_APPROVAL" }));
+    expect(container.innerHTML).toContain("text-ds-warning");
+    await render(createElement(StatusBadge, { status: "SUBMITTED" }));
     expect(container.innerHTML).toContain("text-ds-warning");
     await render(createElement(StatusBadge, { status: "DRAFT" }));
     expect(container.innerHTML).toContain("text-ds-text-secondary");

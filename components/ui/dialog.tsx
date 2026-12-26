@@ -5,6 +5,44 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 import { cn } from "@/utils/cn";
 
+let lastOpener: HTMLElement | null = null;
+if (typeof window !== "undefined") {
+  const remember = (event: Event) => {
+    const target = event.target;
+    if (!(target instanceof Node)) return;
+    const element = target instanceof HTMLElement ? target : target.parentElement;
+    if (!element) return;
+    const control = element.closest("button, a, input, select, textarea, [tabindex]");
+    const opener = control instanceof HTMLElement ? control : element;
+    if (opener.closest("[role='dialog'], [role='alertdialog']")) return;
+    lastOpener = opener;
+  };
+  window.addEventListener("focusin", remember, true);
+  window.addEventListener("pointerdown", remember, true);
+}
+
+function isRestorableOpener(node: Element | null): node is HTMLElement {
+  return (
+    node instanceof HTMLElement &&
+    node !== document.body &&
+    document.contains(node) &&
+    !node.closest("[role='dialog'], [role='alertdialog']")
+  );
+}
+
+export function captureUiOpener() {
+  const active = document.activeElement;
+  if (isRestorableOpener(active)) return active;
+  if (lastOpener && isRestorableOpener(lastOpener)) return lastOpener;
+  return null;
+}
+
+export function restoreUiOpener(event: Event, opener: HTMLElement | null) {
+  if (!opener || !document.contains(opener) || opener === document.body) return;
+  event.preventDefault();
+  opener.focus();
+}
+
 const Dialog = DialogPrimitive.Root;
 const DialogTrigger = DialogPrimitive.Trigger;
 const DialogPortal = DialogPrimitive.Portal;
@@ -17,7 +55,7 @@ const DialogOverlay = React.forwardRef<
   <DialogPrimitive.Overlay
     ref={ref}
     className={cn(
-      "fixed inset-0 z-50 bg-ds-overlay duration-150 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
+      "fixed inset-0 z-[80] bg-ds-overlay duration-150 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
       className
     )}
     {...props}
@@ -30,15 +68,25 @@ const DialogContent = React.forwardRef<
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {
     showClose?: boolean;
   }
->(({ className, children, showClose = true, ...props }, ref) => (
+>(({ className, children, showClose = true, onCloseAutoFocus, onOpenAutoFocus, ...props }, ref) => {
+  const openerRef = React.useRef<HTMLElement | null>(null);
+  return (
   <DialogPortal>
     <DialogOverlay />
     <DialogPrimitive.Content
       ref={ref}
       className={cn(
-        "fixed left-[50%] top-[50%] z-50 grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 border border-ds-border bg-ds-surface-elevated p-6 text-ds-text-primary shadow-ds-dialog duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[state=closed]:slide-out-to-left-1/2 data-[state=closed]:slide-out-to-top-[48%] data-[state=open]:slide-in-from-left-1/2 data-[state=open]:slide-in-from-top-[48%] sm:rounded-ds-modal",
+        "fixed left-[50%] top-[50%] z-[80] grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 rounded-ds-modal border border-ds-border bg-ds-surface-elevated p-6 text-ds-text-primary shadow-ds-dialog duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[state=closed]:slide-out-to-left-1/2 data-[state=closed]:slide-out-to-top-[48%] data-[state=open]:slide-in-from-left-1/2 data-[state=open]:slide-in-from-top-[48%]",
         className
       )}
+      onOpenAutoFocus={(event) => {
+        onOpenAutoFocus?.(event);
+        openerRef.current = captureUiOpener();
+      }}
+      onCloseAutoFocus={(event) => {
+        onCloseAutoFocus?.(event);
+        if (!event.defaultPrevented) restoreUiOpener(event, openerRef.current);
+      }}
       {...props}
     >
       {children}
@@ -50,7 +98,8 @@ const DialogContent = React.forwardRef<
       ) : null}
     </DialogPrimitive.Content>
   </DialogPortal>
-));
+  );
+});
 DialogContent.displayName = DialogPrimitive.Content.displayName;
 
 const DialogHeader = ({

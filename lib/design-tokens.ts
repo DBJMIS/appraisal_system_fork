@@ -7,6 +7,7 @@
  *
  * Canonical token -> CSS custom property:
  *   --background        -> --ds-background          --text-primary   -> --ds-text-primary
+ *   --canvas            -> --ds-canvas
  *   --surface           -> --ds-surface             --text-secondary -> --ds-text-secondary
  *   --surface-elevated  -> --ds-surface-elevated    --text-muted     -> --ds-text-muted
  *   --primary           -> --ds-primary             --border         -> --ds-border
@@ -18,6 +19,7 @@ const v = (name: string) => `var(--ds-${name})`;
 
 export const dsColors = {
   background: v("background"),
+  canvas: v("canvas"),
   surface: v("surface"),
   "surface-elevated": v("surface-elevated"),
   "surface-hover": v("surface-hover"),
@@ -78,15 +80,19 @@ export const dsShadow = {
   "ds-dialog": v("shadow-dialog"),
 } as const;
 
-type DsFontSize = [fontSize: string, configuration: { lineHeight: string; fontWeight: string }];
+type DsFontSize = [
+  fontSize: string,
+  configuration: { lineHeight: string; fontWeight: string; letterSpacing?: string },
+];
 
 /** Tailwind `text-ds-*` font-size keys (size, line-height, weight). */
 export const dsFontSize: Record<
-  "ds-page-title" | "ds-section" | "ds-heading" | "ds-body" | "ds-label" | "ds-meta",
+  "ds-page-title" | "ds-section" | "ds-group" | "ds-heading" | "ds-body" | "ds-label" | "ds-meta",
   DsFontSize
 > = {
-  "ds-page-title": ["28px", { lineHeight: "1.2", fontWeight: "500" }],
-  "ds-section": ["18px", { lineHeight: "1.3", fontWeight: "500" }],
+  "ds-page-title": ["28px", { lineHeight: "1.2", fontWeight: "600", letterSpacing: "-0.02em" }],
+  "ds-section": ["18px", { lineHeight: "1.3", fontWeight: "600", letterSpacing: "-0.01em" }],
+  "ds-group": ["15px", { lineHeight: "1.35", fontWeight: "600" }],
   "ds-heading": ["14px", { lineHeight: "1.4", fontWeight: "600" }],
   "ds-body": ["14px", { lineHeight: "1.5", fontWeight: "400" }],
   "ds-label": ["13px", { lineHeight: "1.35", fontWeight: "500" }],

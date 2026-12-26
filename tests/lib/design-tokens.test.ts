@@ -64,18 +64,21 @@ describe("design tokens", () => {
   });
 
   it("uses the approved radius scale", () => {
-    expect(declaredValue("ds-radius-control")).toBe("6px");
-    expect(declaredValue("ds-radius-button")).toBe("6px");
-    expect(declaredValue("ds-radius-panel")).toBe("8px");
+    expect(declaredValue("ds-canvas")).toBe("#f7f8f9");
+    expect(declaredValue("ds-radius-control")).toBe("8px");
+    expect(declaredValue("ds-radius-button")).toBe("8px");
+    expect(declaredValue("ds-radius-panel")).toBe("12px");
     expect(declaredValue("ds-radius-popover")).toBe("10px");
     expect(declaredValue("ds-radius-modal")).toBe("12px");
     expect(declaredValue("ds-radius-badge")).toBe("4px");
   });
 
   it("uses the approved type scale", () => {
-    expect(dsFontSize["ds-page-title"]).toEqual(["28px", { lineHeight: "1.2", fontWeight: "500" }]);
+    expect(dsFontSize["ds-page-title"]).toEqual(["28px", { lineHeight: "1.2", fontWeight: "600", letterSpacing: "-0.02em" }]);
     expect(dsFontSize["ds-section"][0]).toBe("18px");
-    expect(dsFontSize["ds-section"][1].fontWeight).toBe("500");
+    expect(dsFontSize["ds-section"][1].fontWeight).toBe("600");
+    expect(dsFontSize["ds-section"][1].letterSpacing).toBe("-0.01em");
+    expect(dsFontSize["ds-group"]).toEqual(["15px", { lineHeight: "1.35", fontWeight: "600" }]);
     expect(dsFontSize["ds-heading"]).toEqual(["14px", { lineHeight: "1.4", fontWeight: "600" }]);
     expect(dsFontSize["ds-body"][0]).toBe("14px");
   });

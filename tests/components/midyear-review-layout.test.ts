@@ -139,7 +139,7 @@ describe("header", () => {
     expect(text("[data-midyear-header-due]")).toBe("Due 30 Oct 2026");
     const status = $("[data-midyear-header-status]")!;
     expect(status.textContent).toBe("Employee input");
-    expect(status.className).toContain("bg-ds-warning-subtle");
+    expect(status.className).toContain("bg-ds-lavender-subtle");
     expect($("[data-midyear-header]")!.className).not.toContain("bg-ds-warning");
   });
 

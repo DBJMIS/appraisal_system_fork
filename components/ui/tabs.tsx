@@ -43,7 +43,7 @@ export function TabsList({ children, className }: TabsListProps) {
     <div
       role="tablist"
       className={cn(
-        "inline-flex h-10 items-stretch justify-start gap-6 border-b border-ds-border text-ds-text-secondary",
+        "inline-flex min-h-10 items-stretch justify-start gap-6 overflow-x-auto border-b border-ds-border text-ds-text-secondary",
         className
       )}
     >

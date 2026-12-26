@@ -56,7 +56,7 @@ export function SelectTrigger({ children, className, id }: SelectTriggerProps) {
       type="button"
       onClick={() => setOpen(!open)}
       className={cn(
-        "flex h-10 w-full items-center justify-between rounded-ds-control border border-ds-border-control bg-ds-background px-3 py-2 text-sm text-ds-text-primary ring-offset-ds-background transition-colors duration-100 placeholder:text-ds-text-muted hover:border-ds-text-secondary focus:outline-none focus-visible:border-ds-focus focus-visible:ring-1 focus-visible:ring-ds-focus disabled:cursor-not-allowed disabled:bg-ds-surface disabled:opacity-60",
+        "flex h-11 w-full items-center justify-between rounded-ds-control border border-ds-border-control bg-ds-background px-3 py-2 text-sm text-ds-text-primary ring-offset-ds-background transition-colors duration-100 hover:border-ds-text-secondary focus:outline-none focus-visible:border-ds-focus focus-visible:ring-1 focus-visible:ring-ds-focus disabled:cursor-not-allowed disabled:bg-ds-surface disabled:text-ds-text-muted disabled:opacity-60 md:h-10",
         className
       )}
     >
@@ -72,7 +72,7 @@ interface SelectValueProps {
 
 export function SelectValue({ placeholder }: SelectValueProps) {
   const { value } = useSelect();
-  return <span>{value || placeholder}</span>;
+  return <span className={value ? undefined : "text-ds-text-secondary"}>{value || placeholder}</span>;
 }
 
 interface SelectContentProps {

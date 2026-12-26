@@ -48,7 +48,7 @@ export function Toast({
       role={tone.role}
       aria-live={message.tone === "error" ? "assertive" : "polite"}
       className={cn(
-        "fixed right-4 top-[68px] z-[60] flex w-[min(360px,calc(100vw-2rem))] items-start gap-2.5 rounded-[8px] border bg-white px-3 py-2.5 shadow-ds-popover",
+        "fixed right-4 top-[68px] z-[90] flex w-[min(360px,calc(100vw-2rem))] items-start gap-2.5 rounded-ds-panel border bg-ds-background px-3 py-2.5 shadow-ds-popover",
         tone.border
       )}
     >

@@ -1,47 +1,19 @@
 "use client";
 
 import { cn } from "@/lib/utils";
-import { statusConfig as appraisalStatusConfig, statusToneClasses, type StatusTone } from "@/lib/appraisal-status-display";
-
-type Status = 
-  | "draft" 
-  | "pending" 
-  | "self_submitted" 
-  | "manager_in_review" 
-  | "manager_completed" 
-  | "employee_acknowledged" 
-  | "hr_in_review" 
-  | "complete" 
-  | "closed"
-  | "open";
+import { statusConfig, statusToneClasses } from "@/lib/appraisal-status-display";
 
 interface StatusBadgeProps {
   status: string;
   className?: string;
 }
 
-const toneClasses = statusToneClasses;
-
-const statusConfig: Record<string, { tone: StatusTone; label: string }> = {
-  ...appraisalStatusConfig,
-  draft: { tone: "neutral", label: "Draft" },
-  pending: { tone: "warning", label: "Pending" },
-  self_submitted: { tone: "warning", label: "Self Submitted" },
-  manager_in_review: { tone: "warning", label: "In Review" },
-  manager_completed: { tone: "success", label: "Manager Completed" },
-  employee_acknowledged: { tone: "success", label: "Acknowledged" },
-  hr_in_review: { tone: "warning", label: "HR Review" },
-  complete: { tone: "success", label: "Complete" },
-  closed: { tone: "neutral", label: "Closed" },
-  open: { tone: "success", label: "Open" },
-};
-
 export function StatusBadge({ status, className }: StatusBadgeProps) {
   const config = statusConfig[status] ?? {
     tone: "neutral" as const,
     label: status.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()),
   };
-  const tone = toneClasses[config.tone];
+  const tone = statusToneClasses[config.tone];
 
   return (
     <span

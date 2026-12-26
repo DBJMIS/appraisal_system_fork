@@ -19,7 +19,7 @@ const Progress = React.forwardRef<HTMLDivElement, ProgressProps>(
         aria-valuemax={max}
         aria-valuenow={value}
         className={cn(
-          "relative h-2 w-full overflow-hidden rounded-full bg-ds-border",
+          "relative h-2 w-full overflow-hidden rounded-full bg-ds-border-strong",
           className
         )}
         {...props}

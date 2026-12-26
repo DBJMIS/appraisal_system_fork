@@ -34,7 +34,7 @@ const CardTitle = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <h3
     ref={ref}
-    className={cn("text-ds-section text-ds-text-primary", className)}
+    className={cn("text-ds-group text-ds-text-primary", className)}
     {...props}
   />
 ));

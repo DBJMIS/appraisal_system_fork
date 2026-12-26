@@ -169,8 +169,8 @@ describe("Mid-Year sub-status mapping", () => {
     expect(midyearSubStatusState({ status: "CANCELLED" })).toBe("NOT_STARTED");
     expect(Object.fromEntries(Object.entries(MIDYEAR_SUB_STATUS).map(([k, v]) => [k, v.tone]))).toEqual({
       NOT_STARTED: "neutral",
-      EMPLOYEE_INPUT: "warning",
-      MANAGER_REVIEW: "progress",
+      EMPLOYEE_INPUT: "progress",
+      MANAGER_REVIEW: "warning",
       COMPLETE: "success",
     });
   });
@@ -193,16 +193,16 @@ describe("Mid-Year sub-status mapping", () => {
     expect(dot().className).toContain("bg-ds-text-muted");
   });
 
-  it("OPEN: Employee input (amber)", async () => {
+  it("OPEN: Employee input (lavender)", async () => {
     await render(subStatus({ status: "OPEN", review_mode: "FORMAL" }));
     expect(pillText()).toBe("Mid-Year · Employee input");
-    expect(dot().className).toContain("bg-ds-amber");
+    expect(dot().className).toContain("bg-ds-lavender");
   });
 
-  it("EMPLOYEE_SUBMITTED: Manager review (lavender)", async () => {
+  it("EMPLOYEE_SUBMITTED: Manager review (amber)", async () => {
     await render(subStatus({ status: "EMPLOYEE_SUBMITTED", review_mode: "FORMAL" }));
     expect(pillText()).toBe("Mid-Year · Manager review");
-    expect(dot().className).toContain("bg-ds-lavender");
+    expect(dot().className).toContain("bg-ds-amber");
   });
 
   it("COMPLETE unscored: Complete (mint) and no score request", async () => {

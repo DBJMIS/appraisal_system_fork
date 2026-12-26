@@ -101,8 +101,8 @@ export type MidyearSubStatusState = "NOT_STARTED" | "EMPLOYEE_INPUT" | "MANAGER_
 
 export const MIDYEAR_SUB_STATUS: Record<MidyearSubStatusState, { label: string; tone: StatusTone }> = {
   NOT_STARTED: { label: "Not started", tone: "neutral" },
-  EMPLOYEE_INPUT: { label: "Employee input", tone: "warning" },
-  MANAGER_REVIEW: { label: "Manager review", tone: "progress" },
+  EMPLOYEE_INPUT: { label: "Employee input", tone: "progress" },
+  MANAGER_REVIEW: { label: "Manager review", tone: "warning" },
   COMPLETE: { label: "Complete", tone: "success" },
 };
 

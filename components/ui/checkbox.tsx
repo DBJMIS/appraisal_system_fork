@@ -18,7 +18,7 @@ const Checkbox = React.forwardRef<HTMLInputElement, CheckboxProps>(
         disabled={disabled}
         onClick={() => !disabled && onCheckedChange?.(!checked)}
         className={cn(
-          "peer h-4 w-4 shrink-0 rounded-[4px] border border-ds-border-control bg-ds-background ring-offset-ds-background transition-colors duration-100 hover:border-ds-text-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ds-focus focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50",
+          "peer h-4 w-4 shrink-0 rounded-ds-badge border border-ds-border-control bg-ds-background ring-offset-ds-background transition-colors duration-100 hover:border-ds-text-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ds-focus focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50",
           checked && "border-ds-accent bg-ds-accent text-ds-on-primary hover:border-ds-accent",
           className
         )}

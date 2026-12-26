@@ -165,7 +165,7 @@ const STATUS_PILL_STYLES: Record<string, (typeof statusToneStyle)[StatusTone]> =
   DRAFT: statusToneStyle.neutral,
   PENDING_APPROVAL: statusToneStyle.warning,
   SELF_ASSESSMENT: statusToneStyle.progress,
-  SUBMITTED: statusToneStyle.success,
+  SUBMITTED: statusToneStyle.warning,
   MANAGER_REVIEW: statusToneStyle.warning,
   PENDING_SIGNOFF: statusToneStyle.warning,
   HOD_REVIEW: statusToneStyle.warning,
