@@ -13,7 +13,7 @@ interface NavItem {
   label: string;
   icon: React.ReactNode;
   exactMatch?: boolean;
-  section?: "main" | "hr" | "admin";
+  section?: "main" | "department" | "hr" | "admin";
   accent?: NavAccent;
 }
 
@@ -129,6 +129,9 @@ const navItems: NavItem[] = [
   { href: "/appraisals", label: "My Appraisals", icon: <DocumentIcon />, section: "main", accent: "coral" },
   { href: "/feedback", label: "360 Feedback", icon: <Feedback360Icon />, section: "main", accent: "lavender" },
   { href: "/development", label: "Development Profile", icon: <BoltIcon />, section: "main", exactMatch: true, accent: "mint" },
+  { href: "/history", label: "Performance History", icon: <ClipboardCheckIcon />, section: "main", exactMatch: true },
+  { href: "/department", label: "Department overview", icon: <UsersIcon />, section: "department" },
+  { href: "/hr/operations", label: "HR operations", icon: <GridIcon />, section: "hr", accent: "amber" },
   {
     href: "/admin/appraisals",
     label: "All Appraisals",
@@ -136,6 +139,8 @@ const navItems: NavItem[] = [
     section: "hr",
     accent: "coral",
   },
+  { href: "/admin/appraisals/exceptions", label: "Workflow exceptions", icon: <ClipboardCheckIcon />, section: "hr", accent: "amber" },
+  { href: "/hr/analytics", label: "Performance analytics", icon: <BoltIcon />, section: "hr", accent: "mint" },
   {
     href: "/admin/360",
     label: "All 360 Reviews",
@@ -237,7 +242,9 @@ export function Sidebar() {
   const isAdmin = roles.includes("admin");
   const [collapsed, setCollapsed] = useState(false);
 
-  const mainItems = navItems.filter((i) => i.section === "main");
+  // Head of Department is an HRMIS relationship, not a role: the page itself checks it. Supervisors and GMs see the link.
+  const mayHeadDepartment = roles.includes("manager") || roles.includes("gm");
+  const mainItems = navItems.filter((i) => i.section === "main" || (i.section === "department" && mayHeadDepartment));
   const hrItems = isHR ? navItems.filter((i) => i.section === "hr") : [];
   const adminItems = isAdmin
     ? navItems.filter((i) => i.section === "admin" && (isHR ? i.href !== "/admin" : true))
@@ -347,7 +354,9 @@ export function Sidebar() {
                 const isUsersActive =
                   item.href === "/admin/users" && pathname.startsWith("/admin/users");
                 const isAppraisalsActive =
-                  item.href === "/admin/appraisals" && pathname.startsWith("/admin/appraisals");
+                  item.href === "/admin/appraisals" &&
+                  pathname.startsWith("/admin/appraisals") &&
+                  !pathname.startsWith("/admin/appraisals/exceptions");
                 // HR Administration (href="/admin") must only be active for /admin or its settings routes, not for /admin/appraisals, /admin/360, etc.
                 const isActive =
                   item.href === "/admin"

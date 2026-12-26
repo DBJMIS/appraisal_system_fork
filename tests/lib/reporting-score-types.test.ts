@@ -11,8 +11,7 @@ vi.mock("@/lib/dynamics-org-service", () => ({
 }));
 
 import { loadOfficialScores, loadScoreStandings } from "@/lib/official-scores";
-import { getHRAnalyticsData } from "@/lib/hr-analytics-data";
-import { getHRTrendsData } from "@/lib/hr-trends-data";
+import { getHRAnalyticsReport } from "@/lib/hr-analytics-data";
 import { fetchHrDashboardStats } from "@/lib/dashboard-hr-stats";
 import { fetchManagerDashboardStats } from "@/lib/dashboard-manager-stats";
 import { getMidyearReportData, midyearCompletionState } from "@/lib/midyear-report-data";
@@ -43,6 +42,7 @@ function seed(status = "COMPLETE") {
       employee_id: `emp-${i + 1}`,
       cycle_id: "c-1",
       division_id: "d-1",
+      review_type: "annual",
       status,
       is_active: true,
       updated_at: "2026-09-01",
@@ -150,37 +150,41 @@ describe("loadOfficialScores", () => {
 });
 
 describe("final dashboards use FINAL only (migrated readers)", () => {
-  it("HR analytics: distribution, divisions and rankings", async () => {
-    seed();
-    const data = await getHRAnalyticsData();
-    expect(data.scoreDistribution).toEqual([
-      { band: "0-60", count: 0 },
-      { band: "60-70", count: 1 },
-      { band: "70-80", count: 0 },
-      { band: "80-90", count: 1 },
-      { band: "90-100", count: 1 },
+  // a-1 FINAL 85 stored "B", a-2 legacy 65 with no letter (graded E from the total), a-3 completed with no score,
+  // a-4 FINAL 92 stored "A". The stored grades of a-1 and a-4 disagree with their totals: reported as stored, flagged.
+  it("HR analytics: official grades from stored scores, missing kept apart, no rankings", async () => {
+    const db = seed();
+    const cycle = { ...db.tables.appraisal_cycles[0] } as never;
+    const report = await getHRAnalyticsReport(db as never, [cycle], cycle);
+    expect(report.summary.official.counts).toEqual({ A: 1, B: 1, C: 0, D: 0, E: 1 });
+    expect(report.summary.official.graded).toBe(3);
+    expect(report.summary.missingScore).toBe(1);
+    expect(report.summary.missingScoreIds).toEqual(["a-3"]);
+    expect(report.summary.derivedGrades).toBe(1);
+    expect(report.summary.gradeMismatches).toEqual(["a-1", "a-4"]);
+    expect(report.divisions).toEqual([
+      expect.objectContaining({ divisionId: "d-1", name: "Finance", counted: 4, completed: 4, official: { A: 1, B: 1, C: 0, D: 0, E: 1 }, missingScore: 1 }),
     ]);
-    expect(data.scoreDistribution.reduce((n, b) => n + b.count, 0)).toBe(3);
-    expect(data.divisionPerformance).toEqual([{ divisionId: "d-1", divisionName: "Finance", avgScore: 80.7, count: 3 }]);
-    expect(data.topPerformers.map((r) => r.totalScore)).toEqual([92, 85, 65]);
+    expect(report).not.toHaveProperty("topPerformers");
+    expect(report).not.toHaveProperty("improvementCandidates");
   });
 
-  it("HR trends: cycle and division averages", async () => {
-    seed();
-    const data = await getHRTrendsData();
-    expect(data.employeeScoreTrend).toEqual([
-      { cycleId: "c-1", cycleName: "FY 2026", endDate: "2027-03-31", avgScore: 80.7, appraisalCount: 4 },
-    ]);
-    expect(data.divisionPerformanceTrend).toEqual([
-      expect.objectContaining({ divisionId: "d-1", avgScore: 80.7, count: 3 }),
+  it("HR analytics trend: one point per cycle from that cycle's own appraisals", async () => {
+    const db = seed();
+    const cycle = { ...db.tables.appraisal_cycles[0] } as never;
+    const report = await getHRAnalyticsReport(db as never, [cycle], cycle);
+    expect(report.trend).toEqual([
+      expect.objectContaining({ cycleId: "c-1", cycleName: "FY 2026", counted: 4, completed: 4, missingScore: 1 }),
     ]);
   });
 
-  it("HR dashboard: distribution, mean and division breakdown", async () => {
+  it("HR dashboard: one cycle, grade distribution, mean and division breakdown", async () => {
     seed("COMPLETE");
     const stats = await fetchHrDashboardStats();
-    const counted = Object.fromEntries(stats.score_distribution.filter((b) => b.count > 0).map((b) => [b.label, b.count]));
-    expect(counted).toEqual({ "60": 1, "80": 1, "90+": 1 });
+    expect(stats.cycle_id).toBe("c-1");
+    expect(Object.fromEntries(stats.score_distribution.map((b) => [b.grade, b.count]))).toEqual({ A: 1, B: 1, C: 0, D: 0, E: 1 });
+    expect(stats.missing_score_count).toBe(1);
+    expect(stats.provisional_count).toBe(0);
     expect(stats.mean_score).toBe(80.7);
     expect(stats.division_breakdown).toEqual([expect.objectContaining({ division: "Finance", employees: 4, avgScore: 80.7 })]);
   });

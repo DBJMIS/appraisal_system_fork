@@ -67,11 +67,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       return NextResponse.json({ error: result.error, code: result.code }, { status: transitionHttpStatus(result.code) });
     }
 
-    await notifyAppraisalParties(appraisal, {
-      type: "appraisal.cancelled",
-      title: "Appraisal cancelled",
-      body: `HR cancelled this appraisal. Reason: ${reason}`,
-    });
+    await notifyAppraisalParties(
+      appraisal,
+      { event: "CANCELLED", title: "Appraisal cancelled", body: `HR cancelled this appraisal. Reason: ${reason}` },
+      supabase
+    );
     return NextResponse.json({ success: true, status: "CANCELLED" });
   } catch (err) {
     console.error("[cancel]", err instanceof Error ? err.message : err);

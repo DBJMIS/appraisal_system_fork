@@ -268,6 +268,40 @@ export async function getDepartmentHeadFromDepartmentTable(employeeSystemUserId:
   return data.value?.[0] ?? null;
 }
 
+/**
+ * Everyone whose HOD (as resolved by getDepartmentHeadSystemUserId) is this system user: the employees of the
+ * departments whose department manager is that user's employee record. Inactive employees are included so a
+ * leaver's appraisal stays visible. The head is included if they belong to their own department.
+ */
+export async function getDepartmentStaffHeadedBy(
+  headSystemUserId: string
+): Promise<{ departmentIds: string[]; staff: Xrm1Employee[] }> {
+  const head = await getEmployeeBySystemUserId(headSystemUserId);
+  if (!head?.xrm1_employeeid) return { departmentIds: [], staff: [] };
+  const client = await createDataverseApiClient();
+  const deptFilter = `_xrm1_department_manager_employee_id_value eq ${guidFilter(head.xrm1_employeeid)}`;
+  const { data: depts } = await client.get<{ value?: Xrm1Department[] }>(
+    `/${XRM_DEPARTMENTS_ENTITY}?$filter=${encodeURIComponent(deptFilter)}&$select=${encodeURIComponent(DEPARTMENT_SELECT)}`
+  );
+  const departmentIds = [...new Set((depts?.value ?? []).map((d) => guidFilter(d.xrm1_departmentid)).filter(Boolean))];
+  const staff: Xrm1Employee[] = [];
+  const CHUNK = 20;
+  for (let i = 0; i < departmentIds.length; i += CHUNK) {
+    const filter = departmentIds
+      .slice(i, i + CHUNK)
+      .map((id) => `_xrm1_employee_department_id_value eq ${id}`)
+      .join(" or ");
+    let nextUrl: string | null = `/${XRM_EMPLOYEES_ENTITY}?$filter=${encodeURIComponent(filter)}&$select=${encodeURIComponent(SELECT_FIELDS)}`;
+    while (nextUrl) {
+      const res = await client.get<{ value?: Xrm1Employee[]; "@odata.nextLink"?: string }>(nextUrl);
+      const data = res.data as { value?: Xrm1Employee[]; "@odata.nextLink"?: string } | undefined;
+      staff.push(...(data?.value ?? []));
+      nextUrl = data?.["@odata.nextLink"] ?? null;
+    }
+  }
+  return { departmentIds, staff };
+}
+
 /** Get the division/department head for a division (xrm1_employee record). */
 export async function getDivisionHead(divisionId: string): Promise<Xrm1Employee | null> {
   const client = await createDataverseApiClient();

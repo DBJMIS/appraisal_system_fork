@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   createClient: vi.fn(),
   notify: vi.fn(),
   sendEmail: vi.fn(),
+  sendEmailViaGraph: vi.fn(),
   sendSubmitted: vi.fn(),
   sendReviewed: vi.fn(),
 }));
@@ -24,7 +25,8 @@ vi.mock("@/lib/appraisal-manager-access", async (orig) => ({
   })),
 }));
 vi.mock("@/lib/appraisal-test-bypass", () => ({ allowAppraisalTestBypass: () => false }));
-vi.mock("@/lib/notifications/create", () => ({ createNotificationForEmployeeId: mocks.notify }));
+vi.mock("@/lib/notifications/create", () => ({ createNotificationForEmployeeId: mocks.notify, createNotification: mocks.notify }));
+vi.mock("@/lib/email", () => ({ sendEmailViaGraph: mocks.sendEmailViaGraph }));
 vi.mock("@/lib/notifications", () => ({
   sendEmail: mocks.sendEmail,
   sendCheckInSubmittedToManager: mocks.sendSubmitted,
@@ -88,11 +90,14 @@ function seed({ midyear = true, windowStart = "2026-06-01", dueDate = "2026-06-3
       appraisal_audit: [],
       appraisal_score_snapshots: [],
       midyear_window_notices: [],
+      appraisal_notification_deliveries: [],
+      appraisal_timeline: [],
       app_users: [],
     },
     {
       appraisal_score_snapshots: [["appraisal_id", "score_type"]],
       midyear_window_notices: [["appraisal_id", "recipient_employee_id"]],
+      appraisal_notification_deliveries: [["appraisal_id", "recipient_employee_id", "reminder_key"]],
     }
   );
   mocks.createClient.mockReturnValue(db);
@@ -110,7 +115,12 @@ const create = (body: Record<string, unknown>) => POST(json(body), { params: Pro
 const patch = (checkinId: string, body: Record<string, unknown>) =>
   PATCH(json(body), { params: Promise.resolve({ id: APPRAISAL_ID, checkinId }) });
 const compIds = () => db.tables.check_in_competency_ratings.map((r) => r.id as string);
-const emails = () => mocks.sendEmail.mock.calls.map((c) => c[0] as { to: string; subject: string; bodyText: string });
+// Formal Mid-Year emails go through the delivery ledger and Microsoft Graph (lib/notify/dispatch.ts).
+const emails = () =>
+  mocks.sendEmailViaGraph.mock.calls.map((c) => {
+    const m = c[0] as { to: string; subject: string; textContent: string };
+    return { to: m.to, subject: m.subject, bodyText: m.textContent };
+  });
 const inApp = () => mocks.notify.mock.calls.map((c) => ({ employeeId: c[0] as string, ...(c[1] as { title: string; body: string; metadata: Record<string, unknown> }) }));
 
 async function createFormal() {
@@ -140,6 +150,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.notify.mockResolvedValue(undefined);
   mocks.sendEmail.mockResolvedValue(undefined);
+  mocks.sendEmailViaGraph.mockResolvedValue({ success: true });
   mocks.sendSubmitted.mockResolvedValue(undefined);
   mocks.sendReviewed.mockResolvedValue(undefined);
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://supabase.test");
@@ -186,6 +197,15 @@ describe("window-open notice", () => {
     expect(emails()[0].bodyText).toContain("https://appraisals.example.test/appraisals/a-1");
     expect(inApp()).toHaveLength(1);
     expect(inApp()[0]).toMatchObject({ employeeId: "mgr-1", metadata: { kind: "midyear_window_open", appraisal_id: APPRAISAL_ID } });
+    expect(db.tables.appraisal_notification_deliveries).toEqual([
+      expect.objectContaining({
+        recipient_employee_id: "mgr-1",
+        recipient_role: "manager",
+        notification_kind: "EVENT_MIDYEAR_WINDOW_OPEN",
+        reminder_key: `MIDYEAR_WINDOW_OPEN:W:${APPRAISAL_ID}:mgr-1`,
+        status: "SENT",
+      }),
+    ]);
   });
 
   it("does not send when a concurrent run already claimed the notice", async () => {
@@ -307,11 +327,16 @@ describe("formal review notifications", () => {
 
   it("a failing email does not block the lifecycle", async () => {
     seed();
-    mocks.sendEmail.mockRejectedValue(new Error("Graph down"));
+    mocks.sendEmailViaGraph.mockRejectedValue(new Error("Graph down"));
     mocks.notify.mockRejectedValue(new Error("db down"));
     const id = await createFormal();
     await employeeSubmit(id);
     expect(db.tables.check_ins.find((c) => c.id === id)!.status).toBe("EMPLOYEE_SUBMITTED");
+    // the failed sends stay in the ledger, visible and due for retry by the reminder job
+    expect(db.tables.appraisal_notification_deliveries.map((d) => [d.notification_kind, d.status])).toEqual([
+      ["EVENT_MIDYEAR_READY", "FAILED"],
+      ["EVENT_MIDYEAR_SUBMITTED", "FAILED"],
+    ]);
   });
 });
 

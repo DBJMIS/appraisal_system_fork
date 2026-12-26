@@ -4,19 +4,13 @@
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { sendEmail } from "@/lib/notifications";
-import { createNotificationForEmployeeId } from "@/lib/notifications/create";
+import { dispatchWorkflowEvent } from "@/lib/notify/dispatch";
+import type { WorkflowEvent } from "@/lib/notify/matrix";
 import { LOCKED_CYCLE_STATUSES, fiscalYearLabel, formatMidyearDate } from "@/lib/midyear-config";
 import { midyearMessages, type MidyearMessage } from "@/lib/midyear-messages";
 
 export { midyearMessages };
 export type { MidyearMessage, MidyearNoticeKind } from "@/lib/midyear-messages";
-
-function portalUrl(appraisalId: string): string {
-  const base = (process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "");
-  const path = `/appraisals/${appraisalId}`;
-  return base ? `${base}${path}` : path;
-}
 
 interface AppraisalParties {
   employee_id: string;
@@ -66,51 +60,59 @@ async function loadContext(supabase: SupabaseClient, appraisal: AppraisalParties
   };
 }
 
-/** In-app + email to one party. Each channel is independent and non-blocking. */
+const MIDYEAR_EVENTS: Record<MidyearMessage["kind"], WorkflowEvent> = {
+  midyear_window_open: "MIDYEAR_WINDOW_OPEN",
+  midyear_ready: "MIDYEAR_READY",
+  midyear_submitted: "MIDYEAR_SUBMITTED",
+  midyear_completed: "MIDYEAR_COMPLETED",
+  midyear_reopened: "MIDYEAR_REOPENED",
+  midyear_revision_completed: "MIDYEAR_REVISION_COMPLETED",
+};
+
+/**
+ * In-app + email to one party through the workflow dispatcher: one notification per party per event reference, the
+ * email recorded in the delivery ledger and retried if it fails. Never throws.
+ */
 async function deliver(
+  supabase: SupabaseClient,
+  appraisal: AppraisalParties & { id: string },
   to: Party,
+  role: "employee" | "manager",
   message: MidyearMessage,
-  meta: { appraisalId: string; checkInId?: string | null; greeting?: boolean }
+  meta: { checkInId?: string | null; ref: string }
 ): Promise<void> {
-  try {
-    await createNotificationForEmployeeId(to.employeeId, {
-      type:
-        message.kind === "midyear_submitted"
-          ? "checkin.completed"
-          : message.kind === "midyear_completed" || message.kind === "midyear_revision_completed"
-            ? "system.announcement"
-            : "checkin.requested",
-      title: message.title,
-      body: message.body,
-      link: `/appraisals/${meta.appraisalId}`,
-      metadata: { appraisal_id: meta.appraisalId, check_in_id: meta.checkInId ?? null, kind: message.kind },
-    });
-  } catch (err) {
-    console.error("[midyear-notifications] in-app notification failed:", err);
-  }
-  if (!to.email) return;
-  try {
-    await sendEmail({
-      to: to.email,
-      subject: message.subject,
-      bodyText: [
-        ...(meta.greeting === false ? [] : [`Hello ${to.name},`]),
-        message.body,
-        `Open the appraisal portal: ${portalUrl(meta.appraisalId)}`,
-      ].join("\n\n"),
-    });
-  } catch (err) {
-    console.error("[midyear-notifications] email failed:", err);
-  }
+  await dispatchWorkflowEvent(supabase, MIDYEAR_EVENTS[message.kind], {
+    appraisal,
+    inApp: [to.employeeId],
+    email: [{ employeeId: to.employeeId, role }],
+    ref: meta.ref,
+    title: message.title,
+    body: message.body,
+    type:
+      message.kind === "midyear_submitted"
+        ? "checkin.completed"
+        : message.kind === "midyear_completed" || message.kind === "midyear_revision_completed"
+          ? "system.announcement"
+          : "checkin.requested",
+    metadata: { check_in_id: meta.checkInId ?? null, kind: message.kind },
+  });
 }
 
+/** Reopening and revision can repeat for one check-in; each occurrence is its own event. */
+const occurrence = () => new Date().toISOString().slice(0, 19);
+
 type NotifyParams = { appraisalId: string; checkInId: string; appraisal: AppraisalParties };
+
+const target = (p: NotifyParams) => ({ ...p.appraisal, id: p.appraisalId });
 
 /** Manager initiated the formal review → employee. */
 export async function notifyMidyearReady(supabase: SupabaseClient, p: NotifyParams): Promise<void> {
   try {
     const ctx = await loadContext(supabase, p.appraisal);
-    await deliver(ctx.employee, midyearMessages.ready({ fiscalYear: ctx.fiscalYear }), p);
+    await deliver(supabase, target(p), ctx.employee, "employee", midyearMessages.ready({ fiscalYear: ctx.fiscalYear }), {
+      checkInId: p.checkInId,
+      ref: `M:${p.checkInId}:ready`,
+    });
   } catch (err) {
     console.error("[midyear-notifications] ready notice failed:", err);
   }
@@ -121,7 +123,14 @@ export async function notifyMidyearSubmitted(supabase: SupabaseClient, p: Notify
   try {
     const ctx = await loadContext(supabase, p.appraisal);
     if (!ctx.manager) return;
-    await deliver(ctx.manager, midyearMessages.submitted({ fiscalYear: ctx.fiscalYear, employeeName: ctx.employee.name }), p);
+    await deliver(
+      supabase,
+      target(p),
+      ctx.manager,
+      "manager",
+      midyearMessages.submitted({ fiscalYear: ctx.fiscalYear, employeeName: ctx.employee.name }),
+      { checkInId: p.checkInId, ref: `M:${p.checkInId}:submitted` }
+    );
   } catch (err) {
     console.error("[midyear-notifications] submitted notice failed:", err);
   }
@@ -131,19 +140,23 @@ export async function notifyMidyearSubmitted(supabase: SupabaseClient, p: Notify
 export async function notifyMidyearCompleted(supabase: SupabaseClient, p: NotifyParams): Promise<void> {
   try {
     const ctx = await loadContext(supabase, p.appraisal);
-    await deliver(ctx.employee, midyearMessages.completed({ fiscalYear: ctx.fiscalYear }), p);
+    await deliver(supabase, target(p), ctx.employee, "employee", midyearMessages.completed({ fiscalYear: ctx.fiscalYear }), {
+      checkInId: p.checkInId,
+      ref: `M:${p.checkInId}:completed`,
+    });
   } catch (err) {
     console.error("[midyear-notifications] completed notice failed:", err);
   }
 }
 
-/** Completed review reopened for revision → manager and employee, with the reason. */
+/** Completed review reopened for revision → manager and employee. The reason is shown in-app only. */
 export async function notifyMidyearReopened(supabase: SupabaseClient, p: NotifyParams & { reason: string }): Promise<void> {
   try {
     const ctx = await loadContext(supabase, p.appraisal);
     const base = { fiscalYear: ctx.fiscalYear, reason: p.reason, employeeName: ctx.employee.name };
-    if (ctx.manager) await deliver(ctx.manager, midyearMessages.reopened({ ...base, audience: "manager" }), p);
-    await deliver(ctx.employee, midyearMessages.reopened({ ...base, audience: "employee" }), p);
+    const meta = { checkInId: p.checkInId, ref: `M:${p.checkInId}:reopened:${occurrence()}` };
+    if (ctx.manager) await deliver(supabase, target(p), ctx.manager, "manager", midyearMessages.reopened({ ...base, audience: "manager" }), meta);
+    await deliver(supabase, target(p), ctx.employee, "employee", midyearMessages.reopened({ ...base, audience: "employee" }), meta);
   } catch (err) {
     console.error("[midyear-notifications] reopened notice failed:", err);
   }
@@ -153,7 +166,10 @@ export async function notifyMidyearReopened(supabase: SupabaseClient, p: NotifyP
 export async function notifyMidyearRevisionCompleted(supabase: SupabaseClient, p: NotifyParams): Promise<void> {
   try {
     const ctx = await loadContext(supabase, p.appraisal);
-    await deliver(ctx.employee, midyearMessages.revisionCompleted({ fiscalYear: ctx.fiscalYear }), p);
+    await deliver(supabase, target(p), ctx.employee, "employee", midyearMessages.revisionCompleted({ fiscalYear: ctx.fiscalYear }), {
+      checkInId: p.checkInId,
+      ref: `M:${p.checkInId}:revised:${occurrence()}`,
+    });
   } catch (err) {
     console.error("[midyear-notifications] revision completed notice failed:", err);
   }
@@ -252,9 +268,12 @@ export async function sendMidyearWindowNotices(
       const ctx = await loadContext(supabase, a);
       if (ctx.manager) {
         await deliver(
+          supabase,
+          a,
           ctx.manager,
+          "manager",
           midyearMessages.windowOpen({ fiscalYear: ctx.fiscalYear, employeeName: ctx.employee.name, dueDate: ctx.dueDate }),
-          { appraisalId: a.id }
+          { ref: `W:${a.id}:${recipient}` }
         );
       }
       summary.sent++;

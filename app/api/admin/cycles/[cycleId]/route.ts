@@ -8,6 +8,7 @@ import {
   resolveMidyearChange,
   type MidyearCycleFields,
 } from "@/lib/midyear-config";
+import { cycleStatusChangeError } from "@/lib/cycle-lifecycle";
 import {
   changedCycleReminderFields,
   hasCycleReminderFields,
@@ -75,7 +76,7 @@ export async function PATCH(
     if (status) update.status = status;
 
     let reminderUpdate: CycleReminderFields = {};
-    if (changesMidyear || sendsReminders) {
+    if (status || changesMidyear || sendsReminders) {
       const { data: cycle, error: cycleErr } = await supabase
         .from("appraisal_cycles")
         .select("*")
@@ -86,6 +87,13 @@ export async function PATCH(
       }
       if (!cycle) {
         return NextResponse.json({ error: "Cycle not found" }, { status: 404 });
+      }
+      if (status) {
+        const refused = cycleStatusChangeError(cycle.status, status);
+        if (refused) return NextResponse.json({ error: refused }, { status: 409 });
+        if (status === "open") {
+          return NextResponse.json({ error: "Open a draft cycle with the Open action, which also creates its appraisals." }, { status: 409 });
+        }
       }
       const locked = LOCKED_CYCLE_STATUSES.includes(String(cycle.status));
       if (changesMidyear) {

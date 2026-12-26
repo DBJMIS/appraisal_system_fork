@@ -57,7 +57,6 @@ export function CyclesTab() {
             <th style={thStyle}>Start</th>
             <th style={thStyle}>End</th>
             <th style={thStyle}>Status</th>
-            <th style={thStyle}>Phase</th>
             <th style={thStyle}>Mid-Year</th>
             <th style={{ ...thStyle, width: "260px" }}>Actions</th>
           </tr>
@@ -71,34 +70,6 @@ export function CyclesTab() {
               <td style={tdStyle}>{c.start_date}</td>
               <td style={tdStyle}>{c.end_date}</td>
               <td style={tdStyle}><StatusBadge status={c.status} /></td>
-              <td style={tdStyle}>
-                <span
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: "5px",
-                    padding: "3px 10px",
-                    borderRadius: "4px",
-                    fontSize: "11.5px",
-                    fontWeight: 600,
-                    background: c.phase === "planning" ? "#f3f3f3" : c.phase === "assessment" ? "#ecfdf5" : "#f3f3f3",
-                    color: c.phase === "planning" ? "#3d5a78" : c.phase === "assessment" ? "#2e7d4f" : "#646f79",
-                    border: `1px solid ${c.phase === "planning" ? "#d0d4d8" : c.phase === "assessment" ? "#bbf0d9" : "#e7e7e7"}`,
-                    textTransform: "capitalize",
-                  }}
-                >
-                  <span
-                    style={{
-                      width: "5px",
-                      height: "5px",
-                      borderRadius: "50%",
-                      background: c.phase === "planning" ? "#0d0e10" : c.phase === "assessment" ? "#2e7d4f" : "#646f79",
-                      display: "inline-block",
-                    }}
-                  />
-                  {c.phase || "—"}
-                </span>
-              </td>
               <td style={tdStyle}>
                 {(() => {
                   const midyear = cycleMidyearStatus(c);

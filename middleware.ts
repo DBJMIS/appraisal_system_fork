@@ -20,8 +20,8 @@ export async function middleware(req: NextRequest) {
   const isAuthRoute = pathname.startsWith("/api/auth") || pathname === "/login";
   const isWebhookRoute = pathname.startsWith("/api/webhooks/adobe-sign");
   const isPublic = pathname.startsWith("/_next") || pathname.startsWith("/favicon") || isStaticAsset(pathname);
-  // Vercel Cron has no session; the route itself requires CRON_SECRET (or an HR/Admin session for manual POST).
-  const isScheduledJobRoute = pathname === "/api/cron/appraisal-reminders";
+  // Vercel Cron has no session; each route itself requires CRON_SECRET (or an HR/Admin session for manual POST).
+  const isScheduledJobRoute = pathname === "/api/cron/appraisal-reminders" || pathname === "/api/cron/employee-sync";
 
   if (isAuthRoute || isWebhookRoute || isPublic || isScheduledJobRoute) {
     return NextResponse.next();

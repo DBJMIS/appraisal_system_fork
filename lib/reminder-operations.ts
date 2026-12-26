@@ -11,7 +11,15 @@
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { EMAIL_TEMPLATES, renderEmail } from "@/lib/email-templates";
+import {
+  EMAIL_TEMPLATES,
+  EVENT_EMAIL_KINDS,
+  EVENT_EMAIL_TEMPLATES,
+  isEventEmailKind,
+  renderEmail,
+  renderEventEmail,
+  type EventEmailKind,
+} from "@/lib/email-templates";
 import { loadEmailContext } from "@/lib/email-context";
 import { statusConfig } from "@/lib/appraisal-status-display";
 import { formatMidyearDate } from "@/lib/midyear-config";
@@ -28,6 +36,7 @@ import { REMINDER_KINDS, isReminderKind, reminderSkipReason, type ReminderKind }
 import {
   DELIVERY_COLUMNS,
   deliverReminder,
+  eventSkipReason,
   loadCurrentState,
   loadEmployeeNames,
   loadPlanningData,
@@ -63,14 +72,14 @@ type Parsed<T> = { ok: true; value: T } | { ok: false; error: string };
 
 const ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-const RECIPIENT_ROLES = ["employee", "manager"] as const;
+const RECIPIENT_ROLES = ["employee", "manager", "signer", "hr"] as const;
 type RecipientRole = (typeof RECIPIENT_ROLES)[number];
 
 export interface DeliveryFilters {
   /** undefined = current cycle, null = all cycles. */
   cycleId: string | null | undefined;
   status: DeliveryStatus | null;
-  kind: ReminderKind | null;
+  kind: ReminderKind | EventEmailKind | null;
   role: RecipientRole | null;
   q: string | null;
   from: string | null;
@@ -111,7 +120,7 @@ export function parseDeliveryFilters(params: URLSearchParams): Parsed<DeliveryFi
   const rawStatus = params.get("status");
   if (rawStatus && !isDeliveryStatus(rawStatus)) return { ok: false, error: "Invalid status." };
   const rawKind = params.get("kind");
-  if (rawKind && !isReminderKind(rawKind)) return { ok: false, error: "Invalid reminder type." };
+  if (rawKind && !isReminderKind(rawKind) && !isEventEmailKind(rawKind)) return { ok: false, error: "Invalid reminder type." };
   const rawRole = params.get("role");
   if (rawRole && !(RECIPIENT_ROLES as readonly string[]).includes(rawRole)) return { ok: false, error: "Invalid recipient role." };
 
@@ -130,7 +139,7 @@ export function parseDeliveryFilters(params: URLSearchParams): Parsed<DeliveryFi
     value: {
       cycleId,
       status: (rawStatus as DeliveryStatus) || null,
-      kind: (rawKind as ReminderKind) || null,
+      kind: (rawKind as ReminderKind | EventEmailKind) || null,
       role: (rawRole as RecipientRole) || null,
       q,
       from: from.value,
@@ -147,7 +156,7 @@ const localDayStartUtc = (isoDate: string) =>
 interface ResolvedFilters {
   cycleId: string | null;
   status: DeliveryStatus | null;
-  kind: ReminderKind | null;
+  kind: ReminderKind | EventEmailKind | null;
   role: RecipientRole | null;
   appraisalIds: string[] | null;
   fromTs: string | null;
@@ -174,7 +183,8 @@ const chunks = <T,>(items: T[], size = IN_CHUNK): T[][] => {
   return out;
 };
 
-const kindLabel = (kind: string) => (isReminderKind(kind) ? EMAIL_TEMPLATES[kind].label : "Reminder");
+const kindLabel = (kind: string) =>
+  isReminderKind(kind) ? EMAIL_TEMPLATES[kind].label : isEventEmailKind(kind) ? EVENT_EMAIL_TEMPLATES[kind].label : "Reminder";
 const statusDisplay = (status: string) =>
   isDeliveryStatus(status) ? DELIVERY_STATUS_DISPLAY[status] : { label: status, tone: "muted" as const };
 
@@ -279,7 +289,7 @@ export interface DeliveryListResult {
   metrics: DeliveryMetrics;
   cycles: CycleOption[];
   cycleId: string | null;
-  reminderKinds: { kind: ReminderKind; label: string }[];
+  reminderKinds: { kind: ReminderKind | EventEmailKind; label: string }[];
 }
 
 const emptyMetrics = (): DeliveryMetrics => ({ sent: 0, failed: 0, pending: 0, sending: 0, skipped: 0, successRate: null });
@@ -292,7 +302,10 @@ export async function listReminderDeliveries(supabase: SupabaseClient, filters: 
     pageSize: filters.pageSize,
     cycles,
     cycleId,
-    reminderKinds: REMINDER_KINDS.map((kind) => ({ kind, label: EMAIL_TEMPLATES[kind].label })),
+    reminderKinds: [
+      ...REMINDER_KINDS.map((kind) => ({ kind, label: EMAIL_TEMPLATES[kind].label })),
+      ...EVENT_EMAIL_KINDS.map((kind) => ({ kind, label: EVENT_EMAIL_TEMPLATES[kind].label })),
+    ],
   };
 
   const appraisalIds = filters.q ? await searchAppraisalIds(supabase, filters.q, cycleId) : null;
@@ -437,7 +450,17 @@ async function loadDetailRow(supabase: SupabaseClient, id: string): Promise<Deta
 }
 
 /** Null when the reminder would still be sent now; otherwise the machine-safe skip code. */
-async function currentSkipCode(supabase: SupabaseClient, row: Pick<DetailRow, "appraisal_id" | "notification_kind" | "recipient_employee_id" | "due_date">, today: string) {
+async function currentSkipCode(
+  supabase: SupabaseClient,
+  row: Pick<DetailRow, "appraisal_id" | "notification_kind" | "recipient_employee_id" | "recipient_role" | "due_date">,
+  today: string
+) {
+  if (isEventEmailKind(row.notification_kind)) {
+    const loaded = await loadEmailContext(supabase, row.appraisal_id, row.notification_kind);
+    if (!loaded.ok) return loaded.reason === "NOT_FOUND" ? "APPRAISAL_NOT_FOUND" : null;
+    const recipient = await resolveRecipientEmail(supabase, row.recipient_employee_id);
+    return eventSkipReason(row.notification_kind, row, loaded) ?? (recipient.active ? null : "RECIPIENT_INACTIVE");
+  }
   if (!isReminderKind(row.notification_kind)) return "UNSUPPORTED_KIND";
   const current = await loadCurrentState(supabase, row.appraisal_id, today);
   if (!current) return "APPRAISAL_NOT_FOUND";
@@ -534,7 +557,9 @@ export async function previewDelivery(supabase: SupabaseClient, id: string, now:
   const row = await loadDetailRow(supabase, id);
   if (!row) return { ok: false, status: 404, code: "NOT_FOUND", error: "Reminder not found." };
   const kind = row.notification_kind;
-  if (!isReminderKind(kind)) return { ok: false, status: 422, code: "UNSUPPORTED_KIND", error: "This reminder type can no longer be previewed." };
+  if (!isReminderKind(kind) && !isEventEmailKind(kind)) {
+    return { ok: false, status: 422, code: "UNSUPPORTED_KIND", error: "This reminder type can no longer be previewed." };
+  }
 
   const loaded = await loadEmailContext(supabase, row.appraisal_id, kind);
   if (!loaded.ok) {
@@ -543,7 +568,13 @@ export async function previewDelivery(supabase: SupabaseClient, id: string, now:
       : { ok: false, status: 500, code: "DB_ERROR", error: "Could not load the appraisal." };
   }
   const skipCode = await currentSkipCode(supabase, row, reminderToday(now));
-  const email = renderEmail(kind, { ...loaded.context, isOverdue: (row.offset_days ?? 0) > 0 });
+  const email = isEventEmailKind(kind)
+    ? renderEventEmail(kind, {
+        ...loaded.context,
+        recipientName: (await resolveRecipientEmail(supabase, row.recipient_employee_id)).name,
+        audience: row.recipient_role === "manager" ? "manager" : "employee",
+      })
+    : renderEmail(kind, { ...loaded.context, isOverdue: (row.offset_days ?? 0) > 0 });
   return {
     ok: true,
     subject: email.subject,

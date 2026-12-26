@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentUser } from "@/lib/auth";
 import { sendMidyearWindowNotices } from "@/lib/midyear-notifications";
+import { cronAuth } from "@/lib/cron-auth";
+import { reminderToday } from "@/lib/appraisal-reminder-policy";
 
 function hasHrOrAdminRole(roles: string[] | undefined): boolean {
   if (!Array.isArray(roles)) return false;
@@ -18,9 +20,9 @@ function hasHrOrAdminRole(roles: string[] | undefined): boolean {
  * Body (optional): { cycle_id }
  */
 export async function POST(req: NextRequest) {
-  const cronSecret = req.headers.get("x-cron-secret");
-  const isCron = !!process.env.CRON_SECRET && cronSecret === process.env.CRON_SECRET;
-  if (!isCron) {
+  const cron = cronAuth(req);
+  if (cron === "invalid") return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (cron === "absent") {
     const user = await getCurrentUser();
     if (!hasHrOrAdminRole(user?.roles)) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -32,7 +34,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const summary = await sendMidyearWindowNotices(createClient(), {
-      today: new Date().toISOString().slice(0, 10),
+      today: reminderToday(new Date()),
       cycleId,
     });
     return NextResponse.json({ success: true, ...summary });

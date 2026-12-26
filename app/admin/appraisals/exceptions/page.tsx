@@ -1,64 +1,70 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
-import { getCurrentUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { resolveAppraisalTargets } from "@/lib/appraisal-generator";
 import { statusLabel } from "@/lib/appraisal-access";
+import { reminderToday } from "@/lib/appraisal-reminder-policy";
 import {
-  loadWorkflowExceptions,
-  WORKFLOW_EXCEPTION_OWNER,
-  WORKFLOW_EXCEPTION_RECOVERY,
-  type WorkflowException,
-  type WorkflowExceptionKind,
-} from "@/lib/workflow-exceptions";
+  countByCategory,
+  EXCEPTION_CATEGORIES,
+  EXCEPTION_KINDS,
+  filterExceptions,
+  HR_LABELS,
+  loadOperationalExceptions,
+  MIS_LABELS,
+  parseExceptionFilters,
+  type ExceptionCategory,
+  type OperationalException,
+} from "@/lib/operational-exceptions";
+import { requireAppraisalReportViewer } from "@/lib/reporting/access";
+import { isOpenCycle, loadReportingCycles, pickReportingCycle } from "@/lib/reporting/cycles";
+import { CycleChoiceNote, CyclePicker } from "@/components/reporting/CyclePicker";
 
-const KIND_LABELS: Record<WorkflowExceptionKind, string> = {
-  NO_SUPERVISOR: "No supervisor",
-  SUPERVISOR_DIFFERS_FROM_HRMIS: "Supervisor differs from HRMIS",
-  INACTIVE_EMPLOYEE_OPEN_APPRAISAL: "Inactive employee with an open appraisal",
-  NO_TECHNICAL_COMPETENCIES: "No technical competencies (scored Mid-Year cycle)",
-  ANNUAL_SCORE_NO_TECHNICAL: "No technical competencies (annual score cannot be calculated)",
-  MIDYEAR_WITHOUT_TECHNICAL: "Scored Mid-Year Review without technical competencies",
-  AGREEMENT_OPEN_OUTSIDE_SIGNOFF: "E-signature open outside Pending Sign-off",
-  AGREEMENT_OPEN_TOO_LONG: "E-signature open for more than 14 days",
-};
+interface PageProps {
+  searchParams: Promise<Record<string, string | undefined>>;
+}
 
 const th = "border-b border-ds-border bg-ds-surface px-3 py-2 text-left text-xs font-medium text-ds-text-secondary";
-const td = "border-b border-ds-border px-3 py-2 text-[13px]";
+const td = "border-b border-ds-border px-3 py-2 align-top text-[13px]";
+const select = "flex h-9 rounded-md border border-input bg-background px-3 py-2 text-sm";
 
-/** HR: appraisals that need a manual decision. Read-only; every fix is made from the appraisal itself. */
-export default async function WorkflowExceptionsPage() {
-  const user = await getCurrentUser();
-  if (!user?.roles?.includes("hr")) redirect("/dashboard");
-
+/** HR: everything in one cycle that needs a manual decision. Read-only; every fix is made from the record itself. */
+export default async function WorkflowExceptionsPage({ searchParams }: PageProps) {
+  await requireAppraisalReportViewer();
+  const params = await searchParams;
   const supabase = createClient();
-  const { data: cycle } = await supabase
-    .from("appraisal_cycles")
-    .select("id, name")
-    .eq("status", "open")
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  const cycles = await loadReportingCycles(supabase);
+  const choice = pickReportingCycle(cycles, params.cycle);
+  const filters = parseExceptionFilters(params);
 
   let hrmisNote: string | null = null;
   let hrmisSupervisor: Map<string, string | null> | null = null;
-  try {
-    const { targets } = await resolveAppraisalTargets(supabase);
-    hrmisSupervisor = new Map(targets.map((t) => [t.employee_id, t.manager_employee_id]));
-  } catch (err) {
-    console.error("[workflow-exceptions] HRMIS unavailable", err instanceof Error ? err.message : err);
-    hrmisNote = "HRMIS could not be read, so supervisors were not compared with HRMIS.";
+  if (isOpenCycle(choice.cycle)) {
+    try {
+      const { targets } = await resolveAppraisalTargets(supabase);
+      hrmisSupervisor = new Map(targets.map((t) => [t.employee_id, t.manager_employee_id]));
+    } catch (err) {
+      console.error("[workflow-exceptions] HRMIS unavailable", err instanceof Error ? err.message : err);
+      hrmisNote = "HRMIS could not be read, so supervisors were not compared with HRMIS.";
+    }
   }
 
-  let rows: WorkflowException[] = [];
+  let rows: OperationalException[] = [];
+  let notes: string[] = [];
   let loadError: string | null = null;
   const names = new Map<string, string>();
-  if (cycle?.id) {
+  if (choice.cycle) {
     try {
-      rows = await loadWorkflowExceptions(supabase, cycle.id, hrmisSupervisor);
-      const ids = [...new Set(rows.map((r) => r.employeeId))];
-      if (ids.length > 0) {
-        const { data } = await supabase.from("employees").select("employee_id, full_name").in("employee_id", ids);
+      const { data: cycleRow } = await supabase.from("appraisal_cycles").select("midyear_scoring_enabled").eq("id", choice.cycle.id).maybeSingle();
+      const loaded = await loadOperationalExceptions(
+        supabase,
+        { ...choice.cycle, midyear_scoring_enabled: (cycleRow as { midyear_scoring_enabled?: boolean | null } | null)?.midyear_scoring_enabled ?? null },
+        { hrmisSupervisor, now: new Date(), today: reminderToday(new Date()) }
+      );
+      rows = loaded.rows;
+      notes = loaded.notes;
+      const ids = [...new Set(rows.map((r) => r.employeeId).filter((x): x is string => !!x))];
+      for (let i = 0; i < ids.length; i += 200) {
+        const { data } = await supabase.from("employees").select("employee_id, full_name").in("employee_id", ids.slice(i, i + 200));
         for (const e of data ?? []) names.set(e.employee_id, e.full_name ?? e.employee_id);
       }
     } catch (err) {
@@ -67,53 +73,160 @@ export default async function WorkflowExceptionsPage() {
     }
   }
 
+  const counts = countByCategory(rows);
+  const shown = filterExceptions(rows, filters, names);
+  const exportQuery = new URLSearchParams(
+    Object.entries({ cycle: choice.cycle?.id, category: filters.category, hr: filters.hr, mis: filters.mis, q: filters.q || null }).filter(
+      (e): e is [string, string] => !!e[1]
+    )
+  ).toString();
+
   return (
     <div className="mx-auto max-w-7xl space-y-6">
-      <div>
-        <h1 className="text-ds-page-title text-ds-text-primary">Workflow exceptions</h1>
-        <p className="text-muted-foreground">
-          Appraisals in {cycle?.name ?? "the active cycle"} that need an HR decision. This report changes nothing; open the
-          appraisal to act.
-        </p>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="text-ds-page-title text-ds-text-primary">Workflow exceptions</h1>
+          <p className="text-muted-foreground">
+            Records in {choice.cycle?.name ?? "the cycle"} that need someone to act. This report changes nothing; open the record to act.
+          </p>
+        </div>
+        {cycles.length > 0 && <CyclePicker cycles={cycles} choice={choice} />}
       </div>
-      {!cycle?.id && <p className="text-[13px] text-ds-text-secondary">There is no open appraisal cycle.</p>}
+      <CycleChoiceNote choice={choice} />
       {hrmisNote && <p className="text-[13px] text-ds-text-secondary">{hrmisNote}</p>}
+      {notes.map((n) => (
+        <p key={n} className="text-[13px] text-ds-text-secondary">
+          {n}
+        </p>
+      ))}
       {loadError && <p className="text-[13px] text-ds-error">{loadError}</p>}
-      {cycle?.id && !loadError && rows.length === 0 && (
-        <p className="text-[13px] text-ds-text-secondary">No exceptions found.</p>
-      )}
-      {rows.length > 0 && (
-        <table className="w-full border-collapse rounded-ds-panel border border-ds-border bg-ds-background" data-workflow-exceptions>
-          <thead>
-            <tr>
-              <th className={th}>Employee</th>
-              <th className={th}>Exception</th>
-              <th className={th}>Status</th>
-              <th className={th}>What to do</th>
-              <th className={th}>Who resolves it</th>
-              <th className={th}></th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={`${r.kind}-${r.appraisalId}`}>
-                <td className={td}>{names.get(r.employeeId) ?? r.employeeId}</td>
-                <td className={td}>
-                  {KIND_LABELS[r.kind]}
-                  {r.detail ? <span className="block text-xs text-ds-text-secondary">{r.detail}</span> : null}
-                </td>
-                <td className={td}>{statusLabel(r.status)}</td>
-                <td className={td}>{WORKFLOW_EXCEPTION_RECOVERY[r.kind]}</td>
-                <td className={td}>{WORKFLOW_EXCEPTION_OWNER[r.kind]}</td>
-                <td className={td}>
-                  <Link href={`/appraisals/${r.appraisalId}`} className="text-ds-accent underline">
-                    Open
-                  </Link>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+
+      {choice.cycle && !loadError && (
+        <>
+          <nav aria-label="Exception categories" className="flex flex-wrap gap-2 text-[13px]" data-exception-categories>
+            {(Object.keys(EXCEPTION_CATEGORIES) as ExceptionCategory[]).map((c) => {
+              const active = filters.category === c;
+              const q = new URLSearchParams({ cycle: choice.cycle!.id, ...(active ? {} : { category: c }) });
+              return (
+                <Link
+                  key={c}
+                  href={`/admin/appraisals/exceptions?${q.toString()}`}
+                  aria-current={active ? "true" : undefined}
+                  className={`rounded-full border px-3 py-1 ${active ? "border-ds-accent bg-ds-surface font-medium" : "border-ds-border"}`}
+                >
+                  {EXCEPTION_CATEGORIES[c]} · {counts[c]}
+                </Link>
+              );
+            })}
+          </nav>
+
+          <form method="get" className="flex flex-wrap items-end gap-2" data-exception-filters>
+            <input type="hidden" name="cycle" value={choice.cycle.id} />
+            <label className="space-y-1 text-xs text-muted-foreground">
+              <span className="block">Category</span>
+              <select name="category" defaultValue={filters.category ?? ""} className={select}>
+                <option value="">All</option>
+                {(Object.keys(EXCEPTION_CATEGORIES) as ExceptionCategory[]).map((c) => (
+                  <option key={c} value={c}>
+                    {EXCEPTION_CATEGORIES[c]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="space-y-1 text-xs text-muted-foreground">
+              <span className="block">HR can resolve</span>
+              <select name="hr" defaultValue={filters.hr ?? ""} className={select}>
+                <option value="">Any</option>
+                {Object.entries(HR_LABELS).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="space-y-1 text-xs text-muted-foreground">
+              <span className="block">MIS needed</span>
+              <select name="mis" defaultValue={filters.mis ?? ""} className={select}>
+                <option value="">Any</option>
+                {Object.entries(MIS_LABELS).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="space-y-1 text-xs text-muted-foreground">
+              <span className="block">Search</span>
+              <input name="q" type="search" defaultValue={filters.q} placeholder="Name or problem" className={`${select} w-48`} />
+            </label>
+            <button type="submit" className="h-9 rounded-md border border-input px-3 text-sm">
+              Apply
+            </button>
+            <a href={`/api/hr/reports/export?report=exceptions&${exportQuery}`} className="h-9 rounded-md border border-input px-3 py-2 text-sm" data-export-link>
+              Download CSV
+            </a>
+          </form>
+
+          <p className="text-[13px] text-ds-text-secondary" data-exception-count>
+            {shown.length} of {rows.length} exception{rows.length === 1 ? "" : "s"}
+          </p>
+          {shown.length === 0 ? (
+            <p className="text-[13px] text-ds-text-secondary">{rows.length === 0 ? "No exceptions found." : "No exceptions match these filters."}</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[900px] border-collapse rounded-ds-panel border border-ds-border bg-ds-background" data-workflow-exceptions>
+                <thead>
+                  <tr>
+                    <th className={th}>Record</th>
+                    <th className={th}>Problem</th>
+                    <th className={th}>Who resolves it</th>
+                    <th className={th}>What to do</th>
+                    <th className={th}>HR can resolve</th>
+                    <th className={th}>MIS needed</th>
+                    <th className={th}></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {shown.map((r, i) => {
+                    const info = EXCEPTION_KINDS[r.kind];
+                    return (
+                      <tr key={`${r.kind}-${r.appraisalId ?? r.employeeId ?? i}-${i}`} data-exception-kind={r.kind}>
+                        <td className={td}>
+                          {r.employeeId ? names.get(r.employeeId) ?? r.employeeId : "Employee synchronisation"}
+                          {r.status ? <span className="block text-xs text-ds-text-secondary">{statusLabel(r.status)}</span> : null}
+                        </td>
+                        <td className={td}>
+                          {info.label}
+                          <span className="block text-xs text-ds-text-secondary">{EXCEPTION_CATEGORIES[info.category]}</span>
+                          {r.detail ? <span className="block text-xs text-ds-text-secondary">{r.detail}</span> : null}
+                        </td>
+                        <td className={td}>{info.owner}</td>
+                        <td className={td}>{info.action}</td>
+                        <td className={td}>{HR_LABELS[info.hr]}</td>
+                        <td className={td}>{MIS_LABELS[info.mis]}</td>
+                        <td className={td}>
+                          {r.appraisalId ? (
+                            <Link href={`/appraisals/${r.appraisalId}`} className="text-ds-accent underline">
+                              Open
+                            </Link>
+                          ) : r.kind === "APPRAISAL_NOT_CREATED" ? (
+                            <Link href="/admin/appraisals/create-missing" className="text-ds-accent underline">
+                              Create missing
+                            </Link>
+                          ) : r.kind === "SYNC_RUN_FAILED" || r.kind === "SYNC_DEACTIVATION_HELD" ? (
+                            <Link href="/admin" className="text-ds-accent underline">
+                              HR Administration (Employee sync tab)
+                            </Link>
+                          ) : null}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
       )}
     </div>
   );

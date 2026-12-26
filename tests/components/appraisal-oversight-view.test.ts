@@ -34,6 +34,7 @@ vi.mock("@/components/appraisal/checkins/CheckInTab", () => ({ CheckInTab: stub(
 vi.mock("@/components/appraisal/DelegationTab", () => ({ DelegationTab: stub("delegation") }));
 
 import { AppraisalTabs, type AppraisalData } from "@/components/appraisal/AppraisalTabs";
+import { appraisalPermissions, isReadOnlyRelation } from "@/lib/appraisal-access";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -202,13 +203,12 @@ describe("appraisal page wiring", () => {
     expect(page).toContain("readOnly={oversight}");
   });
 
-  it("takes manager and HR flags from the relation, so hierarchy viewers never receive them", async () => {
+  it("takes manager and HR flags from the relation, so hierarchy viewers never receive them", () => {
     expect(page).toContain("const isManager = relation.isPrimaryManager || relation.isDelegate;");
     expect(page).toContain("const isHR = relation.isHr;");
     expect(page).toContain("isDelegated={relation.isDelegate}");
     expect(page).toContain("isPrimaryManager={relation.isPrimaryManager}");
 
-    const { appraisalPermissions, isReadOnlyRelation } = await import("@/lib/appraisal-access");
     const none = {
       isEmployee: false, isPrimaryManager: false, isDelegate: false, isHod: false, isGm: false,
       isHr: false, isSystemAdmin: false, isOversight: false, testBypass: false, hierarchyResolved: true,

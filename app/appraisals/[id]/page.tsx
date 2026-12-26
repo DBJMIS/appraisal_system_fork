@@ -16,6 +16,7 @@ import { pickCurrentFormalReview, type FormalReviewLike } from "@/lib/midyear-di
 import { loadWorkplanReturnNotice } from "@/lib/workplan-return-notice";
 import { isWorkplanSubmitApprovalEnabled } from "@/lib/workplan-approval";
 import { midyearSelfAssessmentBlocker } from "@/lib/midyear-lifecycle";
+import { AGREEMENT_VIEW_COLUMNS } from "@/lib/signoff-agreements";
 
 function getSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -97,7 +98,7 @@ async function getAppraisalDetail(
   if (needAgreement) {
     const { data: agg } = await supabase
       .from("appraisal_agreements")
-      .select("*")
+      .select(AGREEMENT_VIEW_COLUMNS)
       .eq("appraisal_id", appraisal.id)
       .order("created_at", { ascending: false })
       .limit(1)

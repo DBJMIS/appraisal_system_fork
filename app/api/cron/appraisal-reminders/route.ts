@@ -1,38 +1,29 @@
-import { timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { requireHrOrAdmin } from "@/lib/route-guards";
 import { runAppraisalReminders } from "@/lib/appraisal-reminder-delivery";
+import { cronAuth } from "@/lib/cron-auth";
+import { sweepMissedNotifications } from "@/lib/notify/sweep";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
-
-type CronAuth = "valid" | "invalid" | "absent";
-
-/**
- * Checks the scheduler secret (CRON_SECRET) from `Authorization: Bearer <secret>` (Vercel Cron) or
- * `x-cron-secret` (the header the app's other scheduled jobs use). Constant-time comparison.
- */
-function cronAuth(req: NextRequest): CronAuth {
-  const auth = req.headers.get("authorization");
-  const provided = auth?.startsWith("Bearer ") ? auth.slice(7).trim() : req.headers.get("x-cron-secret")?.trim();
-  if (!provided) return "absent";
-  const secret = process.env.CRON_SECRET?.trim();
-  if (!secret) return "invalid";
-  const a = Buffer.from(provided);
-  const b = Buffer.from(secret);
-  return a.length === b.length && timingSafeEqual(a, b) ? "valid" : "invalid";
-}
 
 const unauthorized = () => NextResponse.json({ error: "Unauthorized", code: "UNAUTHORIZED" }, { status: 401 });
 
 async function run(dryRun: boolean, source: "cron" | "manual", actor?: string) {
   try {
-    const summary = await runAppraisalReminders(createClient(), { dryRun });
+    const supabase = createClient();
+    const summary = await runAppraisalReminders(supabase, { dryRun });
     if (source === "manual") {
       console.info("[appraisal-reminders] manual run", { actor, dryRun, date: summary.date });
     }
-    return NextResponse.json(summary);
+    if (dryRun) return NextResponse.json(summary);
+    // Missed workflow notifications are rebuilt after the reminders; a sweep failure never fails the reminder run.
+    const notificationSweep = await sweepMissedNotifications(supabase).catch((err) => {
+      console.error("[appraisal-reminders] notification sweep failed:", err instanceof Error ? err.message : "unknown error");
+      return { checked: 0, dispatched: 0, skipped: "failed" as const };
+    });
+    return NextResponse.json({ ...summary, notificationSweep });
   } catch (err) {
     console.error("[appraisal-reminders] run failed:", err instanceof Error ? err.message : "unknown error");
     return NextResponse.json({ error: "The reminder check could not be completed.", code: "RUN_FAILED" }, { status: 500 });

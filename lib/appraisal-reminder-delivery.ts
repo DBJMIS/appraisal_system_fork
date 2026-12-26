@@ -12,7 +12,15 @@
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { sendEmailViaGraph } from "@/lib/email";
-import { EMAIL_TEMPLATES, renderEmail } from "@/lib/email-templates";
+import {
+  EMAIL_TEMPLATES,
+  EVENT_EMAIL_TEMPLATES,
+  isEventEmailKind,
+  renderEmail,
+  renderEventEmail,
+  type EventEmailKind,
+  type RenderedEmail,
+} from "@/lib/email-templates";
 import { isLocalAppUrl, loadEmailContext, resolveAppBaseUrl } from "@/lib/email-context";
 import { sanitizeGraphError } from "@/lib/admin-email-tools";
 import { createNotificationForEmployeeId } from "@/lib/notifications/create";
@@ -31,6 +39,7 @@ import {
   type ReminderPolicy,
 } from "@/lib/appraisal-reminder-policy";
 import {
+  FORMAL_REVIEW_MODES,
   appraisalReminderState,
   isReminderKind,
   occurrenceId,
@@ -48,7 +57,6 @@ import { isPermanentFailure } from "@/lib/reminder-operations-display";
 
 /** Statuses in which an appraisal can still need a reminder; everything else is never loaded. */
 const REMINDABLE_APPRAISAL_STATUSES = ["IN_PROGRESS", "SELF_ASSESSMENT", "MANAGER_REVIEW"];
-const FORMAL_REVIEW_MODES = ["FORMAL", "FORMAL_SCORED"];
 const CYCLE_COLUMNS = "id, status, end_date, midyear_review_enabled, midyear_window_start, midyear_due_date";
 const PLANNING_CYCLE_COLUMNS = `${CYCLE_COLUMNS}, ${CYCLE_REMINDER_COLUMNS}`;
 const APPRAISAL_COLUMNS = "id, employee_id, manager_employee_id, cycle_id, status";
@@ -290,15 +298,19 @@ async function finishDelivery(supabase: SupabaseClient, id: string, token: strin
   if (error) console.error("[appraisal-reminders] delivery update failed", { deliveryId: id });
 }
 
-export async function resolveRecipientEmail(supabase: SupabaseClient, employeeId: string): Promise<{ email: string | null; name: string | null }> {
-  const { data: employee } = await supabase.from("employees").select("full_name, email").eq("employee_id", employeeId).maybeSingle();
-  const e = employee as { full_name?: string | null; email?: string | null } | null;
+export async function resolveRecipientEmail(
+  supabase: SupabaseClient,
+  employeeId: string
+): Promise<{ email: string | null; name: string | null; active: boolean }> {
+  const { data: employee } = await supabase.from("employees").select("full_name, email, is_active").eq("employee_id", employeeId).maybeSingle();
+  const e = employee as { full_name?: string | null; email?: string | null; is_active?: boolean | null } | null;
   let email = e?.email?.trim() || null;
   if (!email) {
     const { data: user } = await supabase.from("app_users").select("email").eq("employee_id", employeeId).limit(1).maybeSingle();
     email = (user as { email?: string | null } | null)?.email?.trim() || null;
   }
-  return { email, name: e?.full_name?.trim() || null };
+  // Deactivated in HRMIS (left DBJ): no further reminders or emails. Unknown employees are not treated as inactive.
+  return { email, name: e?.full_name?.trim() || null, active: e?.is_active !== false };
 }
 
 export async function loadCurrentState(supabase: SupabaseClient, appraisalId: string, today: string) {
@@ -317,6 +329,21 @@ export async function loadCurrentState(supabase: SupabaseClient, appraisalId: st
     appraisal: a,
     state: appraisalReminderState(a, (cycle as ReminderCycle | null) ?? null, (formal ?? []) as ReminderFormalCheckIn[], today),
   };
+}
+
+/**
+ * Why a workflow-event email would not be sent now (null when it would): the appraisal moved past the step, was
+ * cancelled, or the supervisor it was addressed to was replaced. Recipient deactivation is checked separately.
+ */
+export function eventSkipReason(
+  kind: EventEmailKind,
+  row: Pick<DeliveryRow, "recipient_role" | "recipient_employee_id">,
+  current: { rawStatus: string | null; managerEmployeeId: string | null }
+): string | null {
+  const relevant = EVENT_EMAIL_TEMPLATES[kind].relevantStatuses;
+  if (current.rawStatus === "CANCELLED" || (relevant && !relevant.includes(current.rawStatus ?? ""))) return "NO_LONGER_REQUIRED";
+  if (row.recipient_role === "manager" && current.managerEmployeeId !== row.recipient_employee_id) return "RECIPIENT_CHANGED";
+  return null;
 }
 
 export async function deliverReminder(supabase: SupabaseClient, row: DeliveryRow, now: Date): Promise<DeliveryOutcome> {
@@ -350,34 +377,52 @@ export async function deliverReminder(supabase: SupabaseClient, row: DeliveryRow
 
   try {
     const kind = row.notification_kind;
-    if (!isReminderKind(kind)) return await skip("UNSUPPORTED_KIND");
+    let email: RenderedEmail;
+    let recipient: Awaited<ReturnType<typeof resolveRecipientEmail>>;
 
-    const current = await loadCurrentState(supabase, row.appraisal_id, today);
-    if (!current) return await skip("APPRAISAL_NOT_FOUND");
-    const skipReason = reminderSkipReason(row, current.appraisal, current.state);
-    if (skipReason) return await skip(skipReason);
-
-    const loaded = await loadEmailContext(supabase, row.appraisal_id, kind);
-    if (!loaded.ok) return await fail(loaded.reason === "NOT_FOUND" ? "APPRAISAL_NOT_FOUND" : "CONTEXT_UNAVAILABLE");
-    const context = { ...loaded.context, isOverdue: (row.offset_days ?? 0) > 0 };
-    const email = renderEmail(kind, context);
-
-    if (!row.in_app_notified_at) {
-      await createNotificationForEmployeeId(row.recipient_employee_id, {
-        type: "appraisal.reminder",
-        title: email.subject,
-        body: EMAIL_TEMPLATES[kind].content(context).body[0] ?? email.subject,
-        link: `/appraisals/${row.appraisal_id}`,
-        metadata: { appraisal_id: row.appraisal_id, kind, reminder_key: row.reminder_key, delivery_id: row.id },
+    if (isEventEmailKind(kind)) {
+      const loaded = await loadEmailContext(supabase, row.appraisal_id, kind);
+      if (!loaded.ok) return await fail(loaded.reason === "NOT_FOUND" ? "APPRAISAL_NOT_FOUND" : "CONTEXT_UNAVAILABLE");
+      const skipReason = eventSkipReason(kind, row, loaded);
+      if (skipReason) return await skip(skipReason);
+      recipient = await resolveRecipientEmail(supabase, row.recipient_employee_id);
+      if (!recipient.active) return await skip("RECIPIENT_INACTIVE");
+      email = renderEventEmail(kind, {
+        ...loaded.context,
+        recipientName: recipient.name,
+        audience: row.recipient_role === "manager" ? "manager" : "employee",
       });
-      await supabase
-        .from("appraisal_notification_deliveries")
-        .update({ in_app_notified_at: nowIso, updated_at: nowIso })
-        .eq("id", row.id)
-        .eq("claim_token", token);
+    } else if (isReminderKind(kind)) {
+      const current = await loadCurrentState(supabase, row.appraisal_id, today);
+      if (!current) return await skip("APPRAISAL_NOT_FOUND");
+      const skipReason = reminderSkipReason(row, current.appraisal, current.state);
+      if (skipReason) return await skip(skipReason);
+
+      const loaded = await loadEmailContext(supabase, row.appraisal_id, kind);
+      if (!loaded.ok) return await fail(loaded.reason === "NOT_FOUND" ? "APPRAISAL_NOT_FOUND" : "CONTEXT_UNAVAILABLE");
+      recipient = await resolveRecipientEmail(supabase, row.recipient_employee_id);
+      if (!recipient.active) return await skip("RECIPIENT_INACTIVE");
+      const context = { ...loaded.context, isOverdue: (row.offset_days ?? 0) > 0 };
+      email = renderEmail(kind, context);
+      if (!row.in_app_notified_at) {
+        await createNotificationForEmployeeId(row.recipient_employee_id, {
+          type: "appraisal.reminder",
+          title: email.subject,
+          body: EMAIL_TEMPLATES[kind].content(context).body[0] ?? email.subject,
+          link: `/appraisals/${row.appraisal_id}`,
+          metadata: { appraisal_id: row.appraisal_id, kind, reminder_key: row.reminder_key, delivery_id: row.id },
+          dedupe_key: `REMINDER:${row.id}`,
+        });
+        await supabase
+          .from("appraisal_notification_deliveries")
+          .update({ in_app_notified_at: nowIso, updated_at: nowIso })
+          .eq("id", row.id)
+          .eq("claim_token", token);
+      }
+    } else {
+      return await skip("UNSUPPORTED_KIND");
     }
 
-    const recipient = await resolveRecipientEmail(supabase, row.recipient_employee_id);
     if (!recipient.email) return await skip("NO_RECIPIENT_EMAIL");
 
     const result = await sendEmailViaGraph({

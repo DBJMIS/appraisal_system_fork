@@ -385,7 +385,7 @@ describe("saving Mid-Year inputs", () => {
     expect(annualWrites()).toEqual([]);
     expect(annualState()).toBe(before);
     expect([...new Set(db.writes.map((w) => w.table))].sort()).toEqual(
-      ["appraisal_audit", "check_in_competency_ratings", "check_in_responses", "check_ins"]
+      ["appraisal_audit", "appraisal_notification_deliveries", "check_in_competency_ratings", "check_in_responses", "check_ins"]
     );
   });
 

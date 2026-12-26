@@ -56,12 +56,16 @@ export async function POST(
       return NextResponse.json({ error: transition.error, code: transition.code }, { status: transitionHttpStatus(transition.code) });
     }
 
-    await notifyAppraisalParties(loaded.appraisal, {
-      type: "appraisal.self_assessment_recalled",
-      title: "Self-assessment recalled",
-      body: "The employee recalled their self-assessment to make changes. You will be notified when it is resubmitted.",
-      to: ["manager"],
-    });
+    await notifyAppraisalParties(
+      loaded.appraisal,
+      {
+        event: "SELF_ASSESSMENT_RECALLED",
+        title: "Self-assessment recalled",
+        body: "The employee recalled their self-assessment to make changes. You will be notified when it is resubmitted.",
+        to: ["manager"],
+      },
+      supabase
+    );
 
     return NextResponse.json({ success: true, status: "SELF_ASSESSMENT" });
   } catch (err) {

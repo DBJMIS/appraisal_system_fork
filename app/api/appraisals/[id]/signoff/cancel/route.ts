@@ -71,6 +71,7 @@ export async function POST(
         type: "SIGNOFF_CANCELLED",
         message: `Sign-off for your ${cycleLabel} appraisal has been cancelled and returned to Manager Review.`,
         appraisalId,
+        ref: withdrawal.withdrawn ? `A:${withdrawal.withdrawn.id}` : undefined,
       },
       supabase as unknown as SupabaseLike
     ).catch((err) => console.error("[signoff/cancel] notification failed", err));

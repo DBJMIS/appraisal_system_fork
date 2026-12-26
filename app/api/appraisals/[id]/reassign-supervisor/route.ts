@@ -113,14 +113,19 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       return NextResponse.json({ error: refusal.error, code: result.code ?? "CONFLICT" }, { status: refusal.status });
     }
 
-    await notifyAppraisalParties(appraisal, {
-      type: "appraisal.supervisor_reassigned",
-      title: "Supervisor changed",
-      body: `HR changed the supervisor for this appraisal to ${candidate.full_name ?? "a new supervisor"}.`,
-      to: ["employee"],
-      extraEmployeeIds: [newManager, ...(appraisal.manager_employee_id ? [appraisal.manager_employee_id] : [])],
-      metadata: { from_manager: appraisal.manager_employee_id, to_manager: newManager },
-    });
+    await notifyAppraisalParties(
+      appraisal,
+      {
+        event: "SUPERVISOR_REASSIGNED",
+        title: "Supervisor changed",
+        body: `HR changed the supervisor for this appraisal to ${candidate.full_name ?? "a new supervisor"}.`,
+        to: ["employee"],
+        extraEmployeeIds: [newManager, ...(appraisal.manager_employee_id ? [appraisal.manager_employee_id] : [])],
+        metadata: { from_manager: appraisal.manager_employee_id, to_manager: newManager },
+        ref: `R:${appraisal.manager_employee_id ?? "none"}>${newManager}:${new Date().toISOString().slice(0, 16)}`,
+      },
+      supabase
+    );
 
     return NextResponse.json({
       success: true,

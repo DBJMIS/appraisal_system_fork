@@ -425,8 +425,205 @@ function renderHtml(
 export function renderEmail(kind: EmailKind, ctx: EmailContext): RenderedEmail {
   const template = EMAIL_TEMPLATES[kind];
   const content = template.content(ctx);
-  const hello = greeting(template.recipientRole, ctx);
-  const rows = details(template.recipientRole, ctx, content.reviewLabel);
+  return renderContent(content, greeting(template.recipientRole, ctx), details(template.recipientRole, ctx, content.reviewLabel), ctx);
+}
+
+// ── Workflow-event emails (docs/notification-matrix.md) ──────────────────────
+// Sent once per business event through the delivery ledger. Action-required events only; they name the
+// employee and the step, never a reason, comment, rating or score: the recipient reads those after signing in.
+
+export const EVENT_EMAIL_KINDS = [
+  "EVENT_WORKPLAN_SUBMITTED",
+  "EVENT_WORKPLAN_RETURNED",
+  "EVENT_SELF_ASSESSMENT_SUBMITTED",
+  "EVENT_SIGNATURE_REQUIRED",
+  "EVENT_SIGNOFF_RETURNED",
+  "EVENT_RETURNED_FOR_CORRECTION",
+  "EVENT_MIDYEAR_WINDOW_OPEN",
+  "EVENT_MIDYEAR_READY",
+  "EVENT_MIDYEAR_SUBMITTED",
+  "EVENT_MIDYEAR_COMPLETED",
+  "EVENT_MIDYEAR_REOPENED",
+  "EVENT_MIDYEAR_REVISION_COMPLETED",
+] as const;
+
+export type EventEmailKind = (typeof EVENT_EMAIL_KINDS)[number];
+
+export interface EventEmailContext extends EmailContext {
+  /** Name of the person the email is addressed to; the greeting falls back to "Hello," without it. */
+  recipientName: string | null;
+  /** "manager" or "employee" for messages whose wording depends on who receives them. */
+  audience?: "employee" | "manager";
+}
+
+export interface EventEmailTemplateDefinition {
+  label: string;
+  dueDateSource: EmailDueDateSource;
+  /** Appraisal statuses in which the email still asks for something; null means always. Checked before every attempt. */
+  relevantStatuses: readonly string[] | null;
+  content: (ctx: EventEmailContext) => EmailContent;
+}
+
+const signInLine = "Sign in to DBJ Ascend to see the details.";
+
+export const EVENT_EMAIL_TEMPLATES: Record<EventEmailKind, EventEmailTemplateDefinition> = {
+  EVENT_WORKPLAN_SUBMITTED: {
+    label: "Workplan awaiting your approval",
+    dueDateSource: "final",
+    relevantStatuses: ["PENDING_APPROVAL"],
+    content: (ctx) => ({
+      subject: `Workplan awaiting your approval: ${ctx.employeeName}`,
+      body: [`The ${fyPhrase(ctx.fiscalYear)}workplan for ${ctx.employeeName} has been submitted and is waiting for your approval.`],
+      heading: "Workplan awaiting your approval",
+      reviewLabel: "Workplan",
+      ctaLabel: "Review workplan",
+    }),
+  },
+  EVENT_WORKPLAN_RETURNED: {
+    label: "Workplan returned for changes",
+    dueDateSource: "final",
+    relevantStatuses: ["DRAFT"],
+    content: (ctx) => ({
+      subject: `Workplan returned for changes: ${ctx.employeeName}`,
+      body: [`The ${fyPhrase(ctx.fiscalYear)}workplan for ${ctx.employeeName} was returned for changes. ${signInLine}`],
+      heading: "Workplan returned for changes",
+      reviewLabel: "Workplan",
+      ctaLabel: "Open workplan",
+    }),
+  },
+  EVENT_SELF_ASSESSMENT_SUBMITTED: {
+    label: "Supervisor review pending",
+    dueDateSource: "final",
+    relevantStatuses: ["MANAGER_REVIEW"],
+    content: (ctx) => ({
+      subject: `Manager review pending: ${ctx.employeeName}`,
+      body: [`${ctx.employeeName} has submitted their ${fyPhrase(ctx.fiscalYear)}Final Review self-assessment. Please complete your manager review.`],
+      heading: "Manager review pending",
+      reviewLabel: "Final Review",
+      ctaLabel: "Open Manager Review",
+    }),
+  },
+  EVENT_SIGNATURE_REQUIRED: {
+    label: "Signature required",
+    dueDateSource: "final",
+    relevantStatuses: ["PENDING_SIGNOFF"],
+    content: (ctx) => ({
+      subject: `Signature required: ${ctx.employeeName}`,
+      body: [
+        `The ${fyPhrase(ctx.fiscalYear)}appraisal for ${ctx.employeeName} is waiting for your signature. Adobe Sign has emailed you the document to sign.`,
+      ],
+      heading: "Your signature is required",
+      reviewLabel: "Sign-off",
+      ctaLabel: "Open appraisal",
+    }),
+  },
+  EVENT_SIGNOFF_RETURNED: {
+    label: "Sign-off returned to the supervisor",
+    dueDateSource: "final",
+    relevantStatuses: ["MANAGER_REVIEW"],
+    content: (ctx) => ({
+      subject: `Sign-off returned: ${ctx.employeeName}`,
+      body: [
+        `The sign-off for ${ctx.employeeName}'s ${fyPhrase(ctx.fiscalYear)}appraisal was not completed and the appraisal is back in Manager Review. ${signInLine}`,
+      ],
+      heading: "Sign-off returned to Manager Review",
+      reviewLabel: "Sign-off",
+      ctaLabel: "Open appraisal",
+    }),
+  },
+  EVENT_RETURNED_FOR_CORRECTION: {
+    label: "Returned by HR for correction",
+    dueDateSource: "final",
+    relevantStatuses: ["MANAGER_REVIEW"],
+    content: (ctx) => ({
+      subject: `Returned for correction: ${ctx.employeeName}`,
+      body: [`HR has returned ${ctx.employeeName}'s ${fyPhrase(ctx.fiscalYear)}appraisal to you for correction. ${signInLine}`],
+      heading: "Appraisal returned for correction",
+      reviewLabel: "HR Review",
+      ctaLabel: "Open appraisal",
+    }),
+  },
+  EVENT_MIDYEAR_WINDOW_OPEN: {
+    label: "Mid-Year Review window open",
+    dueDateSource: "midyear",
+    relevantStatuses: ["IN_PROGRESS"],
+    content: (ctx) => {
+      const m = midyearMessages.windowOpen({ fiscalYear: ctx.fiscalYear, employeeName: ctx.employeeName, dueDate: ctx.dueDate });
+      return { subject: m.subject, body: [m.body], heading: "Mid-Year Review now open", reviewLabel: "Mid-Year Review", ctaLabel: "Open Mid-Year Review" };
+    },
+  },
+  EVENT_MIDYEAR_READY: {
+    label: "Mid-Year Review ready for input",
+    dueDateSource: "midyear",
+    relevantStatuses: null,
+    content: (ctx) => {
+      const m = midyearMessages.ready({ fiscalYear: ctx.fiscalYear });
+      return { subject: m.subject, body: [m.body], heading: "Mid-Year Review ready for your input", reviewLabel: "Mid-Year Review", ctaLabel: "Open Mid-Year Review" };
+    },
+  },
+  EVENT_MIDYEAR_SUBMITTED: {
+    label: "Mid-Year Review submitted",
+    dueDateSource: "midyear",
+    relevantStatuses: null,
+    content: (ctx) => {
+      const m = midyearMessages.submitted({ fiscalYear: ctx.fiscalYear, employeeName: ctx.employeeName });
+      return { subject: m.subject, body: [m.body], heading: "Mid-Year manager review pending", reviewLabel: "Mid-Year Review", ctaLabel: "Open Mid-Year Review" };
+    },
+  },
+  EVENT_MIDYEAR_COMPLETED: {
+    label: "Mid-Year Review completed",
+    dueDateSource: "midyear",
+    relevantStatuses: null,
+    content: (ctx) => {
+      const m = midyearMessages.completed({ fiscalYear: ctx.fiscalYear });
+      return { subject: m.subject, body: [m.body], heading: "Mid-Year Review completed", reviewLabel: "Mid-Year Review", ctaLabel: "View Mid-Year Review" };
+    },
+  },
+  EVENT_MIDYEAR_REOPENED: {
+    label: "Mid-Year Review reopened",
+    dueDateSource: "midyear",
+    relevantStatuses: null,
+    content: (ctx) => ({
+      subject: "Mid-Year Review reopened for revision",
+      body: [
+        ctx.audience === "manager"
+          ? `HR has reopened ${ctx.employeeName}'s ${fyPhrase(ctx.fiscalYear)}Mid-Year Review for revision. ${signInLine}`
+          : `HR has reopened your ${fyPhrase(ctx.fiscalYear)}Mid-Year Review for revision. ${signInLine}`,
+      ],
+      heading: "Mid-Year Review reopened",
+      reviewLabel: "Mid-Year Review",
+      ctaLabel: "Open Mid-Year Review",
+    }),
+  },
+  EVENT_MIDYEAR_REVISION_COMPLETED: {
+    label: "Revised Mid-Year Review completed",
+    dueDateSource: "midyear",
+    relevantStatuses: null,
+    content: (ctx) => {
+      const m = midyearMessages.revisionCompleted({ fiscalYear: ctx.fiscalYear });
+      return { subject: m.subject, body: [m.body], heading: "Revised Mid-Year Review completed", reviewLabel: "Mid-Year Review", ctaLabel: "View Mid-Year Review" };
+    },
+  },
+};
+
+export function isEventEmailKind(value: unknown): value is EventEmailKind {
+  return typeof value === "string" && (EVENT_EMAIL_KINDS as readonly string[]).includes(value);
+}
+
+export function renderEventEmail(kind: EventEmailKind, ctx: EventEmailContext): RenderedEmail {
+  const content = EVENT_EMAIL_TEMPLATES[kind].content(ctx);
+  const hello = ctx.recipientName ? `Hello ${ctx.recipientName},` : "Hello,";
+  const rows: [string, string][] = (
+    [
+      ["Employee", ctx.employeeName],
+      ["Step", content.reviewLabel],
+      ["Fiscal year", ctx.fiscalYear],
+    ] as [string, string | null][]
+  ).filter((r): r is [string, string] => !!r[1]);
+  return renderContent(content, hello, rows, { ...ctx, dueDate: null });
+}
+
+function renderContent(content: EmailContent, hello: string, rows: [string, string][], ctx: EmailContext): RenderedEmail {
   const link = appraisalLink(ctx);
 
   const text = [

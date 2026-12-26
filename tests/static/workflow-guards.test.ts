@@ -2,6 +2,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import { VALID_TRANSITIONS } from "@/lib/appraisal-workflow";
+import { APPRAISAL_ACTION_RULES } from "@/lib/appraisal-access";
 import { APPRAISAL_STATUS } from "@/types/appraisal";
 
 const ROOT = join(__dirname, "..", "..");
@@ -163,8 +164,7 @@ describe("one authorisation model", () => {
 });
 
 describe("delegation never signs", () => {
-  it("no e-signature action is open to a delegate", async () => {
-    const { APPRAISAL_ACTION_RULES } = await import("@/lib/appraisal-access");
+  it("no e-signature action is open to a delegate", () => {
     for (const action of ["submit_signoff", "cancel_signoff", "resend_signoff", "approve_plan_manager", "finalize", "edit_hr_recommendations"] as const) {
       expect(Object.keys(APPRAISAL_ACTION_RULES[action].actors)).not.toContain("delegate");
     }

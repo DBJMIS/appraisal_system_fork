@@ -20,6 +20,7 @@ import {
 } from "@/lib/adobe-sign";
 import { transitionStatus } from "@/lib/appraisal-workflow";
 import { sendNotification, type SignoffNotificationType, type SupabaseLike } from "@/lib/notifications";
+import { notifyAppraisalParties } from "@/lib/appraisal-notify";
 import { appraisalCycleLabel } from "@/lib/appraisal-cycle-label";
 import { sameEmployeeId } from "@/lib/appraisal-manager-access";
 import { allowAppraisalTestBypass } from "@/lib/appraisal-test-bypass";
@@ -30,7 +31,13 @@ export const SIGNED_PDF_BUCKET = "appraisal-pdfs";
 
 const AGREEMENT_COLUMNS =
   "id, appraisal_id, adobe_agreement_id, status, employee_signed_at, manager_signed_at, hr_signed_at, signed_pdf_path, signer_chain, score_snapshot_id, created_at";
-const SIGNED_URL_TTL_SECONDS = 60 * 60 * 24 * 365;
+
+/**
+ * Agreement columns that may be sent to a browser. Storage paths and the deprecated signed_pdf_url (F-18) are
+ * excluded; documents are served only through the download route after an authorisation check.
+ */
+export const AGREEMENT_VIEW_COLUMNS =
+  "id, appraisal_id, status, employee_signed_at, manager_signed_at, hr_signed_at, declined_by_email, decline_reason, declined_at, signer_chain, score_snapshot_id, created_at, updated_at";
 
 export type AgreementStatus = "OUT_FOR_SIGNATURE" | "SIGNED" | "DECLINED" | "CANCELLED" | "EXPIRED";
 
@@ -132,11 +139,13 @@ async function notifyEmployeeId(
   recipientEmployeeId: string | null | undefined,
   type: SignoffNotificationType,
   message: string,
-  appraisalId: string
+  appraisalId: string,
+  ref: string,
+  emailRole: "manager" | "signer" | null = null
 ): Promise<void> {
   if (!recipientEmployeeId) return;
   try {
-    await sendNotification({ recipientEmployeeId, type, message, appraisalId }, supabase as unknown as SupabaseLike);
+    await sendNotification({ recipientEmployeeId, type, message, appraisalId, ref, emailRole }, supabase as unknown as SupabaseLike);
   } catch (err) {
     console.error("[signoff-agreements] notification failed", { appraisalId, type, err });
   }
@@ -301,7 +310,7 @@ export async function syncAgreementWithProvider(
   }
 
   if (recorded.length > 0 && agreement.status === "OUT_FOR_SIGNATURE") {
-    await notifyNextSigner(supabase, state, recorded, employeeName, appraisal.id);
+    await notifyNextSigner(supabase, state, recorded, employeeName, appraisal.id, agreement.id);
   }
   return { ...base, outcome: recorded.length > 0 ? "signatures_recorded" : "no_change" };
 }
@@ -310,7 +319,24 @@ function isWithdrawn(lifecycle: AgreementLifecycle): lifecycle is "DECLINED" | "
   return lifecycle === "DECLINED" || lifecycle === "EXPIRED" || lifecycle === "CANCELLED";
 }
 
-/** Fills empty signature columns with provider event times. Existing values are never overwritten. */
+/**
+ * Fills empty signature columns with provider event times. Existing values are never overwritten. With a stored
+ * chain a participant is matched to its signer by email, so a reordered or unexpected participant records nothing;
+ * agreements sent before the chain was stored fall back to signing order.
+ */
+export function signatureColumnForParticipant(
+  chain: RoutedSigner[] | null,
+  participant: { email: string },
+  index: number,
+  count: number
+): "employee_signed_at" | "manager_signed_at" | "hr_signed_at" | null {
+  if (!chain) return signatureColumnFor(index, count);
+  const email = normEmail(participant.email);
+  if (!email) return null;
+  const matches = chain.filter((s) => normEmail(s.email) === email);
+  return matches.length === 1 ? matches[0].column : null;
+}
+
 async function recordSignatureTimes(
   supabase: SupabaseClient,
   agreement: AgreementRow,
@@ -318,8 +344,9 @@ async function recordSignatureTimes(
 ): Promise<string[]> {
   const recorded: string[] = [];
   const count = state.participants.length;
+  const chain = storedSignerChain(agreement.signer_chain);
   for (const [index, participant] of state.participants.entries()) {
-    const column = signatureColumnFor(index, count);
+    const column = signatureColumnForParticipant(chain, participant, index, count);
     if (!column || !participant.completedAt || agreement[column]) continue;
     const { data, error } = await supabase
       .from("appraisal_agreements")
@@ -339,7 +366,8 @@ async function notifyNextSigner(
   state: ProviderAgreementState,
   recorded: string[],
   employeeName: string,
-  appraisalId: string
+  appraisalId: string,
+  agreementId: string
 ): Promise<void> {
   if (state.participants.length < 3) return;
   const next = state.participants.find((p) => !p.completed);
@@ -348,7 +376,7 @@ async function notifyNextSigner(
   const message = recorded.includes("manager_signed_at")
     ? `Manager has signed the appraisal for ${employeeName}. Check your email from Adobe Sign to complete sign-off.`
     : `${employeeName} has signed their appraisal. Check your email from Adobe Sign to add your signature.`;
-  await notifyEmployeeId(supabase, recipient, "SIGNOFF_ACTION_REQUIRED", message, appraisalId);
+  await notifyEmployeeId(supabase, recipient, "SIGNOFF_ACTION_REQUIRED", message, appraisalId, `A:${agreementId}:next:${normEmail(next.email)}`, "signer");
 }
 
 interface LifecycleStep {
@@ -381,7 +409,6 @@ async function completeAgreement(step: LifecycleStep & { employeeEmail: string |
   }
 
   let signedPdfPath = agreement.signed_pdf_path;
-  let signedPdfUrl: string | null = null;
   if (agreement.status === "OUT_FOR_SIGNATURE") {
     const pdf = await downloadSignedPDF(agreement.adobe_agreement_id);
     signedPdfPath = `${appraisal.id}/signed-${agreement.id}.pdf`;
@@ -389,8 +416,6 @@ async function completeAgreement(step: LifecycleStep & { employeeEmail: string |
       .from(SIGNED_PDF_BUCKET)
       .upload(signedPdfPath, pdf, { contentType: "application/pdf", upsert: true });
     if (uploadErr) throw new SignoffPersistenceError("Could not store the signed PDF");
-    const { data: urlData } = await supabase.storage.from(SIGNED_PDF_BUCKET).createSignedUrl(signedPdfPath, SIGNED_URL_TTL_SECONDS);
-    signedPdfUrl = urlData?.signedUrl ?? null;
   }
 
   // The appraisal moves before the agreement row is marked SIGNED: if the second write fails, the retry
@@ -427,15 +452,27 @@ async function completeAgreement(step: LifecycleStep & { employeeEmail: string |
         recipient,
         "SIGNOFF_COMPLETE",
         `Sign-off is complete for ${employeeName}'s ${cycleLabel} appraisal. The appraisal is now moving to HR Review.`,
-        appraisal.id
+        appraisal.id,
+        `A:${agreement.id}`
       );
     }
+    await notifyAppraisalParties(
+      appraisal,
+      {
+        event: "READY_FOR_HR",
+        title: "Appraisal ready for HR review",
+        body: `${employeeName}'s ${cycleLabel} appraisal is fully signed and waiting in the HR Review queue.`,
+        to: [],
+        hr: true,
+      },
+      supabase
+    );
   }
 
   if (agreement.status === "OUT_FOR_SIGNATURE") {
     const { error: claimErr } = await supabase
       .from("appraisal_agreements")
-      .update({ status: "SIGNED", signed_pdf_path: signedPdfPath, signed_pdf_url: signedPdfUrl, updated_at: new Date().toISOString() })
+      .update({ status: "SIGNED", signed_pdf_path: signedPdfPath, updated_at: new Date().toISOString() })
       .eq("id", agreement.id)
       .eq("status", "OUT_FOR_SIGNATURE")
       .select("id");
@@ -474,7 +511,7 @@ async function closeAgreement(
     transitioned = !result.error;
   }
 
-  if (transitioned) await notifyWithdrawal(supabase, appraisal, state, lifecycle, employeeName);
+  if (transitioned) await notifyWithdrawal(supabase, appraisal, state, lifecycle, employeeName, agreement.id);
 
   const update: Record<string, unknown> = { status: lifecycle, updated_at: new Date().toISOString() };
   if (lifecycle === "DECLINED") {
@@ -499,7 +536,8 @@ async function notifyWithdrawal(
   appraisal: AppraisalRow,
   state: ProviderAgreementState,
   lifecycle: "DECLINED" | "EXPIRED" | "CANCELLED",
-  employeeName: string
+  employeeName: string,
+  agreementId: string
 ): Promise<void> {
   if (lifecycle === "DECLINED") {
     const decliner = state.decline?.email || "A signer";
@@ -509,7 +547,9 @@ async function notifyWithdrawal(
       appraisal.manager_employee_id,
       "SIGNOFF_DECLINED",
       `${decliner} has declined to sign the appraisal for ${employeeName}.${reasonText} Please review and resubmit for sign-off.`,
-      appraisal.id
+      appraisal.id,
+      `A:${agreementId}`,
+      "manager"
     );
   } else if (lifecycle === "EXPIRED") {
     const finalSigner = state.participants[state.participants.length - 1];
@@ -518,7 +558,9 @@ async function notifyWithdrawal(
       finalSigner ? await employeeIdForEmail(supabase, finalSigner.email) : null,
       "SIGNOFF_EXPIRED",
       `The sign-off agreement for ${employeeName}'s appraisal has expired after 30 days. The appraisal has been returned to Manager Review.`,
-      appraisal.id
+      appraisal.id,
+      `A:${agreementId}`,
+      "signer"
     );
   }
 }

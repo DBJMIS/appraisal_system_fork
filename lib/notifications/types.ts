@@ -26,7 +26,10 @@ export type NotificationType =
 
 export interface AppNotification {
   id: string;
-  user_id: string;
+  /** Set for notifications addressed to an app account (HR/admin) and for rows written before migration 0085. */
+  user_id: string | null;
+  /** HRMIS employee id of the recipient; every employee can receive these, with or without an app account. */
+  recipient_employee_id?: string | null;
   type: NotificationType;
   title: string;
   body: string;

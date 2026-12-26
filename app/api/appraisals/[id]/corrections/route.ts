@@ -124,11 +124,17 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (!result.ok) return NextResponse.json({ error: result.error, code: result.code }, { status: result.status });
 
     if (result.returned) {
-      await notifyAppraisalParties(appraisal, {
-        type: "appraisal.returned_for_correction",
-        title: "Appraisal returned for correction",
-        body: `HR returned this appraisal to Manager Review for correction. It will need to be signed again. Reason: ${reason}`,
-      });
+      await notifyAppraisalParties(
+        appraisal,
+        {
+          event: "RETURNED_FOR_CORRECTION",
+          title: "Appraisal returned for correction",
+          body: `HR returned this appraisal to Manager Review for correction. It will need to be signed again. Reason: ${reason}`,
+          emailTo: ["manager"],
+          ref: `C:${result.id}`,
+        },
+        supabase
+      );
     }
 
     return NextResponse.json({ success: true, id: result.id, returned: result.returned === true });

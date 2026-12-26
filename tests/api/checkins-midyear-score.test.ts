@@ -232,7 +232,9 @@ describe("annual isolation", () => {
     const writesBefore = db.writes.length;
     await complete(id);
     const completionWrites = db.writes.slice(writesBefore).map((w) => w.table);
-    expect(new Set(completionWrites)).toEqual(new Set(["appraisal_score_snapshots", "check_ins", "appraisal_audit"]));
+    expect(new Set(completionWrites)).toEqual(
+      new Set(["appraisal_score_snapshots", "check_ins", "appraisal_audit", "appraisal_notification_deliveries"])
+    );
     expect(db.writes.filter((w) => ANNUAL_TABLES.includes(w.table))).toEqual([]);
     expect(annualState()).toBe(before);
   });

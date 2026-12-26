@@ -19,7 +19,7 @@ Established from a read-only schema snapshot taken through the PostgREST API on 
 - `app_users.roles` exists as `text[]` although no migration created it before 0080 (added by hand). `app_users.role` is the `user_role` enum.
 - `employees.department_head_system_user_id` does not exist live. The application no longer reads it.
 
-The live database therefore appears to be at **0068**, with **0069-0084 pending** (0084 was added in Batch 6). The application in this repository needs all of them. Local replay of the full chain passing does **not** establish anything about the live database; every live statement here stays unverified until pre-flight runs there.
+The live database therefore appears to be at **0068**, with **0069-0085 pending** (0084 was added in Batch 6, 0085 in Batch 7). The application in this repository needs all of them. Local replay of the full chain passing does **not** establish anything about the live database; every live statement here stays unverified until pre-flight runs there.
 
 ## Duplicate versions: 0049 and 0063
 
@@ -39,7 +39,7 @@ Both files of each pair were evidently applied, but `schema_migrations` can hold
 
 The destructive reset is preserved, for deliberate manual use only, as `supabase/admin/reset_appraisal_data.sql`. It refuses to run unless the session sets `app.confirm_destructive_reset` to the exact phrase in the file, runs as one block, and is not in the migration chain. The unguarded `supabase/scripts/purge_cycles_and_appraisals.sql` was removed.
 
-## Pending migrations (0069-0084)
+## Pending migrations (0069-0085)
 
 All of them are additive: no table, column or row is removed, except that 0074 and 0077 remove permissive policies and anon privileges.
 
@@ -61,6 +61,7 @@ All of them are additive: no table, column or row is removed, except that 0074 a
 | 0082 | Workflow integrity (Batch 4): `transition_appraisal_status`, `appraisal_transition_allowed`, `reassign_appraisal_supervisor`; `appraisal_approvals.workplan_fingerprint`; `appraisals.management_track` and `management_track_frozen_at`; delegation expiry and revocation columns, with the one-row-per-appraisal constraint replaced by a partial unique index on active delegations; `appraisal_agreements.signer_chain`; EXECUTE on `approve_workplan`, `reject_workplan` and `submit_workplan_for_approval` revoked from anon and authenticated | Service role only. Adds nullable columns and functions; changes no existing row. See below |
 | 0083 | Score integrity (Batch 5): FINAL snapshot revisions (drops the 0075 single-revision check), `superseded_reason`, `calculation_rules`, `inputs_sha256`, `document_path`, `document_sha256`; triggers `guard_final_score_snapshot` (FINAL rows immutable except being superseded once) and `supersede_final_score_on_reopen`; `appraisal_agreements.score_snapshot_id`; `workplan_items.mgr_assessment`, `mgr_assessed_at`, `mgr_assessed_by` | Needs 0070, 0075 and 0082. Adds nullable columns and triggers; changes no existing row. See below |
 | 0084 | HR corrections (Batch 6): table `appraisal_corrections`; functions `open_appraisal_correction` and `resolve_appraisal_correction`; trigger `guard_complete_with_open_correction`; `appraisal_transition_allowed` adds `HR_REVIEW` → `MANAGER_REVIEW` | Needs 0082 and 0083. One new table, functions and a trigger; changes no existing row. Service role only. See below |
+| 0085 | HR operations (Batch 7): in-app notifications by employee id; delivery ledger roles `signer` and `hr`; `notification_outbox_state`; employee sync heartbeat, warnings and `claim_employee_sync_run`; cycle status transition guard | Needs 0076 and 0082. Additive. One-cycle-per-fiscal-year index is created only when existing data allows it (pre-flight D23). See the migration header. Not applied |
 
 ### Migration 0082 (workflow integrity)
 
@@ -103,7 +104,7 @@ All of them are additive: no table, column or row is removed, except that 0074 a
 
 ### Compatibility with the application
 
-- **The new application requires every migration to 0083, and should be deployed with 0084** (see above). Without 0070-0078 the mid-year, snapshot and reminder features fail. Without 0081, user administration returns 503 ("User administration is unavailable until the database is updated"), and no unaudited change is made. Without 0082, every workflow action returns 503 and no status changes. Without 0083, supervisor results cannot be saved and a second sign-off attempt cannot store its score, so nothing is sent.
+- **The new application requires every migration to 0083, and should be deployed with 0084 and 0085** (see above). Without 0070-0078 the mid-year, snapshot and reminder features fail. Without 0081, user administration returns 503 ("User administration is unavailable until the database is updated"), and no unaudited change is made. Without 0082, every workflow action returns 503 and no status changes. Without 0083, supervisor results cannot be saved and a second sign-off attempt cannot store its score, so nothing is sent.
 - **The application currently deployed must keep working while migrations are applied.** The additive migrations do not affect it. **0074 and 0077 remove anon access.** An older build that reads those tables from the browser with the anon key, or whose server falls back to the anon key when `SUPABASE_SERVICE_ROLE_KEY` is missing, would lose that access. Before applying 0074 and 0077, confirm `SUPABASE_SERVICE_ROLE_KEY` is set in the production Vercel environment. Then either apply them immediately before deploying the new build, or accept that workplan evidence counts in the old build show zero until the deployment.
 - **The new application never uses the anon key.** Its server fails closed without the service key (see [Production configuration](production-configuration.md)).
 
@@ -115,13 +116,13 @@ All of them are additive: no table, column or row is removed, except that 0074 a
    - Record the backup identifier and time, and confirm it is restorable, for example by restoring it to a scratch project.
 2. **Pre-flight before.** Run `supabase/preflight/preflight.sql` and save the output with the change record.
    - Any **FAIL** stops the deployment. Resolve it and run the pre-flight again.
-   - **Expected WARNs** before deployment: A3 (0069-0084 pending), A6-0069 to A6-0084 ("not applied yet"), B1 only if `roles` is absent (not the case live), B7 (0081 absent), and C2 (the open policies that 0077 removes).
+   - **Expected WARNs** before deployment: A3 (0069-0085 pending), A6-0069 to A6-0085 ("not applied yet"), B1 only if `roles` is absent (not the case live), B7 (0081 absent), and C2 (the open policies that 0077 removes).
    - **Review every other WARN**, especially D8/D9 (sign-off inconsistencies, see [Operations and recovery](operations-and-recovery.md)), D11 (HR or admin users with empty `roles`), D13 (UAT personas and unmatched identities), D16 (appraisals HR could not finalise after 0082), and D14 and D18-D20 (scoring; see "Migration 0083" above).
 3. **Specific checks.**
    - D1 must be 0, or 0079 will stop.
    - D10 must be at least 1.
    - Confirm `SUPABASE_SERVICE_ROLE_KEY` is set in Vercel production before 0074/0077.
-4. **Apply 0069 to 0084 one at a time, in order.**
+4. **Apply 0069 to 0085 one at a time, in order.**
    - After each one, confirm it succeeded and that its A6 row now reads "applied".
    - If a migration fails, stop. Its transaction has rolled back and the earlier migrations stand; do not continue to later files.
    - If the history table is maintained by hand, record each version in `supabase_migrations.schema_migrations` as it is applied.

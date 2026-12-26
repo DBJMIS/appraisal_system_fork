@@ -61,6 +61,9 @@ export interface ReminderAppraisal {
   status: string | null;
 }
 
+/** check_ins.review_mode values that are formal Mid-Year Reviews (the ones reminders and reports read). */
+export const FORMAL_REVIEW_MODES = ["FORMAL", "FORMAL_SCORED"];
+
 export interface ReminderFormalCheckIn {
   appraisal_id: string;
   status: string | null;

@@ -94,7 +94,7 @@ function getBreadcrumb(pathname: string): { parent: string | null; current: stri
   }
 
   if (pathname.startsWith("/appraisals/")) {
-    return { parent: "My Appraisals", current: "Appraisal Details" };
+    return { parent: "Appraisals", current: "Appraisal details" };
   }
   if (pathname.startsWith("/feedback/cycles/") && pathname.includes("/review/")) {
     return { parent: "360 Feedback", current: "Complete review" };

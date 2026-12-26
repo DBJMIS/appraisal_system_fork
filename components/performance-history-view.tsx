@@ -12,7 +12,69 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
-import type { PerformanceHistoryItem } from "@/lib/history-data";
+import Link from "next/link";
+import { HISTORY_ISSUE_LABELS, type PerformanceHistoryItem } from "@/lib/history-data";
+import { formatScore } from "@/lib/summary-calc";
+
+function pctText(v: number | null): string {
+  return v == null ? "—" : `${formatScore(v)}%`;
+}
+
+function RecordFlags({ item }: { item: PerformanceHistoryItem }) {
+  return (
+    <span className="flex flex-wrap gap-1" data-record-flags>
+      {item.score_source === "LEGACY_SECTION_SCORES" && (
+        <span className="rounded border border-ds-border px-1.5 py-0.5 text-[11px] text-muted-foreground">Legacy record</span>
+      )}
+      {item.superseded_revisions > 0 && (
+        <span className="rounded border border-ds-border px-1.5 py-0.5 text-[11px] text-muted-foreground">
+          {item.superseded_revisions} earlier revision{item.superseded_revisions === 1 ? "" : "s"} superseded
+        </span>
+      )}
+      {item.issues.length > 0 && (
+        <span className="rounded border border-ds-warning-border bg-ds-warning-subtle px-1.5 py-0.5 text-[11px] text-ds-warning" data-not-reconciled>
+          Not reconciled
+        </span>
+      )}
+    </span>
+  );
+}
+
+function RecordDetail({ item }: { item: PerformanceHistoryItem }) {
+  return (
+    <div className="space-y-1 text-muted-foreground" data-record-detail>
+      <p>
+        {item.score_source === "FINAL_SNAPSHOT"
+          ? `Signed score, revision ${item.revision ?? "—"}.`
+          : item.score_source === "LEGACY_SECTION_SCORES"
+            ? "Completed before signed score revisions were kept; the historical score is shown."
+            : "No score is stored for this appraisal."}
+        {item.superseded_revisions > 0
+          ? ` ${item.superseded_revisions} earlier revision${item.superseded_revisions === 1 ? " was" : "s were"} superseded and kept; only the signed revision counts.`
+          : ""}
+      </p>
+      {item.issues.length > 0 && (
+        <p className="text-ds-warning">
+          Not reconciled: {item.issues.map((i) => HISTORY_ISSUE_LABELS[i]).join("; ")}. The record is shown as stored; HR can check it.
+        </p>
+      )}
+      <p className="flex flex-wrap gap-3">
+        <Link href={`/appraisals/${item.appraisal_id}`} className="text-ds-accent underline">
+          Open appraisal
+        </Link>
+        {item.signed_agreement_id && (
+          <button
+            type="button"
+            className="text-ds-accent underline"
+            onClick={() => void openSignedDocument(item.appraisal_id, item.signed_agreement_id!)}
+          >
+            Signed document
+          </button>
+        )}
+      </p>
+    </div>
+  );
+}
 
 function formatDate(dateStr: string | null): string {
   if (!dateStr) return "—";
@@ -25,6 +87,16 @@ function formatDate(dateStr: string | null): string {
   } catch {
     return dateStr;
   }
+}
+
+/** The download route returns a short-lived URL as JSON; a plain link would show that JSON instead of the PDF. */
+async function openSignedDocument(appraisalId: string, agreementId: string) {
+  const res = await fetch(
+    `/api/appraisals/${appraisalId}/signoff/download?agreementId=${encodeURIComponent(agreementId)}`
+  );
+  const data = (await res.json().catch(() => ({}))) as { url?: string | null; error?: string };
+  if (data.url) window.open(data.url, "_blank", "noopener,noreferrer");
+  else alert(data.error ?? "Signed PDF not available");
 }
 
 function truncate(s: string | null, max: number): string {
@@ -100,6 +172,7 @@ export function PerformanceHistoryView({
                   <TableHead>Rating</TableHead>
                   <TableHead>Manager Comments</TableHead>
                   <TableHead>HR Decision</TableHead>
+                  <TableHead>Record</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -132,9 +205,7 @@ export function PerformanceHistoryView({
                           </span>
                         </TableCell>
                         <TableCell className="text-right tabular-nums">
-                          {item.total_score != null
-                            ? `${item.total_score.toFixed(1)}%`
-                            : "—"}
+                          {pctText(item.total_score)}
                         </TableCell>
                         <TableCell>
                           {item.final_rating ?? "—"}
@@ -145,11 +216,14 @@ export function PerformanceHistoryView({
                         <TableCell className="max-w-[140px] text-muted-foreground">
                           {truncate(item.hr_final_decision, 40)}
                         </TableCell>
+                        <TableCell>
+                          <RecordFlags item={item} />
+                        </TableCell>
                       </TableRow>
                       {isExpanded && (
                         <TableRow key={`${item.appraisal_id}-detail`}>
                           <TableCell
-                            colSpan={6}
+                            colSpan={7}
                             className="bg-muted/30 p-4"
                             onClick={(e) => e.stopPropagation()}
                           >
@@ -171,33 +245,29 @@ export function PerformanceHistoryView({
                                 </p>
                               </div>
                               <div className="sm:col-span-2">
+                                <p className="font-medium text-foreground mb-1">Record</p>
+                                <RecordDetail item={item} />
+                              </div>
+                              <div className="sm:col-span-2">
                                 <p className="font-medium text-foreground mb-1">
                                   Score breakdown
                                 </p>
                                 <div className="flex flex-wrap gap-4 text-muted-foreground">
                                   <span>
                                     Competency:{" "}
-                                    {item.competency_score != null
-                                      ? `${item.competency_score.toFixed(1)}%`
-                                      : "—"}
+                                    {pctText(item.competency_score)}
                                   </span>
                                   <span>
                                     Productivity:{" "}
-                                    {item.productivity_score != null
-                                      ? `${item.productivity_score.toFixed(1)}%`
-                                      : "—"}
+                                    {pctText(item.productivity_score)}
                                   </span>
                                   <span>
                                     Leadership:{" "}
-                                    {item.leadership_score != null
-                                      ? `${item.leadership_score.toFixed(1)}%`
-                                      : "—"}
+                                    {pctText(item.leadership_score)}
                                   </span>
                                   <span>
                                     Workplan:{" "}
-                                    {item.workplan_score != null
-                                      ? `${item.workplan_score.toFixed(1)}%`
-                                      : "—"}
+                                    {pctText(item.workplan_score)}
                                   </span>
                                 </div>
                               </div>
@@ -257,15 +327,14 @@ export function PerformanceHistoryView({
                         </div>
                         <div className="text-right shrink-0">
                           <span className="tabular-nums font-semibold">
-                            {item.total_score != null
-                              ? `${item.total_score.toFixed(1)}%`
-                              : "—"}
+                            {pctText(item.total_score)}
                           </span>
                           {item.final_rating && (
                             <span className="block text-xs text-muted-foreground">
                               {item.final_rating}
                             </span>
                           )}
+                          <RecordFlags item={item} />
                         </div>
                       </div>
                     </CardHeader>
@@ -291,30 +360,23 @@ export function PerformanceHistoryView({
                             </p>
                           </div>
                         )}
+                        <RecordDetail item={item} />
                         <div>
                           <p className="font-medium text-foreground mb-0.5">
                             Score breakdown
                           </p>
                           <p className="text-muted-foreground">
                             Competency:{" "}
-                            {item.competency_score != null
-                              ? `${item.competency_score.toFixed(1)}%`
-                              : "—"}
+                            {pctText(item.competency_score)}
                             {" · "}
                             Productivity:{" "}
-                            {item.productivity_score != null
-                              ? `${item.productivity_score.toFixed(1)}%`
-                              : "—"}
+                            {pctText(item.productivity_score)}
                             {" · "}
                             Leadership:{" "}
-                            {item.leadership_score != null
-                              ? `${item.leadership_score.toFixed(1)}%`
-                              : "—"}
+                            {pctText(item.leadership_score)}
                             {" · "}
                             Workplan:{" "}
-                            {item.workplan_score != null
-                              ? `${item.workplan_score.toFixed(1)}%`
-                              : "—"}
+                            {pctText(item.workplan_score)}
                           </p>
                         </div>
                       </CardContent>

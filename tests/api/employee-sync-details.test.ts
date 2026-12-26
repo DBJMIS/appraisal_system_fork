@@ -64,9 +64,14 @@ const HR = { id: "hr-1", roles: ["hr"] };
 const LOG_ID = "11111111-1111-4111-8111-111111111111";
 const op = (q: Query, name: string) => q.ops.find((o) => o[0] === name);
 const dyn = (id: string, name: string, email: string) => ({
+  xrm1_employeeid: `x-${id}`,
   _xrm1_employee_user_id_value: id,
   xrm1_fullname: name,
   emailaddress: email,
+  xrm1_job_title: "Officer",
+  _dbjhr_divisions_value: "div-1",
+  _xrm1_employee_department_id_value: "dept-1",
+  _xrm1_manager_employee_id_value: "x-A",
   statecode: 0,
 });
 
@@ -166,9 +171,11 @@ async function sync(world: SyncWorld = baseWorld()) {
   state.dynamicsRows = BASE_DYNAMICS;
   state.handler = syncHandler(world);
   const res = await runSync(new NextRequest("http://localhost/api/sync/employees", { method: "POST" }));
+  // Completion and failure updates carry a status; heartbeats do not.
   const logUpdates = state.queries
     .filter((q) => q.table === "employee_sync_log" && op(q, "update"))
-    .map((q) => op(q, "update")![1][0] as Record<string, unknown>);
+    .map((q) => op(q, "update")![1][0] as Record<string, unknown>)
+    .filter((u) => "status" in u);
   return { res, body: await res.json(), logUpdates, details: logUpdates[0]?.details as Record<string, unknown[]> };
 }
 
@@ -238,25 +245,34 @@ describe("sync detail capture", () => {
     expect(JSON.stringify(details)).not.toContain("External Person");
   });
 
-  it("loads only the minimum extra field in the pre-sync snapshot", async () => {
+  it("loads only the fields compared for change detection in the pre-sync snapshot", async () => {
     await sync();
-    const snapshot = state.queries.find((q) => q.table === "employees" && op(q, "select") && q.ops.length === 1)!;
-    expect(op(snapshot, "select")![1][0]).toBe("employee_id, is_active, full_name");
+    const snapshot = state.queries.find((q) => q.table === "employees" && op(q, "select") && op(q, "range"))!;
+    expect(op(snapshot, "select")![1][0]).toBe("employee_id, is_active, full_name, email, job_title, division_id, department_id");
+    expect(op(snapshot, "order")![1][0]).toBe("employee_id");
   });
 
-  it("leaves employee writes, matching and aggregate counts unchanged", async () => {
+  it("writes the organisation fields, keeps matching and aggregate counts unchanged", async () => {
     const { body } = await sync();
     const upserts = state.queries.filter((q) => q.table === "employees" && op(q, "upsert")).map((q) => op(q, "upsert")![1][0]);
-    for (const row of upserts) expect(Object.keys(row as object).sort()).toEqual(["division_id", "email", "employee_id", "full_name", "is_active"]);
+    for (const row of upserts) {
+      expect(Object.keys(row as object).sort()).toEqual(
+        ["department_id", "division_id", "email", "employee_id", "full_name", "is_active", "job_title", "last_synced_at"]
+      );
+    }
+    // Division is the same key appraisals use (_dbjhr_divisions_value); the department is stored separately.
+    expect(upserts[0]).toMatchObject({ division_id: "div-1", department_id: "dept-1", job_title: "Officer" });
     const deactivation = state.queries.find((q) => q.table === "employees" && op(q, "update") && op(q, "in"))!;
     expect(op(deactivation, "update")![1][0]).toEqual({ is_active: false });
     expect(op(deactivation, "in")![1]).toEqual(["employee_id", ["C", "R-old"]]);
     expect(body).toEqual({
       ok: true,
+      status: "completed",
       employees_synced: 5,
       employees_added: 3,
       employees_deactivated: 2,
       new_without_appraisal: 3,
+      warnings: 0,
       duration_ms: expect.any(Number),
     });
   });

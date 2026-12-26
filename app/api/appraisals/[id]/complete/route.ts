@@ -48,11 +48,11 @@ export async function POST(
       return NextResponse.json({ error: transition.error, code: transition.code }, { status: transitionHttpStatus(transition.code) });
     }
 
-    await notifyAppraisalParties(loaded.appraisal, {
-      type: "appraisal.completed",
-      title: "Appraisal complete",
-      body: "HR has completed the appraisal. It is now read-only.",
-    });
+    await notifyAppraisalParties(
+      loaded.appraisal,
+      { event: "COMPLETED", title: "Appraisal complete", body: "HR has completed the appraisal. It is now read-only." },
+      supabase
+    );
 
     return NextResponse.json({ success: true, status: "COMPLETE" });
   } catch (err) {

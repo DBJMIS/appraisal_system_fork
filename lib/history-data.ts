@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
-import { loadCurrentFinalScore } from "@/lib/appraisal-score-snapshot";
-import { loadScoreStandings } from "@/lib/official-scores";
+import { countSupersededFinalRevisions, loadCurrentFinalScore } from "@/lib/appraisal-score-snapshot";
+import { loadScoreStandings, type OfficialScoreSource } from "@/lib/official-scores";
+import { gradeOfStanding } from "@/lib/reporting/analytics";
 
 function getSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -9,6 +10,20 @@ function getSupabase() {
   if (!url || !key) throw new Error("Supabase URL and key required");
   return createClient(url, key);
 }
+
+/**
+ * Why a completed record cannot be fully reconciled. The record is shown as stored and never changed.
+ * NO_STORED_SCORE: completed with neither a signed FINAL revision nor a historical score.
+ * NO_SIGNOFF_RECORD: completed with neither a signed e-signature agreement nor a recorded sign-off.
+ * GRADE_MISMATCH: the stored grade does not match the stored total under the official thresholds.
+ */
+export type HistoryIssue = "NO_STORED_SCORE" | "NO_SIGNOFF_RECORD" | "GRADE_MISMATCH";
+
+export const HISTORY_ISSUE_LABELS: Record<HistoryIssue, string> = {
+  NO_STORED_SCORE: "No stored score",
+  NO_SIGNOFF_RECORD: "No sign-off record",
+  GRADE_MISMATCH: "Stored grade does not match the stored total",
+};
 
 export interface PerformanceHistoryItem {
   appraisal_id: string;
@@ -27,6 +42,14 @@ export interface PerformanceHistoryItem {
   productivity_score: number | null;
   leadership_score: number | null;
   workplan_score: number | null;
+  /** FINAL_SNAPSHOT: the signed revision. LEGACY_SECTION_SCORES: completed before score snapshots existed. */
+  score_source: OfficialScoreSource | null;
+  revision: number | null;
+  /** Earlier FINAL revisions, superseded and kept. */
+  superseded_revisions: number;
+  /** Latest signed agreement with a stored PDF; downloaded through the authorised download route. */
+  signed_agreement_id: string | null;
+  issues: HistoryIssue[];
 }
 
 export async function getPerformanceHistory(
@@ -74,6 +97,26 @@ export async function getPerformanceHistory(
     if (stored) finalSections.set(id, Object.fromEntries(stored.components.map((c) => [c.key, c.points])));
   }
 
+  let superseded = new Map<string, number>();
+  try {
+    superseded = await countSupersededFinalRevisions(supabase, appraisalIds);
+  } catch (err) {
+    console.warn("[history] superseded revisions unavailable:", err instanceof Error ? err.message : err);
+  }
+
+  const { data: agreements } = await supabase
+    .from("appraisal_agreements")
+    .select("id, appraisal_id, signed_pdf_path, created_at")
+    .in("appraisal_id", appraisalIds)
+    .eq("status", "SIGNED")
+    .order("created_at", { ascending: false });
+  const signedAgreement = new Map<string, string | null>();
+  for (const g of (agreements ?? []) as { id: string; appraisal_id: string; signed_pdf_path: string | null }[]) {
+    if (!signedAgreement.has(g.appraisal_id)) signedAgreement.set(g.appraisal_id, g.signed_pdf_path ? g.id : null);
+  }
+  const { data: signoffs } = await supabase.from("appraisal_signoffs").select("appraisal_id").in("appraisal_id", appraisalIds);
+  const legacySignoff = new Set((signoffs ?? []).map((s) => s.appraisal_id as string));
+
   const { data: recs } = await supabase
     .from("appraisal_recommendations")
     .select(
@@ -91,6 +134,10 @@ export async function getPerformanceHistory(
     const sections = finalSections.get(a.id);
     const legacy = standing?.source === "LEGACY_SECTION_SCORES" ? scoreMap.get(a.id) : undefined;
     const legacyNumber = (v: unknown) => (v != null ? Number(v) : null);
+    const issues: HistoryIssue[] = [];
+    if (standing?.total == null) issues.push("NO_STORED_SCORE");
+    if (!signedAgreement.has(a.id) && !legacySignoff.has(a.id)) issues.push("NO_SIGNOFF_RECORD");
+    if (standing && gradeOfStanding(standing)?.mismatch) issues.push("GRADE_MISMATCH");
     return {
       appraisal_id: a.id,
       cycle_id: a.cycle_id,
@@ -108,6 +155,11 @@ export async function getPerformanceHistory(
       productivity_score: sections ? sections.prod ?? null : legacyNumber(legacy?.productivity_score),
       leadership_score: sections ? sections.leadership ?? null : legacyNumber(legacy?.leadership_score),
       workplan_score: sections ? sections.workplan ?? null : legacyNumber(legacy?.workplan_score),
+      score_source: standing?.source ?? null,
+      revision: standing?.revision ?? null,
+      superseded_revisions: superseded.get(a.id) ?? 0,
+      signed_agreement_id: signedAgreement.get(a.id) ?? null,
+      issues,
     };
   });
 

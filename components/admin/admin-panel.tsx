@@ -194,11 +194,19 @@ export function AdminPanel() {
   const setCycleStatus = async (id: string, status: string) => {
     setError(null);
     if (status === "open") {
+      const check = await fetch(`/api/admin/cycles/${id}/readiness`);
+      const readiness = await check.json().catch(() => ({}));
+      if (!check.ok) { setError(readiness.error ?? "The cycle could not be checked"); return; }
+      if (!readiness.ready) { setError((readiness.blockers as string[]).join(" ")); return; }
+      if ((readiness.warnings as string[] | undefined)?.length) {
+        const ok = window.confirm(`${(readiness.warnings as string[]).join("\n")}\n\nOpen the cycle anyway?`);
+        if (!ok) return;
+      }
       const res = await fetch(`/api/cycles/${id}/open`, { method: "POST" });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) { setError(data.error ?? "Failed to open cycle"); return; }
       const created = data.data?.appraisalsCreated ?? 0;
-      showSuccess(created > 0 ? `Cycle opened (Planning Phase). ${created} appraisal(s) created.` : "Cycle opened (Planning Phase).");
+      showSuccess(created > 0 ? `Cycle opened. ${created} appraisal(s) created.` : "Cycle opened.");
     } else {
       const res = await fetch(`/api/admin/cycles/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status }) });
       const data = await res.json().catch(() => ({}));

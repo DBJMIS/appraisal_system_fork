@@ -18,6 +18,7 @@ import { fetchCompletionReport } from "@/lib/appraisal-completion-report";
 import { ManagementTrackError } from "@/lib/management-track";
 import { loadAppraisalForAction } from "@/lib/appraisal-access";
 import { resolveSignoffRouting } from "@/lib/signoff-routing";
+import { notifyAppraisalParties } from "@/lib/appraisal-notify";
 import { appraisalCycleLabel, appraisalDocumentTitle, appraisalPdfFileName } from "@/lib/appraisal-cycle-label";
 
 function getSupabaseAdmin() {
@@ -284,18 +285,17 @@ export async function POST(
       },
     });
 
-    try {
-      const { createNotificationForEmployeeId } = await import("@/lib/notifications/create");
-      await createNotificationForEmployeeId(appraisal.employee_id, {
-        type: "appraisal.sign_off_ready",
+    await notifyAppraisalParties(
+      appraisal,
+      {
+        event: "SIGNATURE_REQUIRED",
         title: "Sign-off started",
         body: "Your appraisal is ready for sign-off. Check your email from Adobe Sign to add your signature.",
-        link: `/appraisals/${appraisalId}`,
-        metadata: { appraisal_id: appraisalId },
-      });
-    } catch {
-      /* non-blocking */
-    }
+        to: ["employee"],
+        ref: `P:${agreementId}:employee`,
+      },
+      supabase
+    );
 
     return NextResponse.json({ success: true, agreementId });
   } catch (err) {

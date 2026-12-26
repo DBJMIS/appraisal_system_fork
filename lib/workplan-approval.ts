@@ -151,10 +151,10 @@ export async function recordWorkplanApproval(
     return { ok: false, httpStatus: transitionHttpStatus(transition.code), error: transition.error, code: transition.code };
   }
 
-  await notifyAppraisalParties(appraisal, {
-    type: "appraisal.workplan_approved",
-    title: "Work plan approved",
-    body: "Both parties approved the work plan. The appraisal is now in progress.",
-  });
+  await notifyAppraisalParties(
+    appraisal,
+    { event: "WORKPLAN_APPROVED", title: "Work plan approved", body: "Both parties approved the work plan. The appraisal is now in progress." },
+    supabase
+  );
   return { ok: true, status: "IN_PROGRESS", bothApproved: true };
 }

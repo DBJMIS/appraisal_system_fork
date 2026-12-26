@@ -78,7 +78,7 @@ describe("pre-flight against a database with every migration applied", () => {
   });
 
   it("reports every migration from 0069 onwards as applied", () => {
-    for (const v of ["0069", "0070", "0071", "0072", "0073", "0074", "0075", "0076", "0077", "0078", "0079", "0080", "0081", "0082", "0083", "0084"]) {
+    for (const v of ["0069", "0070", "0071", "0072", "0073", "0074", "0075", "0076", "0077", "0078", "0079", "0080", "0081", "0082", "0083", "0084", "0085"]) {
       expect(byId(rows, `A6-${v}`)).toMatchObject({ result: "PASS", detail: `${v}: applied` });
     }
   });
@@ -166,6 +166,22 @@ describe("pre-flight against a database with every migration applied", () => {
       detail: expect.stringMatching(/^1 open HR correction\(s\), 1 of them returned to the supervisor/),
     });
   });
+
+  it("reports duplicate cycles, abandoned synchronisation runs and stored signed PDF links (D23-D25)", async () => {
+    for (const id of ["D23", "D24", "D25"]) expect(byId(rows, id).result, id).toBe("PASS");
+    await db.query(
+      `insert into employee_sync_log (triggered_by, triggered_at, status) values ('cron', now() - interval '2 hours', 'running')`
+    );
+    const appraisalId = (await db.query<{ id: string }>("select id from appraisals limit 1")).rows[0].id;
+    await db.query(
+      `insert into appraisal_agreements (appraisal_id, adobe_agreement_id, status, signed_pdf_url) values ($1, 'pf-f18', 'CANCELLED', 'https://example.invalid/signed')`,
+      [appraisalId]
+    );
+    const after = await runPreflight(db);
+    expect(byId(after, "D24")).toMatchObject({ result: "WARN", detail: expect.stringMatching(/^1 employee synchronisation run/) });
+    expect(byId(after, "D25")).toMatchObject({ result: "WARN", detail: expect.stringMatching(/^1 agreement\(s\) still store/) });
+    expect(byId(after, "D23").result).toBe("PASS");
+  });
 });
 
 describe("pre-flight against a database at 0068 with Supabase migration history", () => {
@@ -209,6 +225,10 @@ describe("pre-flight against a database at 0068 with Supabase migration history"
     expect(byId(rows, "A3").detail).toContain("0084");
     expect(byId(rows, "A6-0084")).toMatchObject({ result: "WARN", detail: "0084: not applied yet" });
     expect(byId(rows, "D22")).toMatchObject({ result: "PASS", detail: expect.stringContaining("0084 not applied") });
+    expect(byId(rows, "A3").detail).toContain("0085");
+    expect(byId(rows, "A6-0085")).toMatchObject({ result: "WARN", detail: "0085: not applied yet" });
+    expect(byId(rows, "D24").result).toBe("PASS");
+    expect(byId(rows, "D25").result).toBe("PASS");
     expect(byId(rows, "D16").result).toBe("PASS");
     expect(byId(rows, "D17").detail).toContain("0082 not applied");
   });

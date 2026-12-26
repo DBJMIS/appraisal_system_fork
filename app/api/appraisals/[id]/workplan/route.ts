@@ -42,7 +42,9 @@ export async function GET(req: NextRequest, context: RouteContext) {
         .eq("appraisal_id", appraisalId)
         .maybeSingle();
 
-      if (!workplan && oversightOnly) {
+      // A missing workplan is created only while the appraisal is still in Draft. A read must not
+      // insert a row on a later stage, including a completed appraisal.
+      if (!workplan && (oversightOnly || loaded.appraisal.status !== "DRAFT")) {
         if (wpErr && wpErr.code !== "PGRST116") throw new Error(wpErr.message || "Failed to get workplan");
         return { workplan: null, items: [] };
       }

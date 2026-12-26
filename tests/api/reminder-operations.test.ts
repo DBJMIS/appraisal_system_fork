@@ -325,7 +325,7 @@ describe("GET /api/admin/reminder-deliveries", () => {
   });
 
   it("rejects invalid filters", async () => {
-    for (const q of ["status=DONE", "kind=SIGNOFF_REMINDER", "role=hr", "from=31-10-2026", "from=2026-11-02&to=2026-11-01", "page=0", "pageSize=abc", "cycleId=bad id"]) {
+    for (const q of ["status=DONE", "kind=SIGNOFF_REMINDER", "role=admin", "from=31-10-2026", "from=2026-11-02&to=2026-11-01", "page=0", "pageSize=abc", "cycleId=bad id"]) {
       const res = await listReq(q);
       expect(res.status, q).toBe(400);
     }

@@ -235,6 +235,7 @@ export function SignoffsTab({
     scores: SignoffScoreFigures;
   } | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [statusFailed, setStatusFailed] = useState(false);
   const [managerComments, setManagerComments] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [resending, setResending] = useState(false);
@@ -251,8 +252,11 @@ export function SignoffsTab({
         `/api/appraisals/${appraisalId}/signoff/status`,
         { cache: "no-store" }
       );
-      const data = r.ok ? await r.json() : null;
+      const data = r.ok ? await r.json().catch(() => null) : null;
       if (data) setStatusData(data);
+      setStatusFailed(!data);
+    } catch {
+      setStatusFailed(true);
     } finally {
       setIsRefreshing(false);
     }
@@ -297,14 +301,10 @@ export function SignoffsTab({
 
   const agreement = (statusData?.agreement ?? appraisal.agreement) as AppraisalAgreement | undefined | null;
   const employee = statusData?.signers?.employee ?? { full_name: appraisal.employeeName, email: appraisal.employeeEmail ?? null };
-  const manager = statusData?.signers?.manager ?? { full_name: appraisal.managerName ?? "—", email: appraisal.managerEmail ?? null };
-  const hrOfficer = statusData?.signers?.hrOfficer ?? { full_name: appraisal.hrOfficerName ?? "—", email: appraisal.hrOfficerEmail ?? null };
   const scores: SignoffScoreFigures = statusData?.scores ?? { workplan: null, competency: null, overall: null, ratingLabel: "—", standing: null };
-  const signerChain = statusData?.signerChain ?? [
-    { role: "EMPLOYEE" as const, name: employee.full_name, email: employee.email, signedAt: agreement?.employee_signed_at ?? null },
-    { role: "MANAGER" as const, name: manager.full_name, email: manager.email, signedAt: agreement?.manager_signed_at ?? null },
-    { role: "HOD" as const, name: hrOfficer.full_name, email: hrOfficer.email, signedAt: agreement?.hr_signed_at ?? null },
-  ];
+  // Signer progress comes only from the status route (the agreement's stored chain and recorded signature times).
+  const signerChain = statusData?.signerChain ?? [];
+  const signersLoaded = !!statusData?.signerChain;
 
   const uiState = (() => {
     if (status === "MANAGER_REVIEW") return "READY_TO_SUBMIT";
@@ -330,10 +330,6 @@ export function SignoffsTab({
     !!currentSigner &&
     ((currentRoleByUser === "HOD" && currentSigner.role === "HOD") || currentRoleByUser === currentSigner.role);
   const canCancel = uiState === "IN_PROGRESS" && (isAppraisalManager || isHR);
-  const expiryDate = agreement?.created_at
-    ? new Date(new Date(agreement.created_at).getTime() + 30 * 24 * 60 * 60 * 1000)
-    : null;
-  const daysRemaining = expiryDate ? Math.max(0, Math.ceil((expiryDate.getTime() - Date.now()) / (24 * 60 * 60 * 1000))) : 0;
 
   // Same completion check the submit route runs; shown before sending so nothing fails after the PDF is generated.
   const showReadiness = uiState === "READY_TO_SUBMIT" && canSubmit;
@@ -415,6 +411,18 @@ export function SignoffsTab({
   };
 
   const canSyncWithAdobe = isHR || isEmployee || isAppraisalManager;
+
+  const previewButton = uiState === "READY_TO_SUBMIT" && (isAppraisalManager || isHR) ? (
+    <a
+      href={`/api/appraisals/${appraisalId}/signoff/preview`}
+      target="_blank"
+      rel="noreferrer"
+      data-signoff-preview
+      className="inline-flex h-9 shrink-0 items-center justify-center rounded-[8px] border border-ds-border px-4 text-[12px] font-semibold text-ds-text-primary hover:bg-ds-surface max-sm:w-full"
+    >
+      Preview PDF
+    </a>
+  ) : null;
 
   const generatePdfButton = uiState === "READY_TO_SUBMIT" && (isAppraisalManager || isHR) ? (
     <button
@@ -520,7 +528,7 @@ export function SignoffsTab({
                 {formatScore(scores.overall)} · {scores.ratingLabel}
               </dd>
               <dt className="text-ds-text-secondary">Signers, in order</dt>
-              <dd>{signerChain.map((s) => `${signerRoleLabel(s.role)}${s.name && s.name !== "—" ? ` (${s.name})` : ""}`).join(" → ")}</dd>
+              <dd>{!signersLoaded ? "Confirmed when the request is sent" : signerChain.map((s) => `${signerRoleLabel(s.role)}${s.name && s.name !== "—" ? ` (${s.name})` : ""}`).join(" → ")}</dd>
               <dt className="text-ds-text-secondary">Manager comments</dt>
               <dd>{managerComments.trim() ? "Included" : "None"}</dd>
             </dl>
@@ -545,10 +553,19 @@ export function SignoffsTab({
                 </h3>
                 <p className="mt-0.5 text-[12px] text-ds-text-secondary">Signatures are collected in sequence.</p>
               </div>
-              {generatePdfButton}
+              <div className="flex flex-wrap gap-2">
+                {previewButton}
+                {generatePdfButton}
+              </div>
             </div>
             <div className="space-y-3 px-4 py-3">
-              <SignerFlow chain={signerChain} />
+              {signersLoaded ? (
+                <SignerFlow chain={signerChain} />
+              ) : (
+                <p data-signers-unavailable className="text-[12px] text-ds-text-secondary">
+                  {statusFailed ? "The signer list could not be loaded. Reload the page to try again." : "Loading signers…"}
+                </p>
+              )}
               <div data-document-contents className="rounded-[8px] bg-ds-surface px-3 py-2.5">
                 <h4 className="text-[12px] font-semibold text-ds-text-primary">Included in the signed appraisal</h4>
                 <ul className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
@@ -593,10 +610,10 @@ export function SignoffsTab({
               <div className="min-w-0">
                 <h3 className="text-[13px] font-semibold text-ds-text-primary">Sign-off via Adobe Sign</h3>
                 <p className="mt-0.5 text-[12px] text-ds-text-secondary">
-                  Sign-off in progress · {signaturesCollected} of {totalSigners} signed
+                  {signersLoaded ? `Sign-off in progress · ${signaturesCollected} of ${totalSigners} signed` : "Loading signers…"}
                 </p>
                 <p className="mt-0.5 text-[11px] text-ds-text-secondary">
-                  Sent {formatDate(agreement.created_at)} · Expires {formatDate(expiryDate?.toISOString())} · Weekly reminders active
+                  Sent {formatDate(agreement.created_at)}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-3">
@@ -657,7 +674,7 @@ export function SignoffsTab({
               <div className="flex-1">
                 <p className="text-[12px] font-semibold text-ds-warning">It&apos;s your turn to sign</p>
                 <p className="text-[11px] text-ds-warning mt-0.5">
-                  Check your email for a message from Adobe Sign. The link expires in {daysRemaining} days.
+                  Check your email for a message from Adobe Sign.
                 </p>
               </div>
               <button

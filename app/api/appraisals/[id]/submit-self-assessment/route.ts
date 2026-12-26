@@ -4,7 +4,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { transitionHttpStatus, transitionStatus } from "@/lib/appraisal-workflow";
 import { fetchCompletionReport } from "@/lib/appraisal-completion-report";
 import { ManagementTrackError } from "@/lib/management-track";
-import { notifyManager } from "@/lib/notifications";
+import { notifyAppraisalParties } from "@/lib/appraisal-notify";
 import { loadAppraisalForAction } from "@/lib/appraisal-access";
 
 function getSupabaseAdmin() {
@@ -101,48 +101,19 @@ export async function POST(
       .select("full_name")
       .eq("employee_id", appraisal.employee_id)
       .maybeSingle();
-    const { data: cycleRow } = await supabase
-      .from("appraisal_cycles")
-      .select("name, end_date")
-      .eq("id", appraisal.cycle_id)
-      .maybeSingle();
-    const { data: mgrEmp } = await supabase
-      .from("employees")
-      .select("email, full_name")
-      .eq("employee_id", appraisal.manager_employee_id)
-      .maybeSingle();
     const employeeName = empRow?.full_name ?? "An employee";
 
-    try {
-      const { createNotificationForEmployeeId } = await import("@/lib/notifications/create");
-      await createNotificationForEmployeeId(appraisal.manager_employee_id, {
-        type: "appraisal.submitted",
+    await notifyAppraisalParties(
+      appraisal,
+      {
+        event: "SELF_ASSESSMENT_SUBMITTED",
         title: "Appraisal submitted",
         body: `${employeeName} has submitted their self-assessment for review.`,
-        link: `/appraisals/${appraisalId}`,
-        metadata: { appraisal_id: appraisalId },
-      });
-    } catch {
-      /* non-blocking */
-    }
-
-    try {
-      if (mgrEmp?.email?.trim()) {
-        await notifyManager(
-          { email: mgrEmp.email.trim(), name: mgrEmp.full_name ?? undefined },
-          "manager_review_due",
-          {
-            cycleName: (cycleRow?.name as string) ?? "Appraisal",
-            employeeName,
-            managerName: mgrEmp.full_name ?? null,
-            dueDate: (cycleRow?.end_date as string | null) ?? null,
-            appraisalId,
-          }
-        );
-      }
-    } catch {
-      /* non-blocking */
-    }
+        to: ["manager"],
+        emailTo: ["manager"],
+      },
+      supabase
+    );
 
     return NextResponse.json({ success: true, status: "MANAGER_REVIEW" });
   } catch (err) {

@@ -380,7 +380,8 @@ const thStyle: React.CSSProperties = {
   color: "#646f79",
   background: "#f3f3f3",
   borderBottom: "1px solid #e7e7e7",
-  whiteSpace: "nowrap",
+  whiteSpace: "normal",
+  overflowWrap: "anywhere",
   verticalAlign: "top",
 };
 
@@ -1528,10 +1529,10 @@ export function WorkplanSection({
             </p>
           </div>
         ) : (
-          <div className="w-full overflow-hidden" style={{ width: "100%" }}>
+          <div className="w-full overflow-x-auto" style={{ width: "100%" }}>
             <table
               className="w-full table-fixed"
-              style={{ width: "100%", tableLayout: "fixed", borderCollapse: "collapse" }}
+              style={{ width: "100%", minWidth: "720px", tableLayout: "fixed", borderCollapse: "collapse" }}
             >
               <colgroup>
                 {!showTargetColumn ? (
@@ -1934,7 +1935,7 @@ export function WorkplanSection({
                                       data-mgr-accept
                                       disabled={acceptingIds.has(row.id)}
                                       onClick={() => void acceptEmployeeResult(row.id)}
-                                      className="rounded-md border border-ds-border bg-white px-2 py-0.5 text-[10px] font-semibold text-ds-text-primary hover:bg-ds-surface disabled:opacity-50"
+                                      className="shrink-0 rounded-md border border-ds-border bg-white px-2 py-0.5 text-[10px] font-semibold text-ds-text-primary hover:bg-ds-surface disabled:opacity-50"
                                       title="Save the employee's figure as your verified result"
                                       aria-label={`Accept the employee's result for ${objectiveLabel(row)}`}
                                     >
@@ -2062,7 +2063,7 @@ export function WorkplanSection({
                               {row.mgr_result ?? calcMgrResult(row)}
                             </span>
                           ) : (
-                            <span className="text-[10px] text-ds-text-secondary italic">pending</span>
+                            <span className="mt-1 block text-[10px] text-ds-text-secondary italic">pending</span>
                           )}
                         </div>
                       </td>

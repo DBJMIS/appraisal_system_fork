@@ -43,12 +43,18 @@ export async function POST(
       return NextResponse.json({ error: transition.error, code: transition.code }, { status: transitionHttpStatus(transition.code) });
     }
 
-    await notifyAppraisalParties(appraisal, {
-      type: "appraisal.workplan_returned",
-      title: "Work plan returned for changes",
-      body: reason ? `The work plan was returned for changes: ${reason}` : "The work plan was returned for changes.",
-      to: relation.isEmployee ? ["manager"] : ["employee"],
-    });
+    const otherParty: ("employee" | "manager")[] = relation.isEmployee ? ["manager"] : ["employee"];
+    await notifyAppraisalParties(
+      appraisal,
+      {
+        event: "WORKPLAN_RETURNED",
+        title: "Work plan returned for changes",
+        body: reason ? `The work plan was returned for changes: ${reason}` : "The work plan was returned for changes.",
+        to: otherParty,
+        emailTo: otherParty,
+      },
+      supabase
+    );
 
     return NextResponse.json({ success: true, status: "DRAFT" });
   } catch (err) {

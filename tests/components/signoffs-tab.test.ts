@@ -225,10 +225,11 @@ describe("Sign-off section and signer order", () => {
     expect(steps.map((s) => s.querySelector("[data-signer-role]")!.textContent)).toEqual(["Employee", "Manager"]);
   });
 
-  it("uses the existing fallback chain when the status request fails", async () => {
+  it("shows no invented signer chain when the status request fails", async () => {
     await renderTab({ status: 500 });
-    expect(qa("[data-signer-role]").map((s) => s.textContent)).toEqual(["Employee", "Manager", "HOD"]);
-    expect(q('[data-signer-step="3"]')!.textContent).toContain("Helen Head");
+    expect(qa("[data-signer-role]")).toHaveLength(0);
+    expect(q("[data-signers-unavailable]")!.textContent).toBe("The signer list could not be loaded. Reload the page to try again.");
+    expect(document.body.textContent).not.toContain("Helen Head");
   });
 });
 

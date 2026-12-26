@@ -373,6 +373,25 @@ export async function listScoreSnapshotsByType(
   return out;
 }
 
+/** Number of superseded (kept, no longer current) FINAL revisions per appraisal; appraisals with none are absent. */
+export async function countSupersededFinalRevisions(supabase: SupabaseClient, appraisalIds: string[]): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  const ids = [...new Set(appraisalIds.filter(Boolean))];
+  for (let i = 0; i < ids.length; i += ID_CHUNK) {
+    const { data, error } = await supabase
+      .from("appraisal_score_snapshots")
+      .select("appraisal_id, superseded_at")
+      .eq("score_type", "FINAL")
+      .in("appraisal_id", ids.slice(i, i + ID_CHUNK))
+      .not("superseded_at", "is", null);
+    if (error) throw new Error(`Score snapshot lookup failed: ${error.message}`);
+    for (const row of (data ?? []) as { appraisal_id: string; superseded_at: string | null }[]) {
+      if (row.superseded_at) out.set(row.appraisal_id, (out.get(row.appraisal_id) ?? 0) + 1);
+    }
+  }
+  return out;
+}
+
 /**
  * Marks the current FINAL snapshot superseded (kept, never deleted). Used when a sign-off attempt is abandoned
  * before an agreement exists, and before a resubmission writes the next revision. Returns the superseded id.

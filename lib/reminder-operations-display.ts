@@ -30,6 +30,7 @@ const SKIP_REASONS: Record<string, string> = {
   NO_LONGER_REQUIRED: "Action already completed",
   SUPERSEDED: "Reminder superseded (due date changed)",
   RECIPIENT_CHANGED: "Recipient changed",
+  RECIPIENT_INACTIVE: "Recipient no longer active in HRMIS",
   NO_RECIPIENT_EMAIL: "Missing recipient email",
   APPRAISAL_NOT_FOUND: "Appraisal no longer exists",
   UNSUPPORTED_KIND: "No longer eligible",

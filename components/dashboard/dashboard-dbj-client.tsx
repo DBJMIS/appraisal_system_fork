@@ -10,6 +10,7 @@ import type { EmployeeDashboardStrip } from "@/lib/dashboard-employee-strip";
 import { DASHBOARD_WORKFLOW_ORDER } from "@/lib/dashboard-employee-strip";
 import { statusToneStyle, type StatusTone } from "@/lib/appraisal-status-display";
 import { avatarAccent } from "@/lib/avatar-accent";
+import { GRADE_BANDS } from "@/lib/summary-calc";
 
 const NAVY = "#0d0d0d";
 const TEAL = "#0d0e10";
@@ -348,16 +349,24 @@ function initialsFromName(name: string): string {
   return name.slice(0, 2).toUpperCase() || "?";
 }
 
-const PIPELINE_STAGES: { key: string; label: string; query: string }[] = [
-  { key: "DRAFT", label: "Draft", query: "DRAFT" },
-  { key: "PENDING_APPROVAL", label: "Approval", query: "PENDING_APPROVAL" },
-  { key: "IN_PROGRESS", label: "In progress", query: "IN_PROGRESS" },
-  { key: "SELF_ASSESSMENT", label: "Self assess", query: "SELF_ASSESSMENT" },
-  { key: "MANAGER_REVIEW", label: "Mgr review", query: "MANAGER_REVIEW" },
-  { key: "PENDING_SIGNOFF", label: "Sign-off", query: "PENDING_SIGNOFF" },
-  { key: "HR_PIPELINE", label: "HR review", query: "HR_REVIEW" },
-  { key: "COMPLETE", label: "Complete", query: "COMPLETE" },
+/** `drill` is the HR Operations drill-down listing exactly the appraisals counted in the box. */
+export const PIPELINE_STAGES: { key: string; label: string; drill: string }[] = [
+  { key: "DRAFT", label: "Planning", drill: "stage:PLANNING" },
+  { key: "PENDING_APPROVAL", label: "Approval", drill: "stage:AWAITING_APPROVAL" },
+  { key: "IN_PROGRESS", label: "In progress", drill: "stage:IN_PROGRESS" },
+  { key: "SELF_ASSESSMENT", label: "Self assess", drill: "stage:SELF_ASSESSMENT" },
+  { key: "MANAGER_REVIEW", label: "Supervisor review", drill: "stage:MANAGER_REVIEW" },
+  { key: "PENDING_SIGNOFF", label: "Sign-off", drill: "stage:SIGNOFF" },
+  { key: "HR_PIPELINE", label: "HR review", drill: "stage:HR_REVIEW" },
+  { key: "COMPLETE", label: "Complete", drill: "stage:COMPLETE" },
 ];
+
+export function pipelineHref(cycleId: string | null, drill: string): string {
+  const q = new URLSearchParams();
+  if (cycleId) q.set("cycle", cycleId);
+  q.set("drill", drill);
+  return `/hr/operations?${q.toString()}`;
+}
 
 function divisionScorePill(score: number | null) {
   if (score == null)
@@ -1090,9 +1099,9 @@ export function DashboardDbjClient({
               tone="navy"
             />
             <StatCardDbj
-              label="Average overall score"
+              label="Average official score"
               value={hrStats.mean_score != null ? `${hrStats.mean_score}%` : "—"}
-              sub="From recorded scores"
+              sub={hrStats.cycle_name ? `Completed appraisals, ${hrStats.cycle_name}` : "Completed appraisals"}
               tone="blue"
             />
             <StatCardDbj
@@ -1116,7 +1125,9 @@ export function DashboardDbjClient({
             <h3 className="font-display" style={{ fontSize: 15, fontWeight: 600, color: NAVY, marginBottom: 4 }}>
               Appraisal stage pipeline
             </h3>
-            <p style={{ fontSize: 11, color: MUTED, marginBottom: 12 }}>Click to filter</p>
+            <p style={{ fontSize: 11, color: MUTED, marginBottom: 12 }}>
+              {hrStats.cycle_name ? `${hrStats.cycle_name} · ` : ""}Select a stage to list its appraisals
+            </p>
             <div style={{ display: "flex", width: "100%", overflowX: "auto" }}>
               {PIPELINE_STAGES.map((stage, idx) => {
                 const count = hrStats.appraisals_by_stage[stage.key] ?? 0;
@@ -1126,7 +1137,8 @@ export function DashboardDbjClient({
                   <button
                     key={stage.key}
                     type="button"
-                    onClick={() => router.push(`/admin/appraisals?status=${encodeURIComponent(stage.query)}`)}
+                    onClick={() => router.push(pipelineHref(hrStats.cycle_id, stage.drill))}
+                    aria-label={`${stage.label}: ${count} appraisal${count === 1 ? "" : "s"}`}
                     style={{
                       flex: 1,
                       background: SURFACE,
@@ -1189,25 +1201,28 @@ export function DashboardDbjClient({
               }}
             >
               <h3 className="font-display" style={{ fontSize: 15, fontWeight: 600, color: NAVY, marginBottom: 12 }}>
-                Score distribution
+                Official grade distribution
               </h3>
+              <p style={{ fontSize: 11, color: MUTED, marginBottom: 8 }} data-grade-distribution-note>
+                Completed appraisals{hrStats.cycle_name ? ` in ${hrStats.cycle_name}` : ""}.
+                {hrStats.provisional_count > 0 ? ` ${hrStats.provisional_count} awaiting finalisation not included.` : ""}
+                {hrStats.missing_score_count > 0 ? ` ${hrStats.missing_score_count} completed with no stored score.` : ""}
+              </p>
               <ScoreDistributionChart
                 buckets={hrStats.score_distribution}
                 meanScore={hrStats.mean_score}
               />
               <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginTop: 14 }}>
-                {[
-                  { c: "#2e7d4f", t: "Exceptional (90+)" },
-                  { c: "#0d0e10", t: "Meets/exceeds (70–89)" },
-                  { c: "#8a5a00", t: "Approaching (40–69)" },
-                  { c: "#b42318", t: "Below (0–39)" },
-                ].map((x) => (
-                  <div key={x.t} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, color: "#0d0d0d" }}>
-                    <span style={{ width: 10, height: 10, borderRadius: 2, background: x.c }} />
-                    {x.t}
+                {hrStats.score_distribution.map((b) => (
+                  <div key={b.grade} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, color: "#0d0d0d" }}>
+                    <span style={{ width: 10, height: 10, borderRadius: 2, background: b.barColor }} />
+                    {b.label} ({GRADE_BANDS[b.grade].range})
                   </div>
                 ))}
               </div>
+              <Link href={hrStats.cycle_id ? `/hr/analytics?cycle=${hrStats.cycle_id}` : "/hr/analytics"} style={{ fontSize: 12, color: NAVY, textDecoration: "underline", display: "inline-block", marginTop: 10 }}>
+                Performance analytics
+              </Link>
             </div>
 
             <div

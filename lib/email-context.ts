@@ -7,7 +7,15 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { fiscalYearLabel, formatMidyearDate } from "@/lib/midyear-config";
 import { statusConfig } from "@/lib/appraisal-status-display";
-import { EMAIL_TEMPLATES, type EmailContext, type EmailKind, type EmailRecipientRole } from "@/lib/email-templates";
+import {
+  EMAIL_TEMPLATES,
+  EVENT_EMAIL_TEMPLATES,
+  isEventEmailKind,
+  type EmailContext,
+  type EmailKind,
+  type EmailRecipientRole,
+  type EventEmailKind,
+} from "@/lib/email-templates";
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "0.0.0.0", "[::1]", "::1"]);
 
@@ -53,7 +61,15 @@ export function isLocalAppUrl(url: string | null): boolean {
 }
 
 export type LoadEmailContextResult =
-  | { ok: true; context: EmailContext; recipientRole: EmailRecipientRole; warnings: string[] }
+  | {
+      ok: true;
+      context: EmailContext;
+      recipientRole: EmailRecipientRole;
+      warnings: string[];
+      /** Appraisal status code (context.status is the display label). */
+      rawStatus: string | null;
+      managerEmployeeId: string | null;
+    }
   | { ok: false; reason: "NOT_FOUND" | "DB_ERROR" };
 
 const titleCase = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
@@ -61,9 +77,11 @@ const titleCase = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).toLowerC
 export async function loadEmailContext(
   supabase: SupabaseClient,
   appraisalId: string,
-  kind: EmailKind
+  kind: EmailKind | EventEmailKind
 ): Promise<LoadEmailContextResult> {
-  const template = EMAIL_TEMPLATES[kind];
+  const template = isEventEmailKind(kind)
+    ? { dueDateSource: EVENT_EMAIL_TEMPLATES[kind].dueDateSource, recipientRole: null }
+    : EMAIL_TEMPLATES[kind];
 
   const { data: appraisal, error: appErr } = await supabase
     .from("appraisals")
@@ -129,5 +147,12 @@ export async function loadEmailContext(
     warnings.push("This appraisal has no manager assigned, so a real notification of this type would have no recipient.");
   }
 
-  return { ok: true, context, recipientRole: template.recipientRole, warnings };
+  return {
+    ok: true,
+    context,
+    recipientRole: template.recipientRole ?? "employee",
+    warnings,
+    rawStatus: status,
+    managerEmployeeId: a.manager_employee_id ?? null,
+  };
 }

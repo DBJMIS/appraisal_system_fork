@@ -64,11 +64,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       return NextResponse.json({ error: result.error, code: result.code }, { status: transitionHttpStatus(result.code) });
     }
 
-    await notifyAppraisalParties(appraisal, {
-      type: "appraisal.planning_reopened",
-      title: "Planning reopened",
-      body: `HR returned this appraisal to Draft so the workplan can be amended and approved again. Reason: ${reason}`,
-    });
+    await notifyAppraisalParties(
+      appraisal,
+      {
+        event: "PLANNING_REOPENED",
+        title: "Planning reopened",
+        body: `HR returned this appraisal to Draft so the workplan can be amended and approved again. Reason: ${reason}`,
+      },
+      supabase
+    );
 
     return NextResponse.json({ success: true, status: "DRAFT" });
   } catch (err) {

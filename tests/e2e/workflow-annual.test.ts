@@ -1190,6 +1190,15 @@ describe("E2E-17 edits on completed appraisals", () => {
     expect((await run(U.manager, () => getSummary(req({}, "GET"), ctx()))).status).toBe(200);
     expect((await run(U.hr, () => factorRatings.GET(req({}, "GET"), ctx()))).status).toBe(200);
   });
+
+  it("reading a completed appraisal does not create a missing workplan", async () => {
+    db.tables.workplans = [];
+    db.tables.workplan_items = [];
+    const res = await run(U.employee, () => workplan.GET(req({}, "GET"), ctx()));
+    expect(res.status).toBe(200);
+    expect(db.tables.workplans).toEqual([]);
+    expect(db.tables.workplan_items).toEqual([]);
+  });
 });
 
 describe("E2E-18 cross-employee and cross-division access", () => {

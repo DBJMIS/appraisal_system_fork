@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
-import { getNotificationSessionUser, getNotificationsSupabaseAdmin } from "@/lib/notifications/route-context";
+import { getNotificationRecipient, getNotificationsSupabaseAdmin, listNotificationsFor } from "@/lib/notifications/route-context";
 
 export async function GET(req: Request) {
-  const user = await getNotificationSessionUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const recipient = await getNotificationRecipient();
+  if (!recipient) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const supabase = getNotificationsSupabaseAdmin();
   if (!supabase) {
@@ -13,16 +13,10 @@ export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const limit = Math.min(100, Math.max(1, parseInt(searchParams.get("limit") ?? "20", 10) || 20));
 
-  const { data, error } = await supabase
-    .from("app_notifications")
-    .select("*")
-    .eq("user_id", user.id)
-    .order("created_at", { ascending: false })
-    .limit(limit);
-
+  const { data, error } = await listNotificationsFor(supabase, recipient, limit);
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: "Could not load notifications" }, { status: 500 });
   }
 
-  return NextResponse.json({ notifications: data ?? [] });
+  return NextResponse.json({ notifications: data });
 }

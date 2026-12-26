@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { getCurrentUser } from "@/lib/auth";
 import { loadAppraisalForAction } from "@/lib/appraisal-access";
 import { AdobeSignConfigError, AdobeSignRequestError } from "@/lib/adobe-sign";
-import { getCurrentAgreement, syncAgreementWithProvider } from "@/lib/signoff-agreements";
+import { AGREEMENT_VIEW_COLUMNS, getCurrentAgreement, syncAgreementWithProvider } from "@/lib/signoff-agreements";
 
 function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -43,7 +43,7 @@ export async function POST(
 
     const { data: updated, error: readErr } = await supabase
       .from("appraisal_agreements")
-      .select("*")
+      .select(AGREEMENT_VIEW_COLUMNS)
       .eq("id", current.id)
       .single();
     if (readErr || !updated) {

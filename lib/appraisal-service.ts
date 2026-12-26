@@ -9,6 +9,10 @@ import {
   generateAppraisalsForCycle,
   type GenerateResult,
 } from "@/lib/appraisal-generator";
+import { loadCycleReadiness } from "@/lib/cycle-readiness-load";
+
+/** The cycle cannot be opened; the message is safe to show. */
+export class CycleOpenRefused extends Error {}
 import type { AppraisalStatus, DashboardEmployeePayload } from "@/types/appraisal";
 
 function getSupabaseAdmin(): SupabaseClient {
@@ -83,10 +87,14 @@ export async function openCycle(cycleId: string): Promise<{
   createdWithoutSupervisor: string[];
 }> {
   const supabase = getSupabaseAdmin();
+  const readiness = await loadCycleReadiness(supabase, cycleId);
+  if (!readiness) throw new CycleOpenRefused("Cycle not found");
+  if (!readiness.ready) throw new CycleOpenRefused(readiness.blockers.join(" "));
   const { error: updateErr } = await supabase
     .from("appraisal_cycles")
     .update({ status: "open" })
-    .eq("id", cycleId);
+    .eq("id", cycleId)
+    .eq("status", "draft");
   if (updateErr) throw new Error(updateErr.message);
   const result: GenerateResult = await generateAppraisalsForCycle(cycleId);
   return {

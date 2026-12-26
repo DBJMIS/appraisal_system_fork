@@ -217,7 +217,7 @@ describe("appraisal_score_snapshots on synthetic rows", () => {
     await live.db.exec(`
       insert into employees (employee_id, full_name) values ('S-EMP', 'Snapshot Employee'), ('S-MGR', 'Snapshot Manager');
       insert into appraisal_cycles (name, cycle_type, fiscal_year, start_date, end_date, status)
-        values ('Snapshot cycle', 'annual', '2026', '2026-01-01', '2026-12-31', 'open');
+        values ('Snapshot cycle', 'annual', '2036', '2026-01-01', '2026-12-31', 'open');
     `);
     const appraisal = await live.db.query<{ id: string }>(`
       insert into appraisals (cycle_id, employee_id, manager_employee_id, review_type)
@@ -870,7 +870,7 @@ describe("appraisal notification deliveries (0076) on synthetic rows", () => {
     await live.db.exec(`
       insert into employees (employee_id, full_name) values ('N-EMP', 'Notice Employee'), ('N-MGR', 'Notice Manager');
       insert into appraisal_cycles (name, cycle_type, fiscal_year, start_date, end_date, status)
-        values ('Notice cycle', 'annual', '2031', '2031-01-01', '2031-12-31', 'open');
+        values ('Notice cycle', 'annual', '2037', '2031-01-01', '2031-12-31', 'open');
     `);
     const appraisal = await live.db.query<{ id: string }>(`
       insert into appraisals (cycle_id, employee_id, manager_employee_id, review_type)
@@ -896,7 +896,7 @@ describe("appraisal notification deliveries (0076) on synthetic rows", () => {
 
   it("only allows the delivery statuses and recipient roles", async () => {
     await expect(insert({ reminder_key: "k1", status: "DONE" })).rejects.toThrow(/appraisal_notification_deliveries_status_check/);
-    await expect(insert({ reminder_key: "k2", recipient_role: "hr" })).rejects.toThrow(/appraisal_notification_deliveries_role_check/);
+    await expect(insert({ reminder_key: "k2", recipient_role: "director" })).rejects.toThrow(/appraisal_notification_deliveries_role_check/);
     await expect(insert({ reminder_key: "k3", attempt_count: -1 })).rejects.toThrow(/appraisal_notification_deliveries_attempts_check/);
   });
 
@@ -962,7 +962,7 @@ describe("cycle reminder settings (0078) on synthetic rows", () => {
     await live.db.exec(`
       alter table appraisal_cycles drop column reminder_days_before, drop column overdue_reminder_days, drop column final_review_notice_days;
       insert into appraisal_cycles (name, cycle_type, fiscal_year, start_date, end_date, status)
-        values ('Reminder cycle', 'annual', '2029', '2029-01-01', '2029-12-31', 'open');
+        values ('Reminder cycle', 'annual', '2038', '2029-01-01', '2029-12-31', 'open');
     `);
     await live.db.exec(MIGRATION);
     const cycle = await live.db.query<{ id: string }>(`select id from appraisal_cycles where name = 'Reminder cycle'`);
@@ -1727,6 +1727,160 @@ describe("HR corrections (0084) on synthetic rows", () => {
         [held]
       )
     ).rejects.toThrow(/appraisal_corrections_reason_check/);
+  });
+});
+
+describe("operations and notifications (0085) on synthetic rows", () => {
+  let appraisalId: string;
+  const claim = (trigger: string) =>
+    live.db
+      .query<{ r: { ok: boolean; code?: string; id?: string; interrupted?: number } }>(`select claim_employee_sync_run($1, 30) as r`, [trigger])
+      .then((res) => res.rows[0].r);
+  const rejects = async (sql: string, params: unknown[] = []) => {
+    let message = "";
+    try {
+      await live.db.query(sql, params);
+    } catch (err) {
+      message = err instanceof Error ? err.message : String(err);
+    }
+    return message;
+  };
+
+  beforeAll(async () => {
+    await live.db.exec(`
+      insert into employees (employee_id, full_name) values ('OP-EMP', 'Operations Employee'), ('OP-MGR', 'Operations Manager');
+      insert into appraisal_cycles (name, cycle_type, fiscal_year, start_date, end_date, status)
+        values ('Operations cycle', 'annual', '2039', '2039-01-01', '2039-12-31', 'draft');
+    `);
+    const a = await live.db.query<{ id: string }>(
+      `insert into appraisals (cycle_id, employee_id, manager_employee_id, review_type)
+       select id, 'OP-EMP', 'OP-MGR', 'annual' from appraisal_cycles where name = 'Operations cycle' returning id`
+    );
+    appraisalId = a.rows[0].id;
+  });
+
+  it("claim_employee_sync_run is executable by the service role only", async () => {
+    const privs = await live.db.query<{ grantee: string; allowed: boolean }>(
+      `select r as grantee, has_function_privilege(r, 'public.claim_employee_sync_run(text, integer)', 'execute') as allowed
+       from unnest(array['anon', 'authenticated', 'service_role']) as r order by r`
+    );
+    expect(privs.rows).toEqual([
+      { grantee: "anon", allowed: false },
+      { grantee: "authenticated", allowed: false },
+      { grantee: "service_role", allowed: true },
+    ]);
+  });
+
+  it("anon and authenticated cannot read the notification sweep marker; it starts at migration time", async () => {
+    const privs = await live.db.query<{ allowed: boolean }>(
+      `select bool_or(has_table_privilege(r, 'public.notification_outbox_state', 'select')) as allowed
+       from unnest(array['anon', 'authenticated']) as r`
+    );
+    expect(privs.rows[0].allowed).toBe(false);
+    const state = await live.db.query<{ n: number; has_from: boolean }>(
+      `select count(*)::int as n, bool_and(sweep_from is not null) as has_from from notification_outbox_state`
+    );
+    expect(state.rows[0]).toEqual({ n: 1, has_from: true });
+  });
+
+  it("an in-app notification can be addressed to an employee without an app_users row", async () => {
+    await live.db.query(
+      `insert into app_notifications (recipient_employee_id, type, title, body, dedupe_key) values ('OP-EMP', 'appraisal.completed', 'Done', 'Done', 'T:op-1')`
+    );
+    const rows = await live.db.query<{ user_id: string | null }>(`select user_id from app_notifications where recipient_employee_id = 'OP-EMP'`);
+    expect(rows.rows).toEqual([{ user_id: null }]);
+  });
+
+  it("a notification needs a recipient", async () => {
+    expect(await rejects(`insert into app_notifications (type, title, body) values ('appraisal.completed', 'x', 'x')`)).toMatch(
+      /app_notifications_recipient_check/
+    );
+  });
+
+  it("one notification per recipient per business event", async () => {
+    expect(
+      await rejects(
+        `insert into app_notifications (recipient_employee_id, type, title, body, dedupe_key) values ('OP-EMP', 'appraisal.completed', 'Again', 'Again', 'T:op-1')`
+      )
+    ).toMatch(/duplicate key|app_notifications_employee_dedupe/);
+    await live.db.query(
+      `insert into app_notifications (recipient_employee_id, type, title, body, dedupe_key) values ('OP-MGR', 'appraisal.completed', 'Done', 'Done', 'T:op-1')`
+    );
+    await live.db.query(
+      `insert into app_notifications (recipient_employee_id, type, title, body) values ('OP-EMP', 'system.announcement', 'a', 'a'), ('OP-EMP', 'system.announcement', 'b', 'b')`
+    );
+    const n = await live.db.query<{ n: number }>(`select count(*)::int as n from app_notifications where dedupe_key = 'T:op-1'`);
+    expect(n.rows[0].n).toBe(2);
+  });
+
+  it("the delivery ledger accepts signer and HR recipients and nothing else", async () => {
+    const insert = (role: string, key: string) =>
+      live.db.query(
+        `insert into appraisal_notification_deliveries (appraisal_id, recipient_employee_id, recipient_role, notification_kind, reminder_key, scheduled_for)
+         values ($1, 'OP-MGR', $2, 'EVENT_SIGNATURE_REQUIRED', $3, current_date)`,
+        [appraisalId, role, key]
+      );
+    await insert("signer", "EVENT:signer");
+    await insert("hr", "EVENT:hr");
+    let message = "";
+    try {
+      await insert("boss", "EVENT:boss");
+    } catch (err) {
+      message = err instanceof Error ? err.message : String(err);
+    }
+    expect(message).toMatch(/appraisal_notification_deliveries_role_check/);
+  });
+
+  it("only one synchronisation run at a time; a run without progress is marked interrupted and a new one starts", async () => {
+    const first = await claim("cron");
+    expect(first).toMatchObject({ ok: true, interrupted: 0 });
+    const second = await claim("manual");
+    expect(second).toMatchObject({ ok: false, code: "RUN_IN_PROGRESS", running_id: first.id });
+
+    await live.db.query(`update employee_sync_log set heartbeat_at = now() - interval '2 hours', triggered_at = now() - interval '2 hours' where id = $1`, [first.id]);
+    const third = await claim("manual");
+    expect(third).toMatchObject({ ok: true, interrupted: 1 });
+    const old = await live.db.query<{ status: string; error_message: string; completed_at: string | null }>(
+      `select status, error_message, completed_at from employee_sync_log where id = $1`,
+      [first.id]
+    );
+    expect(old.rows[0].status).toBe("interrupted");
+    expect(old.rows[0].error_message).toMatch(/^INTERRUPTED/);
+    expect(old.rows[0].completed_at).not.toBeNull();
+
+    await live.db.query(`update employee_sync_log set status = 'completed', completed_at = now() where id = $1`, [third.id]);
+  });
+
+  it("refuses an unknown trigger and unknown run statuses", async () => {
+    expect(await rejects(`select claim_employee_sync_run('webhook', 30)`)).toMatch(/SYNC_TRIGGER_INVALID/);
+    expect(await rejects(`insert into employee_sync_log (triggered_by, status) values ('manual', 'done')`)).toMatch(
+      /employee_sync_log_status_check/
+    );
+  });
+
+  it.each([
+    ["draft", "open", true],
+    ["open", "draft", false],
+    ["open", "closed", true],
+    ["closed", "open", true],
+    ["closed", "archived", true],
+    ["archived", "open", false],
+  ])("cycle status %s → %s allowed: %s", async (from, to, allowed) => {
+    await live.db.query(`alter table appraisal_cycles disable trigger trg_guard_cycle_status_transition`);
+    await live.db.query(`update appraisal_cycles set status = $1 where name = 'Operations cycle'`, [from]);
+    await live.db.query(`alter table appraisal_cycles enable trigger trg_guard_cycle_status_transition`);
+    const message = await rejects(`update appraisal_cycles set status = $1 where name = 'Operations cycle'`, [to]);
+    if (allowed) expect(message).toBe("");
+    else expect(message).toMatch(/CYCLE_TRANSITION_INVALID/);
+  });
+
+  it("one cycle per fiscal year", async () => {
+    expect(
+      await rejects(
+        `insert into appraisal_cycles (name, cycle_type, fiscal_year, start_date, end_date, status)
+         values ('Operations cycle 2', 'annual', '2039', '2039-01-01', '2039-12-31', 'draft')`
+      )
+    ).toMatch(/appraisal_cycles_one_per_fiscal_year|duplicate key/);
   });
 });
 

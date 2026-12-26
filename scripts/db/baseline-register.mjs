@@ -150,4 +150,12 @@ export const FUNCTION_REGISTER = {
     status: "active",
     note: "0084: BEFORE UPDATE OF status trigger on appraisals; an appraisal with an OPEN correction cannot become COMPLETE",
   },
+  claim_employee_sync_run: {
+    status: "active",
+    note: "0085: lib/employee-sync.ts; starts an employee synchronisation run under an advisory lock, marks stale runs interrupted, refuses overlapping runs; service_role only",
+  },
+  guard_cycle_status_transition: {
+    status: "active",
+    note: "0085: BEFORE UPDATE OF status trigger on appraisal_cycles; draft→open/closed, open→closed, closed→open/archived only",
+  },
 };

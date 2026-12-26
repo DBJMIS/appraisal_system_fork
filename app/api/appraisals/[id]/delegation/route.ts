@@ -186,13 +186,18 @@ export async function POST(
       delegated_to: delegatedTo,
       expires_at: expiresAt,
     });
-    await notifyAppraisalParties(appraisal, {
-      type: "appraisal.delegation_changed",
-      title: "Appraisal delegated to you",
-      body: "You can now enter supervisor results and ratings on this appraisal on behalf of the supervisor. You do not sign it.",
-      to: [],
-      extraEmployeeIds: [delegatedTo],
-    });
+    await notifyAppraisalParties(
+      appraisal,
+      {
+        event: "DELEGATION_CHANGED",
+        title: "Appraisal delegated to you",
+        body: "You can now enter supervisor results and ratings on this appraisal on behalf of the supervisor. You do not sign it.",
+        to: [],
+        extraEmployeeIds: [delegatedTo],
+        ref: `D:${delegation.id}:granted`,
+      },
+      supabase
+    );
     return NextResponse.json({ delegation });
   } catch (err) {
     console.error("[delegation] POST", err instanceof Error ? err.message : err);
@@ -236,13 +241,18 @@ export async function DELETE(
       revoked_by: user.employee_id ?? user.id,
       reason,
     });
-    await notifyAppraisalParties(loaded.appraisal, {
-      type: "appraisal.delegation_changed",
-      title: "Appraisal delegation ended",
-      body: "Your delegated access to this appraisal has ended.",
-      to: [],
-      extraEmployeeIds: [active.delegated_to],
-    });
+    await notifyAppraisalParties(
+      loaded.appraisal,
+      {
+        event: "DELEGATION_CHANGED",
+        title: "Appraisal delegation ended",
+        body: "Your delegated access to this appraisal has ended.",
+        to: [],
+        extraEmployeeIds: [active.delegated_to],
+        ref: `D:${active.id}:ended`,
+      },
+      supabase
+    );
     return NextResponse.json({ success: true });
   } catch (err) {
     console.error("[delegation] DELETE", err instanceof Error ? err.message : err);

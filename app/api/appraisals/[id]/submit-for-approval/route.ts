@@ -4,7 +4,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { transitionHttpStatus, transitionStatus } from "@/lib/appraisal-workflow";
 import { fetchCompletionReport } from "@/lib/appraisal-completion-report";
 import { ManagementTrackError } from "@/lib/management-track";
-import { notifyEmployee, notifyManager } from "@/lib/notifications";
+import { notifyAppraisalParties } from "@/lib/appraisal-notify";
 import { decideAppraisalAction, loadAppraisalForAction } from "@/lib/appraisal-access";
 import { isWorkplanSubmitApprovalEnabled, recordWorkplanApproval, type ApprovalRole } from "@/lib/workplan-approval";
 
@@ -116,65 +116,35 @@ export async function POST(
     }
 
     try {
-      const { data: cycle } = await supabase
-        .from("appraisal_cycles")
-        .select("name, end_date")
-        .eq("id", appraisal.cycle_id)
-        .maybeSingle();
-      const { data: emp } = await supabase
+      const { data: cycle } = await supabase.from("appraisal_cycles").select("name").eq("id", appraisal.cycle_id).maybeSingle();
+      const { data: people } = await supabase
         .from("employees")
-        .select("email, full_name")
-        .eq("employee_id", appraisal.employee_id)
-        .maybeSingle();
-      const { data: mgr } = await supabase
-        .from("employees")
-        .select("email, full_name")
-        .eq("employee_id", appraisal.manager_employee_id)
-        .maybeSingle();
+        .select("employee_id, full_name")
+        .in("employee_id", [appraisal.employee_id, appraisal.manager_employee_id].filter(Boolean) as string[]);
+      const nameOf = (id: string | null) =>
+        ((people ?? []) as { employee_id: string; full_name?: string | null }[]).find((p) => p.employee_id === id)?.full_name ?? null;
       const cycleName = (cycle?.name as string) ?? "Appraisal";
-      const dueDate = (cycle?.end_date as string | null) ?? null;
-      const employeeName = emp?.full_name ?? "Employee";
-      const managerName = mgr?.full_name ?? null;
-      const payload = {
-        cycleName,
-        employeeName,
-        managerName,
-        appraisalId,
-        dueDate,
-      };
-      if (isEmployee && mgr?.email?.trim()) {
-        await notifyManager(
-          { email: mgr.email.trim(), name: mgr.full_name ?? undefined },
-          "workplan_pending_approval",
-          payload
+      const employeeName = nameOf(appraisal.employee_id) ?? "Employee";
+      const managerName = nameOf(appraisal.manager_employee_id);
+      // The submitter's counterpart approves next: the supervisor when the employee submits, otherwise the employee.
+      const approver: "employee" | "manager" = isEmployee ? "manager" : "employee";
+      if (isEmployee || isManager) {
+        await notifyAppraisalParties(
+          appraisal,
+          {
+            event: "WORKPLAN_SUBMITTED",
+            title: "Work plan pending your approval",
+            body:
+              approver === "manager"
+                ? `${employeeName}'s work plan for "${cycleName}" was submitted. Please review and approve.`
+                : managerName
+                  ? `${managerName} submitted the work plan for "${cycleName}". Please review and approve.`
+                  : `Your manager submitted the work plan for "${cycleName}". Please review and approve.`,
+            to: [approver],
+            emailTo: [approver],
+          },
+          supabase
         );
-      } else if (isManager && emp?.email?.trim()) {
-        await notifyEmployee(
-          { email: emp.email.trim(), name: emp.full_name ?? undefined },
-          "workplan_pending_approval",
-          payload
-        );
-      }
-
-      const { createNotificationForEmployeeId } = await import("@/lib/notifications/create");
-      if (isEmployee) {
-        await createNotificationForEmployeeId(appraisal.manager_employee_id, {
-          type: "appraisal.workplan_pending",
-          title: "Work plan pending your approval",
-          body: `${employeeName}'s work plan for "${cycleName}" was submitted. Please review and approve.`,
-          link: `/appraisals/${appraisalId}`,
-          metadata: { appraisal_id: appraisalId, cycle_id: appraisal.cycle_id },
-        });
-      } else if (isManager) {
-        await createNotificationForEmployeeId(appraisal.employee_id, {
-          type: "appraisal.workplan_pending",
-          title: "Work plan pending your approval",
-          body: managerName
-            ? `${managerName} submitted the work plan for "${cycleName}". Please review and approve.`
-            : `Your manager submitted the work plan for "${cycleName}". Please review and approve.`,
-          link: `/appraisals/${appraisalId}`,
-          metadata: { appraisal_id: appraisalId, cycle_id: appraisal.cycle_id },
-        });
       }
     } catch {
       /* non-blocking */

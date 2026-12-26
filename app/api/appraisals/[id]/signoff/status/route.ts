@@ -6,6 +6,7 @@ import { allowAppraisalTestBypass } from "@/lib/appraisal-test-bypass";
 import { loadAppraisalForAction } from "@/lib/appraisal-access";
 import { resolveSignoffRouting, storedSignerChain, type RoutedSigner } from "@/lib/signoff-routing";
 import { loadAppraisalScoreView, type ScoreStanding } from "@/lib/appraisal-score-view";
+import { AGREEMENT_VIEW_COLUMNS } from "@/lib/signoff-agreements";
 
 export interface SignoffScores {
   workplan: number | null;
@@ -52,7 +53,7 @@ export async function GET(
 
     const { data: agreement } = await supabase
       .from("appraisal_agreements")
-      .select("*")
+      .select(AGREEMENT_VIEW_COLUMNS)
       .eq("appraisal_id", appraisalId)
       .order("created_at", { ascending: false })
       .limit(1)

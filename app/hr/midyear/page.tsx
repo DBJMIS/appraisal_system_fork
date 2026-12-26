@@ -1,6 +1,5 @@
-import { redirect } from "next/navigation";
-import { getCurrentUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { requireAppraisalReportViewer } from "@/lib/reporting/access";
 import { getMidyearReportData, MIDYEAR_COMPLETION_STATES, type MidyearReportData } from "@/lib/midyear-report-data";
 import { formatScore, formatScoreChange } from "@/lib/score-comparison";
 
@@ -21,11 +20,9 @@ const th = "border-b border-ds-border bg-ds-surface px-3 py-2 text-left text-xs 
 const td = "border-b border-ds-border px-3 py-2 text-[13px] tabular-nums";
 
 export default async function MidyearReportPage({ searchParams }: PageProps) {
-  const user = await getCurrentUser();
-  if (!user?.roles?.some((r) => r === "hr" || r === "admin")) redirect("/dashboard");
+  await requireAppraisalReportViewer();
 
   const params = await searchParams;
-  const cycleId = params.cycle || null;
   const supabase = createClient();
 
   const { data: cycleRows } = await supabase
@@ -34,14 +31,17 @@ export default async function MidyearReportPage({ searchParams }: PageProps) {
     .eq("midyear_review_enabled", true)
     .order("end_date", { ascending: false });
   const cycles = (cycleRows ?? []) as { id: string; name: string }[];
+  const cycleId = cycles.find((c) => c.id === params.cycle)?.id ?? cycles[0]?.id ?? null;
 
   let data: MidyearReportData | null = null;
   let loadError: string | null = null;
-  try {
-    data = await getMidyearReportData(supabase, { cycleId });
-  } catch (err) {
-    console.error("[hr/midyear] report failed:", err);
-    loadError = "Mid-Year reporting is unavailable. The Mid-Year database changes may not be applied yet.";
+  if (cycleId) {
+    try {
+      data = await getMidyearReportData(supabase, { cycleId });
+    } catch (err) {
+      console.error("[hr/midyear] report failed:", err);
+      loadError = "Mid-Year reporting is unavailable. The Mid-Year database changes may not be applied yet.";
+    }
   }
 
   return (
@@ -62,7 +62,6 @@ export default async function MidyearReportPage({ searchParams }: PageProps) {
               defaultValue={cycleId ?? ""}
               className="flex h-9 min-w-[180px] rounded-md border border-input bg-background px-3 py-2 text-sm"
             >
-              <option value="">All Mid-Year cycles</option>
               {cycles.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
@@ -76,6 +75,7 @@ export default async function MidyearReportPage({ searchParams }: PageProps) {
         </form>
       </div>
 
+      {!cycleId && <p className="text-[13px] text-ds-text-secondary">No cycle has a Mid-Year Review.</p>}
       {loadError && <p className="text-[13px] text-ds-error">{loadError}</p>}
 
       {data && (

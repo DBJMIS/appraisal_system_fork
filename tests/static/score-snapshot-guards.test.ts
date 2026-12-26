@@ -106,16 +106,25 @@ describe("score snapshot guards", () => {
     expect(calls).toEqual(['listScoreSnapshotsByType(supabase, "MIDYEAR", ids)', 'listScoreSnapshotsByType(supabase, "FINAL", ids)']);
   });
 
-  it.each([
-    "lib/hr-analytics-data.ts",
-    "lib/hr-trends-data.ts",
-    "lib/dashboard-hr-stats.ts",
-    "lib/dashboard-manager-stats.ts",
-  ])("%s takes official scores from the FINAL-first resolver, not the legacy table", (path) => {
+  it.each(["lib/dashboard-manager-stats.ts"])("%s takes official scores from the FINAL-first resolver, not the legacy table", (path) => {
     const text = find(path).text;
     expect(text).toMatch(/loadOfficialScoreTotals\(supabase, /);
     expect(text).not.toMatch(/appraisal_section_scores|appraisal_score_snapshots|MIDYEAR/);
   });
+
+  // Batch 7 reports need official and awaiting-finalisation scores apart, so they read the standings.
+  it.each(["lib/hr-analytics-data.ts", "lib/dashboard-hr-stats.ts"])("%s takes scores from the FINAL-first standings, not the legacy table", (path) => {
+    const text = find(path).text;
+    expect(text).toMatch(/loadScoreStandings\(supabase, /);
+    expect(text).not.toMatch(/appraisal_section_scores|appraisal_score_snapshots|MIDYEAR|loadCurrentFinalScore/);
+  });
+
+  it.each(["lib/reporting/analytics.ts", "lib/reporting/operations.ts", "lib/reporting/population.ts", "lib/reporting/department.ts", "lib/operational-exceptions.ts"])(
+    "%s never reads score tables directly",
+    (path) => {
+      expect(find(path).text).not.toMatch(/appraisal_section_scores|appraisal_score_snapshots|total_points/);
+    }
+  );
 
   it("the historical appraisal_section_scores table is read only as the fallback for appraisals completed before snapshots", () => {
     const users = files.filter((f) => /\.from\(\s*"appraisal_section_scores"\s*\)/.test(f.text)).map((f) => f.path).sort();
@@ -140,7 +149,12 @@ describe("score snapshot guards", () => {
     const pdfWithScore = files
       .filter((f) => f.path !== "lib/appraisal-pdf.ts" && f.text.includes("generateAppraisalPDFWithScore"))
       .map((f) => f.path);
-    expect(pdfWithScore).toEqual(["app/api/appraisals/[id]/signoff/submit/route.ts"]);
+    expect(pdfWithScore).toEqual([
+      "app/api/appraisals/[id]/signoff/preview/route.ts",
+      "app/api/appraisals/[id]/signoff/submit/route.ts",
+    ]);
+    const preview = find("app/api/appraisals/[id]/signoff/preview/route.ts").text;
+    expect(preview).not.toMatch(/persistScoreSnapshot|uploadTransientDocument|createAgreement|\.upload\(/);
   });
 
   it("the snapshot is persisted with score_type FINAL in sign-off submit", () => {

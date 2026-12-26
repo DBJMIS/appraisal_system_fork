@@ -43,12 +43,11 @@ export async function POST(
       return NextResponse.json({ error: transition.error, code: transition.code }, { status: transitionHttpStatus(transition.code) });
     }
 
-    await notifyAppraisalParties(appraisal, {
-      type: "appraisal.self_assessment_started",
-      title: "Self-assessment started",
-      body: "The employee has started their self-assessment.",
-      to: ["manager"],
-    });
+    await notifyAppraisalParties(
+      appraisal,
+      { event: "SELF_ASSESSMENT_STARTED", title: "Self-assessment started", body: "The employee has started their self-assessment.", to: ["manager"] },
+      supabase
+    );
 
     return NextResponse.json({ success: true, status: "SELF_ASSESSMENT" });
   } catch (err) {

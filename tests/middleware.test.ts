@@ -49,6 +49,19 @@ describe("middleware: appraisal reminder cron route", () => {
     expect(redirectedTo(res)).toBe("/login");
   });
 
+  it("lets the scheduled employee sync reach its own CRON_SECRET check without a session", async () => {
+    const res = await middleware(req("/api/cron/employee-sync", { headers: { authorization: "Bearer anything" } }));
+    expect(passedThrough(res)).toBe(true);
+    expect(getToken).not.toHaveBeenCalled();
+  });
+
+  it.each(["/api/cron/employee-sync/run", "/api/cron/employee-syncs", "/api/cron/employee"])(
+    "keeps the login redirect for the neighbouring path %s",
+    async (path) => {
+      expect(redirectedTo(await middleware(req(path)))).toBe("/login");
+    }
+  );
+
   it("the matcher has no cron or dotted-path exclusion, so the bypass is the exact-path check only", () => {
     expect(config.matcher).toEqual([
       "/((?!api/auth|api/webhooks/adobe-sign|login|_next/static|_next/image|favicon.ico).*)",

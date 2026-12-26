@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
-import { openCycle } from "@/lib/appraisal-service";
+import { CycleOpenRefused, openCycle } from "@/lib/appraisal-service";
 
 export async function POST(
   _request: NextRequest,
@@ -38,6 +38,9 @@ export async function POST(
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Open cycle failed";
+    if (err instanceof CycleOpenRefused) {
+      return NextResponse.json({ error: message, code: "NOT_READY" }, { status: 409 });
+    }
     return NextResponse.json(
       { error: message, code: "INTERNAL_ERROR" },
       { status: 500 }

@@ -1,9 +1,11 @@
 /**
- * In-app notifications for workflow events (docs/workflow-control-matrix.md section 13).
- * Never throws: a notification failure must not block or reverse a transition.
+ * Workflow notifications for an appraisal's parties (docs/notification-matrix.md). Routes everything through the
+ * single dispatcher; never throws, so a notification failure cannot block or reverse a transition.
  */
 
-import { createNotificationForEmployeeId } from "@/lib/notifications/create";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { dispatchWorkflowEvent, type DispatchResult } from "@/lib/notify/dispatch";
+import type { DeliveryRole, WorkflowEvent } from "@/lib/notify/matrix";
 import type { NotificationType } from "@/lib/notifications/types";
 
 type Recipient = "employee" | "manager";
@@ -11,32 +13,38 @@ type Recipient = "employee" | "manager";
 export async function notifyAppraisalParties(
   appraisal: { id: string; employee_id: string; manager_employee_id: string | null; cycle_id?: unknown },
   message: {
-    type: NotificationType;
+    event: WorkflowEvent;
+    type?: NotificationType;
     title: string;
     body: string;
     to?: Recipient[];
     /** Further employee ids, for example a newly assigned supervisor. */
     extraEmployeeIds?: (string | null | undefined)[];
     metadata?: Record<string, unknown>;
-  }
-): Promise<void> {
+    /** Parties who also get the event email (only for events the matrix emails). */
+    emailTo?: Recipient[];
+    /** Event reference for deduplication; defaults to the transition's timeline entry. */
+    ref?: string | null;
+    hr?: boolean;
+  },
+  supabase: SupabaseClient | null = null
+): Promise<DispatchResult | null> {
   const to = message.to ?? ["employee", "manager"];
-  const ids = [
-    to.includes("employee") ? appraisal.employee_id : null,
-    to.includes("manager") ? appraisal.manager_employee_id : null,
-    ...(message.extraEmployeeIds ?? []),
-  ].filter((id): id is string => !!id);
-  for (const employeeId of new Set(ids)) {
-    try {
-      await createNotificationForEmployeeId(employeeId, {
-        type: message.type,
-        title: message.title,
-        body: message.body,
-        link: `/appraisals/${appraisal.id}`,
-        metadata: { appraisal_id: appraisal.id, cycle_id: appraisal.cycle_id ?? null, ...message.metadata },
-      });
-    } catch (err) {
-      console.warn("[appraisal-notify] failed", message.type, err instanceof Error ? err.name : "error");
-    }
+  const party = (r: Recipient) => (r === "employee" ? appraisal.employee_id : appraisal.manager_employee_id);
+  try {
+    return await dispatchWorkflowEvent(supabase, message.event, {
+      appraisal,
+      inApp: [...to.map(party), ...(message.extraEmployeeIds ?? [])],
+      hr: message.hr,
+      email: (message.emailTo ?? []).map((r) => ({ employeeId: party(r), role: r as DeliveryRole })),
+      ref: message.ref,
+      title: message.title,
+      body: message.body,
+      type: message.type,
+      metadata: message.metadata,
+    });
+  } catch (err) {
+    console.warn("[appraisal-notify] failed", message.event, err instanceof Error ? err.name : "error");
+    return null;
   }
 }

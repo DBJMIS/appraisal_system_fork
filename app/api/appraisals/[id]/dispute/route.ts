@@ -63,14 +63,18 @@ export async function POST(
       });
     }
 
-    await notifyAppraisalParties(loaded.appraisal, {
-      type: "appraisal.disputed",
-      title: "Appraisal disputed",
-      body: comment
-        ? `The employee disputed the appraisal and it has returned to supervisor review: ${comment}`
-        : "The employee disputed the appraisal and it has returned to supervisor review.",
-      to: ["manager"],
-    });
+    await notifyAppraisalParties(
+      loaded.appraisal,
+      {
+        event: "DISPUTED",
+        title: "Appraisal disputed",
+        body: comment
+          ? `The employee disputed the appraisal and it has returned to supervisor review: ${comment}`
+          : "The employee disputed the appraisal and it has returned to supervisor review.",
+        to: ["manager"],
+      },
+      supabase
+    );
 
     return NextResponse.json({ success: true, status: "MANAGER_REVIEW" });
   } catch (err) {

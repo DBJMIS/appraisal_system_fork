@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   createClient: vi.fn(),
   notify: vi.fn(),
   sendEmail: vi.fn(),
+  sendEmailViaGraph: vi.fn(),
   transitionStatus: vi.fn(),
 }));
 
@@ -24,7 +25,8 @@ vi.mock("@/lib/appraisal-manager-access", async (orig) => ({
 }));
 vi.mock("@/lib/appraisal-test-bypass", () => ({ allowAppraisalTestBypass: () => false }));
 vi.mock("@/lib/appraisal-workflow", () => ({ transitionStatus: mocks.transitionStatus }));
-vi.mock("@/lib/notifications/create", () => ({ createNotificationForEmployeeId: mocks.notify }));
+vi.mock("@/lib/notifications/create", () => ({ createNotificationForEmployeeId: mocks.notify, createNotification: mocks.notify }));
+vi.mock("@/lib/email", () => ({ sendEmailViaGraph: mocks.sendEmailViaGraph }));
 vi.mock("@/lib/notifications", () => ({
   sendEmail: mocks.sendEmail,
   sendCheckInSubmittedToManager: vi.fn().mockResolvedValue(undefined),
@@ -128,11 +130,14 @@ function seed({ scoring = true } = {}) {
       appraisal_audit: [],
       appraisal_score_snapshots: [],
       midyear_review_revisions: [],
+      appraisal_notification_deliveries: [],
+      appraisal_timeline: [],
       app_users: [],
     },
     {
       appraisal_score_snapshots: [["appraisal_id", "score_type", "revision"]],
       midyear_review_revisions: [["check_in_id", "revision_number"]],
+      appraisal_notification_deliveries: [["appraisal_id", "recipient_employee_id", "reminder_key"]],
     }
   );
   db.rpcHandlers.reopen_midyear_review = reopenRpc;
@@ -202,6 +207,7 @@ beforeEach(() => {
   vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "service-key");
   mocks.notify.mockResolvedValue(undefined);
   mocks.sendEmail.mockResolvedValue(undefined);
+  mocks.sendEmailViaGraph.mockResolvedValue({ success: true });
   mocks.transitionStatus.mockResolvedValue({ error: null });
 });
 
@@ -761,11 +767,11 @@ describe("notifications", () => {
   const notices = () =>
     mocks.notify.mock.calls.map(([employeeId, n]) => ({ employeeId, ...(n as { title: string; body: string }) }));
 
-  it("reopen notifies the manager and the employee with the reason", async () => {
+  it("reopen notifies the manager and the employee; the reason is in-app only", async () => {
     seed();
     const id = await completedReview();
     mocks.notify.mockClear();
-    mocks.sendEmail.mockClear();
+    mocks.sendEmailViaGraph.mockClear();
     await reopen(id);
     const sent = notices();
     expect(sent.map((n) => n.employeeId).sort()).toEqual(["emp-1", "mgr-1"]);
@@ -776,7 +782,13 @@ describe("notifications", () => {
     const manager = sent.find((n) => n.employeeId === "mgr-1")!;
     expect(manager.body).toContain("has been reopened for revision.");
     expect(manager.body).toContain(REASON);
-    expect(mocks.sendEmail.mock.calls.map(([e]) => (e as { to: string }).to).sort()).toEqual(["jane@example.test", "mark@example.test"]);
+    const mails = mocks.sendEmailViaGraph.mock.calls.map(([e]) => e as { to: string; subject: string; textContent: string; htmlContent: string });
+    expect(mails.map((e) => e.to).sort()).toEqual(["jane@example.test", "mark@example.test"]);
+    for (const mail of mails) {
+      expect(mail.subject).toBe("Mid-Year Review reopened for revision");
+      expect(mail.textContent).not.toContain(REASON);
+      expect(mail.htmlContent).not.toContain(REASON);
+    }
   });
 
   it("re-completion tells the employee the revised review is complete", async () => {

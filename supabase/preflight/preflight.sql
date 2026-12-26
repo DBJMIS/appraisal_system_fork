@@ -24,7 +24,7 @@ begin transaction isolation level repeatable read read only;
 with
 -- ---------- migration history ----------
 expected as (
-  select lpad(n::text, 4, '0') as version, n from generate_series(1, 84) n
+  select lpad(n::text, 4, '0') as version, n from generate_series(1, 85) n
 ),
 mig as (
   select to_regclass('supabase_migrations.schema_migrations') is not null as present
@@ -61,7 +61,8 @@ markers(version, kind, tbl, obj) as (
     ('0081', 'function', null,                        'admin_update_app_user'),
     ('0082', 'function', null,                        'transition_appraisal_status'),
     ('0083', 'column',   'appraisal_agreements',      'score_snapshot_id'),
-    ('0084', 'table',    'appraisal_corrections',     null)
+    ('0084', 'table',    'appraisal_corrections',     null),
+    ('0085', 'function', null,                        'claim_employee_sync_run')
 ),
 marker_state as (
   select m.version,
@@ -84,6 +85,10 @@ has_0083 as (
 ),
 has_0084 as (
   select to_regclass('public.appraisal_corrections') is not null as present
+),
+has_0085 as (
+  select exists (select 1 from information_schema.columns
+                 where table_schema = 'public' and table_name = 'employee_sync_log' and column_name = 'heartbeat_at') as present
 ),
 has_superseded as (
   select exists (select 1 from information_schema.columns
@@ -113,10 +118,10 @@ checks(check_id, area, result, detail) as (
   select 'A3', 'migrations',
     case when not (select present from mig) then 'WARN'
          when exists (select 1 from missing where n > 68) then 'WARN' else 'PASS' end,
-    case when not (select present from mig) then 'Versions 0069-0084 cannot be verified (no history table); rely on the A6 object checks'
+    case when not (select present from mig) then 'Versions 0069-0085 cannot be verified (no history table); rely on the A6 object checks'
          else coalesce('Pending in this release (expected before deployment, must be empty afterwards): '
              || (select string_agg(version, ', ' order by version) from missing where n > 68),
-             'Versions 0069-0084 all recorded') end
+             'Versions 0069-0085 all recorded') end
   union all
   select 'A4', 'migrations',
     case when exists (select 1 from applied a where a.v not in (select ltrim(version, '0') from expected))
@@ -488,6 +493,33 @@ checks(check_id, area, result, detail) as (
           case when (select present from has_0084) then coalesce((xpath('/row/n/text()', query_to_xml(
             $q$select count(*) as n from public.appraisal_corrections where status = 'OPEN' and returned_to_status is not null$q$,
             false, true, '')))[1]::text::bigint, 0) else 0 end as r) x
+  union all
+  select 'D23', 'data',
+    case when n > 0 then 'WARN' else 'PASS' end,
+    case when n > 0
+      then n || ' fiscal year(s) with more than one appraisal cycle: 0085 does not create the one-cycle-per-year index '
+           || 'until HR decides which cycle is authoritative (reports never combine cycles)'
+      else 'At most one appraisal cycle per fiscal year' end
+  from (select count(*) as n from (select fiscal_year from public.appraisal_cycles
+                                   group by fiscal_year, cycle_type having count(*) > 1) d) x
+  union all
+  select 'D24', 'data',
+    case when n > 0 then 'WARN' else 'PASS' end,
+    case when n > 0
+      then n || ' employee synchronisation run(s) still marked running after 30 minutes (interrupted; '
+           || case when (select present from has_0085) then 'the next run marks them interrupted' else 'apply 0085, then the next run marks them interrupted' end
+           || '; employees were not deactivated by an unfinished run)'
+      else 'No employee synchronisation run left running' end
+  from (select count(*) as n from public.employee_sync_log
+        where status = 'running' and triggered_at < now() - interval '30 minutes') x
+  union all
+  select 'D25', 'data',
+    case when n > 0 then 'WARN' else 'PASS' end,
+    case when n > 0
+      then n || ' agreement(s) still store a long-lived signed PDF link (F-18). The application no longer reads or '
+           || 'returns it; links issued before this release stay valid until they expire (docs/batch7-operations.md)'
+      else 'No stored signed PDF links' end
+  from (select count(*) as n from public.appraisal_agreements where signed_pdf_url is not null) x
 )
 select check_id, area, result, detail
 from checks

@@ -1,6 +1,10 @@
 import { createClient } from "@supabase/supabase-js";
 import { resolveDivisionNames } from "@/lib/dynamics-divisions";
-import { loadOfficialScoreTotals } from "@/lib/official-scores";
+import { loadScoreStandings } from "@/lib/official-scores";
+import { loadReportingCycles, pickReportingCycle } from "@/lib/reporting/cycles";
+import { loadCyclePopulation, type CyclePopulation } from "@/lib/reporting/population";
+import { buildAnalyticsSummary, GRADE_LETTERS } from "@/lib/reporting/analytics";
+import { GRADE_BANDS, GRADE_THRESHOLDS, roundHalfUp, type GradeLetter } from "@/lib/summary-calc";
 
 function getSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -11,6 +15,7 @@ function getSupabase() {
 
 export interface ScoreDistributionBucket {
   label: string;
+  grade: GradeLetter;
   min: number;
   max: number;
   count: number;
@@ -37,11 +42,19 @@ export interface RecentActivityItem {
 }
 
 export interface HrDashboardStats {
+  /** Every figure below is for this one cycle (the open cycle, else the most recent). */
+  cycle_id: string | null;
+  cycle_name: string | null;
   total_employees: number;
   /** Subtitle for the total employees stat (e.g. enrolled-in-cycle copy). */
   total_employees_subtitle: string;
   appraisals_by_stage: Record<string, number>;
+  /** Official (completed) appraisals per grade. */
   score_distribution: ScoreDistributionBucket[];
+  /** Appraisals awaiting finalisation, reported apart from official figures. */
+  provisional_count: number;
+  /** Completed appraisals with no stored score. */
+  missing_score_count: number;
   mean_score: number | null;
   std_deviation: number;
   division_breakdown: DivisionBreakdownRow[];
@@ -70,174 +83,37 @@ function stdDev(values: number[]): number {
   return Math.sqrt(v);
 }
 
-function bucketColor(min: number): string {
-  if (min >= 90) return "#10b981";
-  if (min >= 70) return "#0d9488";
-  if (min >= 40) return "#f59e0b";
-  return "#ef4444";
-}
+export const GRADE_BAR_COLORS: Record<GradeLetter, string> = {
+  A: "#10b981",
+  B: "#0d9488",
+  C: "#0d0e10",
+  D: "#f59e0b",
+  E: "#ef4444",
+};
 
 const UNASSIGNED_DIV = "__unassigned__";
 
-/** Prefer the open appraisal cycle; else the cycle with the most active appraisals. */
-async function resolveBreakdownCycleId(
-  supabase: ReturnType<typeof getSupabase>,
-  apps: { cycle_id: string }[]
-): Promise<string | null> {
-  const { data: openRow } = await supabase
-    .from("appraisal_cycles")
-    .select("id")
-    .eq("status", "open")
-    .order("end_date", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (openRow?.id) return openRow.id as string;
-
-  let best: string | null = null;
-  let bestN = 0;
-  const counts = new Map<string, number>();
-  for (const a of apps) {
-    const c = a.cycle_id as string;
-    counts.set(c, (counts.get(c) ?? 0) + 1);
-  }
-  for (const [cid, n] of counts) {
-    if (n > bestN) {
-      best = cid;
-      bestN = n;
-    }
-  }
-  return best;
+export function gradeBuckets(counts: Record<GradeLetter, number>): ScoreDistributionBucket[] {
+  return GRADE_LETTERS.map((grade) => {
+    const i = GRADE_THRESHOLDS.findIndex((t) => t.grade === grade);
+    const min = GRADE_THRESHOLDS[i].min;
+    const max = i === 0 ? 100 : GRADE_THRESHOLDS[i - 1].min;
+    return { label: `${grade} · ${GRADE_BANDS[grade].short}`, grade, min, max, count: counts[grade], barColor: GRADE_BAR_COLORS[grade] };
+  });
 }
 
-export async function fetchHrDashboardStats(): Promise<HrDashboardStats> {
-  const supabase = getSupabase();
-
-  const { data: appraisals } = await supabase
-    .from("appraisals")
-    .select("id, employee_id, status, cycle_id, updated_at, division_id")
-    .eq("is_active", true);
-
-  const apps = appraisals ?? [];
-
-  const breakdownCycleId = await resolveBreakdownCycleId(supabase, apps);
-  let enrolledCycleName: string | null = null;
-  if (breakdownCycleId) {
-    const { data: cyc } = await supabase
-      .from("appraisal_cycles")
-      .select("name")
-      .eq("id", breakdownCycleId)
-      .maybeSingle();
-    enrolledCycleName = (cyc?.name as string | undefined)?.trim() || null;
-  }
-
-  const appsForBreakdown = apps.filter((a) => {
-    const st = String(a.status ?? "").toUpperCase();
-    if (st === "CANCELLED") return false;
-    if (breakdownCycleId && a.cycle_id !== breakdownCycleId) return false;
-    return true;
-  });
-
-  const totalEmployees = new Set(appsForBreakdown.map((a) => String(a.employee_id))).size;
-  const totalEmployeesSubtitle = enrolledCycleName
-    ? `Enrolled in ${enrolledCycleName}`
-    : breakdownCycleId
-      ? "Enrolled in appraisal cycle"
-      : "Enrolled in appraisal program (all cycles)";
-  const byStage: Record<string, number> = {};
-  for (const s of STAGE_FILTERS) {
-    byStage[s] = 0;
-  }
-
-  for (const a of apps) {
-    const st = (a.status as string) || "DRAFT";
-    if (st === "HOD_REVIEW" || st === "HR_REVIEW") {
-      byStage.HR_PIPELINE = (byStage.HR_PIPELINE ?? 0) + 1;
-    } else if (Object.prototype.hasOwnProperty.call(byStage, st)) {
-      byStage[st] = (byStage[st] ?? 0) + 1;
-    }
-    /* unknown legacy statuses omitted from pipeline */
-  }
-
-  const appraisalsComplete = apps.filter((a) => a.status === "COMPLETE").length;
-  const pendingManager = apps.filter((a) => a.status === "MANAGER_REVIEW").length;
-  const inProgress = apps.filter(
-    (a) => a.status !== "DRAFT" && a.status !== "COMPLETE"
-  ).length;
-
-  const { count: active360 } = await supabase
-    .from("feedback_cycle")
-    .select("id", { count: "exact", head: true })
-    .eq("status", "Active");
-
-  const appraisalIds = apps.map((a) => a.id);
-  const scoreByAppraisal = await loadOfficialScoreTotals(supabase, appraisalIds);
-  const scores: number[] = [...scoreByAppraisal.values()];
-
-  const meanScore = scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : null;
-  const stdDeviation = stdDev(scores);
-
-  const buckets: ScoreDistributionBucket[] = [];
-  for (let min = 0; min <= 90; min += 10) {
-    const max = min === 90 ? 100 : min + 9;
-    const label = min === 90 ? "90+" : String(min);
-    let count = 0;
-    for (const sc of scores) {
-      if (min === 90) {
-        if (sc >= 90) count++;
-      } else if (sc >= min && sc <= max) {
-        count++;
-      }
-    }
-    buckets.push({ label, min, max: min === 90 ? 100 : max, count });
-  }
-
-  const bucketCounts = buckets.map((b) => b.count);
-  const meanBuckets =
-    bucketCounts.length > 0
-      ? bucketCounts.reduce((a, b) => a + b, 0) / bucketCounts.length
-      : 0;
-  const stdBuckets = stdDev(bucketCounts);
-
-  for (const b of buckets) {
-    b.barColor = bucketColor(b.min);
-    if (b.count > meanBuckets + 2 * stdBuckets && bucketCounts.some((c) => c > 0)) {
-      b.anomaly = true;
-    }
-  }
-
-  const empIdsMissingDiv = [
-    ...new Set(
-      appsForBreakdown
-        .filter((a) => !(a as { division_id?: string | null }).division_id?.toString().trim())
-        .map((a) => a.employee_id as string)
-    ),
-  ];
-  const employeeDivisionById = new Map<string, string>();
-  if (empIdsMissingDiv.length > 0) {
-    const { data: empRows } = await supabase
-      .from("employees")
-      .select("employee_id, division_id")
-      .in("employee_id", empIdsMissingDiv);
-    for (const e of empRows ?? []) {
-      const did = (e.division_id as string | null)?.trim();
-      if (did) employeeDivisionById.set(e.employee_id as string, did);
-    }
-  }
-
+async function divisionBreakdown(
+  pop: CyclePopulation,
+  scoreByAppraisal: Map<string, number>
+): Promise<DivisionBreakdownRow[]> {
   type DivAgg = { divisionKey: string; appraisalIds: string[]; statuses: string[] };
   const divisionMap = new Map<string, DivAgg>();
-  for (const a of appsForBreakdown) {
-    const rowDiv = (a as { division_id?: string | null }).division_id?.toString().trim();
-    const fallbackDiv = employeeDivisionById.get(a.employee_id as string)?.trim();
-    const divisionKey =
-      rowDiv || fallbackDiv || UNASSIGNED_DIV;
-    let agg = divisionMap.get(divisionKey);
-    if (!agg) {
-      agg = { divisionKey, appraisalIds: [], statuses: [] };
-      divisionMap.set(divisionKey, agg);
-    }
-    agg.appraisalIds.push(a.id as string);
-    agg.statuses.push((a.status as string) || "DRAFT");
+  for (const a of pop.counted) {
+    const divisionKey = a.division_id?.trim() || pop.employees.get(a.employee_id)?.division_id?.trim() || UNASSIGNED_DIV;
+    const agg = divisionMap.get(divisionKey) ?? { divisionKey, appraisalIds: [], statuses: [] };
+    agg.appraisalIds.push(a.id);
+    agg.statuses.push(a.status || "DRAFT");
+    divisionMap.set(divisionKey, agg);
   }
 
   const guidKeys = [...divisionMap.keys()].filter((k) => k !== UNASSIGNED_DIV);
@@ -248,38 +124,55 @@ export async function fetchHrDashboardStats(): Promise<HrDashboardStats> {
     console.error("[dashboard-hr-stats] Dynamics division names failed:", e);
   }
 
-  const division_breakdown: DivisionBreakdownRow[] = [];
+  const rows: DivisionBreakdownRow[] = [];
   for (const agg of divisionMap.values()) {
     let completed = 0;
     let inProg = 0;
     for (const st of agg.statuses) {
-      const u = String(st ?? "").toUpperCase();
-      if (u === "COMPLETE") completed++;
-      else if (u !== "DRAFT" && u !== "COMPLETE" && u !== "CANCELLED") inProg++;
+      if (st === "COMPLETE") completed++;
+      else if (st !== "DRAFT") inProg++;
     }
-    let sum = 0;
-    let n = 0;
-    for (const aid of agg.appraisalIds) {
-      const ts = scoreByAppraisal.get(aid);
-      if (ts != null && !Number.isNaN(ts)) {
-        sum += ts;
-        n++;
-      }
-    }
-    const displayName =
-      agg.divisionKey === UNASSIGNED_DIV
-        ? "Unassigned"
-        : nameByGuid.get(agg.divisionKey) ?? "Unknown division";
-    division_breakdown.push({
+    const scores = agg.appraisalIds.map((id) => scoreByAppraisal.get(id)).filter((s): s is number => s != null && Number.isFinite(s));
+    rows.push({
       rowKey: agg.divisionKey,
-      division: displayName,
+      division: agg.divisionKey === UNASSIGNED_DIV ? "Unassigned" : nameByGuid.get(agg.divisionKey) ?? "Unknown division",
       employees: agg.appraisalIds.length,
-      avgScore: n > 0 ? Math.round((sum / n) * 10) / 10 : null,
+      avgScore: scores.length > 0 ? roundHalfUp(scores.reduce((s, x) => s + x, 0) / scores.length, 1) : null,
       completed,
       inProgress: inProg,
     });
   }
-  division_breakdown.sort((a, b) => b.employees - a.employees || a.division.localeCompare(b.division));
+  return rows.sort((a, b) => b.employees - a.employees || a.division.localeCompare(b.division));
+}
+
+export async function fetchHrDashboardStats(): Promise<HrDashboardStats> {
+  const supabase = getSupabase();
+
+  const { cycle } = pickReportingCycle(await loadReportingCycles(supabase), null);
+  const pop = cycle ? await loadCyclePopulation(supabase, cycle) : null;
+  const counted = pop?.counted ?? [];
+
+  const byStage: Record<string, number> = Object.fromEntries(STAGE_FILTERS.map((s) => [s, 0]));
+  for (const a of counted) {
+    const st = a.status || "DRAFT";
+    if (st === "HOD_REVIEW" || st === "HR_REVIEW") byStage.HR_PIPELINE++;
+    else if (st === "SUBMITTED") byStage.MANAGER_REVIEW++;
+    else if (Object.prototype.hasOwnProperty.call(byStage, st)) byStage[st]++;
+  }
+
+  const { count: active360 } = await supabase
+    .from("feedback_cycle")
+    .select("id", { count: "exact", head: true })
+    .eq("status", "Active");
+
+  const standings = await loadScoreStandings(supabase, counted.map((a) => a.id));
+  const analytics = pop ? buildAnalyticsSummary(pop, standings) : null;
+  const scoreByAppraisal = new Map<string, number>();
+  for (const [id, s] of standings) if (s.standing === "OFFICIAL" && s.total != null) scoreByAppraisal.set(id, s.total);
+  const scores = [...scoreByAppraisal.values()];
+  const meanScore = scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : null;
+
+  const division_breakdown = pop ? await divisionBreakdown(pop, scoreByAppraisal) : [];
 
   const { data: timeline } = await supabase
     .from("appraisal_timeline")
@@ -329,19 +222,24 @@ export async function fetchHrDashboardStats(): Promise<HrDashboardStats> {
     }
   }
 
+  const cycleName = cycle?.name?.trim() || null;
   return {
-    total_employees: totalEmployees,
-    total_employees_subtitle: totalEmployeesSubtitle,
-    appraisals_by_stage: byStage as unknown as Record<string, number>,
-    score_distribution: buckets,
-    mean_score: meanScore != null ? Math.round(meanScore * 10) / 10 : null,
-    std_deviation: Math.round(stdDeviation * 100) / 100,
+    cycle_id: cycle?.id ?? null,
+    cycle_name: cycleName,
+    total_employees: new Set(counted.map((a) => a.employee_id)).size,
+    total_employees_subtitle: cycleName ? `Enrolled in ${cycleName}` : "No appraisal cycle yet",
+    appraisals_by_stage: byStage,
+    score_distribution: gradeBuckets(analytics?.official.counts ?? { A: 0, B: 0, C: 0, D: 0, E: 0 }),
+    provisional_count: analytics?.awaitingFinalisation ?? 0,
+    missing_score_count: analytics?.missingScore ?? 0,
+    mean_score: meanScore != null ? roundHalfUp(meanScore, 1) : null,
+    std_deviation: roundHalfUp(stdDev(scores), 2),
     division_breakdown,
     recent_activity,
     active_360_cycles: active360 ?? 0,
-    appraisals_complete: appraisalsComplete,
-    pending_manager_reviews: pendingManager,
-    in_progress_appraisals: inProgress,
+    appraisals_complete: byStage.COMPLETE,
+    pending_manager_reviews: byStage.MANAGER_REVIEW,
+    in_progress_appraisals: counted.filter((a) => a.status !== "DRAFT" && a.status !== "COMPLETE").length,
   };
 }
 

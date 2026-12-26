@@ -1,6 +1,6 @@
 # HR decision register
 
-**For:** HR leadership. **Prepared by:** MIS, after Batches 1-6 of the DBJ Ascend production-readiness work.
+**For:** HR leadership. **Prepared by:** MIS, after Batches 1-7 of the DBJ Ascend production-readiness work.
 
 This register brings together every open question that needs an HR policy decision before, or soon after, go-live. Each entry states:
 - what the system does today;
@@ -75,7 +75,7 @@ None of these is approved policy. The system applies the current rule shown unti
 | --- | --- | --- | --- | --- |
 | B6-9 | Does "Accept all" satisfy the rule that the supervisor verifies every KPI result? | Implemented. A preview lists every objective's figure; confirming records ACCEPTED per objective with the same audit fields as accepting one row; objectives the supervisor has changed, or without a usable employee figure, are listed and left for the supervisor | Confirm; per-row acceptance only | Confirm. The record is identical to per-row acceptance and the supervisor sees every figure first |
 | W9 | Confirm the head of department as the final signer, and that application roles no longer change signer routing | Employee → supervisor → HRMIS head of department; a supervisor who is the head of department signs once | Confirm; add HR as a signer; other | Confirm |
-| B6-10 | Should the signed PDF be previewable before it is sent for signature? | A readiness check and a confirmation list what is included; there is no PDF preview | Preview; no preview | A preview is useful but adds load-time cost. It needs no policy, only priority |
+| B6-10 | Should the signed PDF be previewable before it is sent for signature? | Batch 7 added a preview of the document that would be sent. It is generated from the current assessment, is not stored or sent, and is refused if the assessment changes while it is prepared | Preview; no preview | Keep the preview. It needs no policy |
 | W1 | Delegation: may a delegate approve the workplan, send or cancel e-signature, or save HR recommendations? | Delegation is off. When on, a delegate never signs, approves or finalises | As listed | Keep it off until HR needs it; when needed, allow data entry only |
 
 ## F. HR review, correction and finalisation
@@ -101,6 +101,16 @@ None of these is approved policy. The system applies the current rule shown unti
 | --- | --- | --- | --- |
 | B6-13 | Confirm that 360 feedback and development profiles stay separate from the scored appraisal | They do. No 360 result reaches any score. Development and 360 have their own menus | Confirm |
 | B6-15 | Should AI features be used in the appraisal (for example drafting achievements)? | No paid AI was added. An existing AI-assisted achievement summary is written but not read by any screen | Retire the unread path, or decide its purpose before any further AI use |
+
+## I. Reporting and operations (Batch 7)
+
+| Id | Question | Current behaviour | MIS technical recommendation (not HR policy) |
+| --- | --- | --- | --- |
+| B7-1 | Should performance reports rank people or divisions, or show promotion readiness? | No. Analytics shows grade counts for one cycle. Rankings and the promotion-readiness list were removed | Keep reports unranked unless HR defines a purpose and the rules |
+| B7-2 | What happens to a leaver's open appraisal? | It stays open and is listed. Nothing is cancelled automatically | Decide with W2 (cancellation) |
+| B7-3 | May HR extend a cycle's dates after it opens? | Dates cannot be changed after the cycle is created. No extension control was added | Decide before any extension control is built. A change must not clear recorded approvals |
+| B7-N1 | Should employees receive an email when their appraisal is completed? | In-app notification only | Decide. An email would link to the appraisal and carry no score |
+| B7-4 | `/hr/review` (HR recommendation decisions) | Kept, because no other screen records those decisions. It is not in the menu. The decisions themselves depend on the recommendation rules HR has not confirmed | Confirm the rules, then decide whether the page stays |
 
 ## Record of decisions
 

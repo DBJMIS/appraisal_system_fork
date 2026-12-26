@@ -13,14 +13,43 @@ type SyncLogEntry = {
   id: string;
   triggered_by: "cron" | "manual" | string;
   triggered_at: string;
-  status: "running" | "completed" | "failed" | string;
+  status: "running" | "completed" | "completed_with_warnings" | "failed" | "interrupted" | string;
   employees_synced: number | null;
   employees_added: number | null;
   employees_deactivated: number | null;
   new_employee_ids: string[] | null;
   duration_ms: number | null;
   details?: unknown;
+  error_message?: string | null;
+  warnings?: unknown;
 };
+
+const STATUS_LABELS: Record<string, string> = {
+  running: "Running",
+  completed: "Completed",
+  completed_with_warnings: "Completed with warnings",
+  failed: "Failed",
+  interrupted: "Interrupted",
+};
+
+const WARNING_LABELS: Record<string, string> = {
+  MISSING_SUPERVISOR: "no supervisor in Dynamics",
+  SUPERVISOR_NOT_ACTIVE: "supervisor not active in Dynamics",
+  MISSING_DIVISION: "no division in Dynamics",
+  MISSING_DEPARTMENT: "no department in Dynamics",
+};
+
+/** One line per warning type, e.g. "3 no supervisor in Dynamics". Held deactivations are reported separately. */
+export function syncWarningSummary(warnings: unknown): { lines: string[]; heldDeactivations: number } {
+  const counts = new Map<string, number>();
+  let held = 0;
+  for (const w of Array.isArray(warnings) ? warnings : []) {
+    const code = String((w as { code?: unknown })?.code ?? "");
+    if (code === "DEACTIVATION_HELD") held += Number((w as { count?: unknown }).count ?? 0) || 0;
+    else if (WARNING_LABELS[code]) counts.set(code, (counts.get(code) ?? 0) + 1);
+  }
+  return { lines: [...counts].map(([code, n]) => `${n} ${WARNING_LABELS[code]}`), heldDeactivations: held };
+}
 
 const linkButtonStyle = {
   background: "none",
@@ -61,6 +90,8 @@ type SyncResult = {
   employees_deactivated?: number;
   new_without_appraisal?: number;
   duration_ms?: number;
+  status?: string;
+  warnings?: number;
   error?: string;
 };
 
@@ -72,6 +103,7 @@ export function EmployeeSyncTab() {
   const [drawer, setDrawer] = useState<{ id: string; section: SyncDetailSection | null } | null>(null);
   const closeDrawer = useCallback(() => setDrawer(null), []);
   const drawerEntry = drawer ? syncLog.find((e) => e.id === drawer.id) ?? null : null;
+  const latestHeld = syncLog[0] ? syncWarningSummary(syncLog[0].warnings).heldDeactivations : 0;
 
   const loadLog = useCallback(async () => {
     setLoadingLog(true);
@@ -88,11 +120,15 @@ export function EmployeeSyncTab() {
     void loadLog();
   }, [loadLog]);
 
-  const runManualSync = async () => {
+  const runManualSync = async (confirmDeactivations = false) => {
     setSyncing(true);
     setSyncResult(null);
     try {
-      const res = await fetch("/api/sync/employees", { method: "POST" });
+      const res = await fetch("/api/sync/employees", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(confirmDeactivations ? { confirmDeactivations: true } : {}),
+      });
       const data = (await res.json().catch(() => ({}))) as SyncResult;
       setSyncResult(data);
       await loadLog();
@@ -106,7 +142,7 @@ export function EmployeeSyncTab() {
   return (
     <CardWrapper
       title="Employee Sync"
-      subtitle="Auto-syncs nightly from Dynamics 365 (active @dbankjm.com users)"
+      subtitle="Synchronises active @dbankjm.com employees from Dynamics 365"
       icon={<UsersIcon />}
       iconBg="#f3f3f3"
       iconColor="#0d0e10"
@@ -114,7 +150,7 @@ export function EmployeeSyncTab() {
     >
       <div style={{ padding: "16px 24px 20px" }}>
         <button
-          onClick={runManualSync}
+          onClick={() => void runManualSync()}
           disabled={syncing}
           style={{
             display: "inline-flex",
@@ -151,13 +187,38 @@ export function EmployeeSyncTab() {
               flexWrap: "wrap",
             }}
           >
-            <span style={{ color: "#0d0e10", fontWeight: 600 }}>Sync complete</span>
+            <span style={{ color: "#0d0e10", fontWeight: 600 }}>
+              {syncResult.status === "completed_with_warnings" ? "Sync complete with warnings" : "Sync complete"}
+            </span>
             <span>{syncResult.employees_synced ?? 0} synced</span>
             <span style={{ color: "#2e7d4f", fontWeight: 600 }}>+{syncResult.employees_added ?? 0} new</span>
             <span style={{ color: "#b42318", fontWeight: 600 }}>-{syncResult.employees_deactivated ?? 0} deactivated</span>
             <span style={{ color: "#8a5a00", fontWeight: 600 }}>
               {syncResult.new_without_appraisal ?? 0} without appraisal
             </span>
+          </div>
+        )}
+
+        {latestHeld > 0 && (
+          <div
+            data-held-deactivations
+            style={{ marginTop: "14px", padding: "10px 12px", borderRadius: "8px", background: "#fffbeb", border: "1px solid #f5d48a", fontSize: "12px", color: "#8a5a00" }}
+          >
+            The latest run held back {latestHeld} deactivation(s): more employees were missing from Dynamics than the safety
+            limit allows. Check the list in Dynamics before confirming.{" "}
+            <button
+              type="button"
+              data-confirm-deactivations
+              disabled={syncing}
+              onClick={() => {
+                if (window.confirm(`Run the sync again and deactivate the ${latestHeld} employee(s) no longer active in Dynamics?`)) {
+                  void runManualSync(true);
+                }
+              }}
+              style={{ ...linkButtonStyle, fontWeight: 600 }}
+            >
+              Run again and deactivate
+            </button>
           </div>
         )}
 
@@ -216,8 +277,14 @@ export function EmployeeSyncTab() {
                       })}
                     </td>
                     <td style={{ padding: "9px 6px", color: "#646f79" }}>{entry.triggered_by === "cron" ? "Auto" : "Manual"}</td>
-                    <td style={{ padding: "9px 6px", color: entry.status === "failed" ? "#b42318" : entry.status === "completed" ? "#0d0e10" : "#646f79", fontWeight: 600 }}>
-                      {entry.status}
+                    <td style={{ padding: "9px 6px", color: entry.status === "failed" || entry.status === "interrupted" ? "#b42318" : entry.status === "completed" ? "#0d0e10" : entry.status === "completed_with_warnings" ? "#8a5a00" : "#646f79", fontWeight: 600 }}>
+                      {STATUS_LABELS[entry.status] ?? entry.status}
+                      {(entry.status === "failed" || entry.status === "interrupted") && entry.error_message && (
+                        <span data-sync-error style={{ display: "block", fontWeight: 400, fontSize: "11px" }}>{entry.error_message}</span>
+                      )}
+                      {syncWarningSummary(entry.warnings).lines.map((line) => (
+                        <span key={line} data-sync-warning style={{ display: "block", fontWeight: 400, fontSize: "11px" }}>{line}</span>
+                      ))}
                     </td>
                     <td style={{ padding: "9px 6px", textAlign: "right", color: "#0d0d0d" }}>{entry.employees_synced ?? "—"}</td>
                     <td style={{ padding: "9px 6px", textAlign: "right", color: "#2e7d4f", fontWeight: 600 }}>
