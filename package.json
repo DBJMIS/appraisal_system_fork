@@ -10,7 +10,11 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "uat:setup": "node scripts/uat/setup.mjs",
+    "uat:start": "node scripts/uat/start-app.mjs",
+    "uat:verify": "node scripts/uat/verify.mjs",
+    "uat:validate-seed": "node scripts/uat/validate-seed.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.78.0",

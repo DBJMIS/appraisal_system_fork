@@ -1,0 +1,17 @@
+# Local isolated UAT stack only. Do not link this file to the production project.
+project_id = "dbj-ascend-uat"
+
+[api]
+enabled = true
+port = 54321
+
+[db]
+port = 54322
+
+[studio]
+enabled = true
+port = 54323
+
+[auth]
+enabled = true
+site_url = "http://localhost:3000"

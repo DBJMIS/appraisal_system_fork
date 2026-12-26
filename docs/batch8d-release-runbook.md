@@ -2,11 +2,11 @@
 
 This runbook is the controlling production sequence. Do not execute it during Batch 8B or Batch 8C. Do not replay migrations 0001-0085. Do not run `supabase db push` or `supabase db reset`.
 
-Release candidate: the commit recorded in `docs/batch8b-completion.md`.
+Application release candidate: `ca0aecfd760835401728babc34b40d391954169f`, unless a later authorized correction replaces it. Batch 8C closeout adds documentation and isolated UAT setup only.
 
 ## Sequence
 
-1. **Confirm HR business acceptance.** Batch 8C UAT scenarios in `docs/batch8b-hr-uat-package.md` have recorded results.
+1. **Confirm HR business acceptance.** Formal scripts in `docs/batch8c-uat-package.md` have recorded results, and HR has completed the acceptance template in `docs/batch8c-handover.md`. Technical rehearsal is not acceptance.
 2. **Resolve mandatory policy decisions.** Record decisions that block some records: Q2 / W3, B6-3, and Q10 / W8. Keep every unapproved switch off.
 3. **Confirm outstanding integration verification.** Entra, HRMIS, Adobe Sign, Graph email, and AchieveIt checks listed in the outstanding action register are complete or formally deferred by the named owner. Graph evidence collection stays disabled unless privacy approval exists.
 4. **Obtain residual security risk approval.** MIS accepts the remaining high dependency findings and the residual direct-access findings, or a further approved correction is completed first.

@@ -6,6 +6,7 @@ build/
 .env
 .env.local
 .env.*.local
+.env.uat
 coverage/
 *.log
 .tmp/
