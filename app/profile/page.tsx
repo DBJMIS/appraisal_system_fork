@@ -127,7 +127,7 @@ export default async function ProfilePage() {
           className="grid grid-cols-1 xl:grid-cols-[1fr_380px] gap-5 animate-fade-up"
           style={{ animationDelay: "0.18s" }}
         >
-          <ProfileOrgChart reports={orgReports} />
+          <ProfileOrgChart reports={orgReports} pageCycleName={cycleData.cycleName} />
           <ReportsToCard
             manager={manager}
             cycleAppraisals={cycleData.appraisals}

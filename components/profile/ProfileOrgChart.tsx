@@ -3,13 +3,13 @@
 import { OrgChart } from "@/components/org/OrgChart";
 import type { OrgChartPerson } from "@/lib/org-chart";
 
-export function ProfileOrgChart({ reports }: { reports: OrgChartPerson[] }) {
+export function ProfileOrgChart({ reports, pageCycleName }: { reports: OrgChartPerson[]; pageCycleName?: string | null }) {
   return (
     <div>
       <h2 className="mb-3 text-[15px] font-semibold text-ds-text-primary">People reporting to you</h2>
       <OrgChart
         reports={reports}
-        forceStack
+        pageCycleName={pageCycleName}
         loadChildren={async (person) => {
           const res = await fetch(
             `/api/reporting/direct-reports?employeeId=${encodeURIComponent(person.hrEmployeeId)}&chart=1`

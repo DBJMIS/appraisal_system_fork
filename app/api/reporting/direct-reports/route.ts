@@ -3,6 +3,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { isHrOrAdmin } from "@/lib/route-guards";
 import { getDirectReportsForEmployee, getReportingStructureFromDynamics } from "@/lib/reporting-structure";
 import { loadOrgChartChildren } from "@/lib/org-chart-data";
+import { withoutAppraisalDetails } from "@/lib/org-chart-access";
 
 function sameId(a: string | null | undefined, b: string | null | undefined): boolean {
   const norm = (v: string | null | undefined) => String(v ?? "").replace(/^\{|\}$/g, "").trim().toLowerCase();
@@ -37,8 +38,12 @@ export async function GET(request: NextRequest) {
 
     if (request.nextUrl.searchParams.get("chart") === "1") {
       const own = await getReportingStructureFromDynamics(user.employee_id ?? null, user.email ?? null);
+      const ownScope =
+        sameId(own.employee_id, employeeId) || own.directReports.some((report) => sameId(report.employee_id, employeeId));
       const oversight = !sameId(own.employee_id, employeeId);
-      return Response.json(await loadOrgChartChildren(user, employeeId, oversight));
+      const children = await loadOrgChartChildren(user, employeeId, oversight);
+      // A lookup outside the caller's own profile keeps the previous name-only result.
+      return Response.json(ownScope ? children : withoutAppraisalDetails(children));
     }
 
     const reports = await getDirectReportsForEmployee(employeeId);

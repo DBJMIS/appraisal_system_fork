@@ -242,7 +242,7 @@ describe("AppraisalProgress", () => {
     await render(createElement(AppraisalProgress, { currentStepIndex: 0 }));
     expect(container.textContent).toContain("Step 1 of 8: Draft");
     expect(container.textContent).toContain("Next: Approval");
-    const bars = container.querySelectorAll("ol span.block");
+    const bars = container.querySelectorAll("[data-progress-bar]");
     expect(bars[0].className).toContain("bg-ds-accent");
     expect(bars[1].className).toContain("bg-ds-border-strong");
   });

@@ -13,9 +13,9 @@ export function displayRoleLabel(input: {
     .filter(Boolean);
   const has = (role: string) => roles.includes(role);
 
-  if (input.headsDepartment === true) return "Department head";
-  if (has("hr")) return "HR";
   if (has("admin") || has("super_admin")) return "Administrator";
+  if (has("hr")) return "HR";
+  if (input.headsDepartment === true) return "Department head";
   if (has("manager") || has("gm")) return "Supervisor";
   if (has("employee") || has("individual") || roles.length === 0) return "Employee";
   return "Employee";

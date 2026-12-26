@@ -4,6 +4,7 @@ import {
   defaultTeamView,
   jobTitleLabel,
   orgChartLayout,
+  splitOrgWings,
   type OrgChartPerson,
 } from "@/lib/org-chart";
 
@@ -15,16 +16,25 @@ const person = (id: string, extra: Partial<OrgChartPerson> = {}): OrgChartPerson
   inactive: false,
   appraisal: { appraisalId: `ap-${id}`, status: "DRAFT", access: "direct", cycleName: "FY 2026" },
   reports: [],
+  appraisalWithheld: extra.appraisalWithheld,
   ...extra,
 });
 
 describe("org chart layout", () => {
-  it("uses a row for 0 to 4 direct reports and a stack for 5 or more", () => {
-    expect(orgChartLayout(0)).toBe("row");
-    expect(orgChartLayout(1)).toBe("row");
-    expect(orgChartLayout(4)).toBe("row");
-    expect(orgChartLayout(5)).toBe("stack");
-    expect(orgChartLayout(10)).toBe("stack");
+  it("chooses the layout from the team size and the container width", () => {
+    expect(orgChartLayout(1, 1440)).toBe("row");
+    expect(orgChartLayout(4, 1024)).toBe("row");
+    expect(orgChartLayout(4, 800)).toBe("column");
+    expect(orgChartLayout(1, 768)).toBe("column");
+    expect(orgChartLayout(5, 1440)).toBe("wings");
+    expect(orgChartLayout(10, 1024)).toBe("wings");
+    expect(orgChartLayout(10, 900)).toBe("column");
+    expect(orgChartLayout(4, 390)).toBe("stack");
+    expect(orgChartLayout(10, 390)).toBe("stack");
+  });
+
+  it("fills the left wing before the right", () => {
+    expect(splitOrgWings(["a", "b", "c", "d", "e"])).toEqual({ left: ["a", "b", "c"], right: ["d", "e"] });
   });
 
   it("defaults to List for 5 or more reports or below 768px", () => {

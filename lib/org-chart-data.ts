@@ -16,6 +16,7 @@ import {
   type OrgChartAppraisal,
   type OrgChartPerson,
 } from "@/lib/org-chart";
+import { withholdUnopenableAppraisals } from "@/lib/org-chart-access";
 
 function getSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -50,7 +51,7 @@ async function loadAppraisalsForPeople(
   const supabase = getSupabase();
   const { data } = await supabase
     .from("appraisals")
-    .select("id, employee_id, status, manager_employee_id, cycle_id, created_at")
+    .select("id, employee_id, status, manager_employee_id, cycle_id, review_type, created_at")
     .in("employee_id", missing)
     .eq("is_active", true)
     .order("created_at", { ascending: false });
@@ -70,11 +71,11 @@ async function loadAppraisalsForPeople(
       employeeName: "",
       cycleId: row.cycle_id,
       cycleName: cycleNames.get(row.cycle_id) ?? "",
-      reviewType: "",
       status: row.status,
       managerEmployeeId: row.manager_employee_id,
       departmentName: "",
       access: sameEmployeeId(row.manager_employee_id, viewerEmployeeId) ? "direct" : "oversight",
+      reviewType: row.review_type ?? "",
     });
   }
 }
@@ -114,6 +115,7 @@ function toPerson(
       status: appraisal.status,
       access: appraisal.access ?? (direct ? "direct" : "oversight"),
       cycleName: appraisal.cycleName,
+      reviewType: appraisal.reviewType,
     };
   }
   return {
@@ -201,7 +203,8 @@ export async function loadOrgChartForUser(user: AuthUser | null): Promise<OrgCha
       reports: [],
     };
     const tree = attachOrgReports(viewer, peopleByManager, 0, new Set());
-    return { viewer: tree, reports: tree.reports };
+    const reports = await withholdUnopenableAppraisals(user, tree.reports);
+    return { viewer: { ...tree, reports }, reports };
   } catch (err) {
     console.warn("[org-chart] unavailable:", err instanceof Error ? err.message : err);
     return { viewer: null, reports: [] };
@@ -214,7 +217,8 @@ export async function loadProfileOrgChart(user: AuthUser | null): Promise<OrgCha
   return data.reports.map((person) => ({
     ...person,
     reports: [],
-    hasUnloadedReports: true,
+    reportCount: person.reports.length,
+    hasUnloadedReports: person.reports.length > 0,
   }));
 }
 
@@ -237,8 +241,11 @@ export async function loadOrgChartChildren(
   );
   // Profile loads one deeper team on demand, same as the previous direct-reports panel.
   // The existing route allows a lookup of the viewer or one of their direct reports, not a further level.
-  return rows.map((emp) => ({
+  // Counts stay off this response: a further lookup is outside that permission, so Show reports must not appear.
+  const people = rows.map((emp) => ({
     ...toPerson(emp, flags, appraisals, user.employee_id ?? null, oversight),
     hasUnloadedReports: false,
+    reportCount: 0,
   }));
+  return withholdUnopenableAppraisals(user, people);
 }

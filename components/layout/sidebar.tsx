@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/utils/cn";
 import { useAuth } from "@/hooks/use-auth";
+import { navItemIsActive } from "@/lib/nav-active";
 
 interface NavItem {
   href: string;
@@ -194,7 +195,7 @@ function NavLinkItem({ item, isActive, collapsed }: { item: NavItem; isActive: b
 
 function NavIcon({ isActive, children }: { isActive: boolean; children: React.ReactNode }) {
   return (
-    <span className={cn("shrink-0", isActive ? "text-white" : "text-white/55 group-hover:text-white/80")}>
+    <span className={cn("shrink-0", isActive ? "text-ds-coral" : "text-white/55 group-hover:text-white/80")}>
       {children}
     </span>
   );
@@ -273,9 +274,7 @@ export function Sidebar() {
         {!collapsed && <SectionLabel first>Main</SectionLabel>}
         <div className="space-y-px">
           {mainItems.map((item) => {
-            const isActive = item.exactMatch
-              ? pathname === item.href
-              : pathname === item.href || pathname.startsWith(item.href + "/");
+            const isActive = navItemIsActive(pathname, item.href, item.exactMatch);
 
             return <NavLinkItem key={item.href} item={item} isActive={isActive} collapsed={collapsed} />;
           })}
@@ -287,9 +286,7 @@ export function Sidebar() {
             {!collapsed && <SectionLabel>Admin</SectionLabel>}
             <div className="space-y-px">
               {adminItems.map((item) => {
-                const isActive = item.exactMatch
-                  ? pathname === item.href
-                  : pathname === item.href || pathname.startsWith(item.href + "/");
+                const isActive = navItemIsActive(pathname, item.href, item.exactMatch);
 
                 return <NavLinkItem key={item.href} item={item} isActive={isActive} collapsed={collapsed} />;
               })}
@@ -303,35 +300,7 @@ export function Sidebar() {
             {!collapsed && <SectionLabel>HR</SectionLabel>}
             <div className="space-y-px">
               {hrItems.map((item) => {
-                const isHRAdminActive =
-                  item.href === "/admin" &&
-                  (pathname.startsWith("/admin/settings") ||
-                    pathname.startsWith("/admin/360-settings") ||
-                    pathname === "/admin");
-                const isOperationalPlanActive =
-                  item.href === "/admin/operational-plan" && pathname.startsWith("/admin/operational-plan");
-                const is360Active =
-                  item.href === "/admin/360" && pathname.startsWith("/admin/360");
-                const isUsersActive =
-                  item.href === "/admin/users" && pathname.startsWith("/admin/users");
-                const isAppraisalsActive =
-                  item.href === "/admin/appraisals" &&
-                  pathname.startsWith("/admin/appraisals") &&
-                  !pathname.startsWith("/admin/appraisals/exceptions");
-                // HR Administration (href="/admin") must only be active for /admin or its settings routes, not for /admin/appraisals, /admin/360, etc.
-                const isActive =
-                  item.href === "/admin"
-                    ? isHRAdminActive
-                    : isOperationalPlanActive
-                      ? true
-                      : is360Active
-                        ? true
-                        : isUsersActive
-                          ? true
-                          : isAppraisalsActive
-                            ? true
-                            : pathname === item.href || pathname.startsWith(item.href + "/");
-
+                const isActive = navItemIsActive(pathname, item.href, item.exactMatch);
                 return <NavLinkItem key={item.href} item={item} isActive={isActive} collapsed={collapsed} />;
               })}
             </div>

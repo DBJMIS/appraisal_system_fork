@@ -19,14 +19,16 @@ const person = (id: string, extra: Partial<OrgChartPerson> = {}): OrgChartPerson
       : extra.appraisal,
   reports: extra.reports ?? [],
   hasUnloadedReports: extra.hasUnloadedReports,
+  reportCount: extra.reportCount,
+  appraisalWithheld: extra.appraisalWithheld,
 });
 
 let container: HTMLDivElement;
 let root: Root;
 
-async function renderChart(reports: OrgChartPerson[], forceStack = false) {
+async function renderChart(reports: OrgChartPerson[]) {
   await act(async () => {
-    root.render(createElement(OrgChart, { reports, viewerName: "Viewer", forceStack }));
+    root.render(createElement(OrgChart, { reports, viewerName: "Viewer" }));
   });
 }
 
@@ -47,16 +49,14 @@ describe("OrgChart", () => {
     expect(container.textContent).toContain("No direct reports.");
   });
 
-  it.each([1, 4])("uses a row for %s direct reports", async (count) => {
+  it.each([1, 4, 5, 10])("renders %s direct reports", async (count) => {
     await renderChart(Array.from({ length: count }, (_, i) => person(`p${i}`)));
-    expect(container.querySelector("[data-org-layout]")!.getAttribute("data-org-layout")).toBe("row");
     expect(container.querySelectorAll("[data-org-card]")).toHaveLength(count);
   });
 
-  it.each([5, 10])("uses a stacked list for %s direct reports", async (count) => {
-    await renderChart(Array.from({ length: count }, (_, i) => person(`p${i}`)));
-    expect(container.querySelector("[data-org-layout]")!.getAttribute("data-org-layout")).toBe("stack");
-    expect(container.querySelectorAll("[data-org-card]")).toHaveLength(count);
+  it("does not offer Show reports when the person has none", async () => {
+    await renderChart([person("solo", { reports: [], reportCount: 0, hasUnloadedReports: false })]);
+    expect(container.querySelector("[data-org-toggle]")).toBeNull();
   });
 
   it("shows a long name, a missing job title and an inactive person", async () => {
@@ -71,11 +71,25 @@ describe("OrgChart", () => {
     expect(container.textContent).toContain("No appraisal this cycle");
   });
 
+  it("does not show a withheld status, link, or a false no-appraisal note", async () => {
+    await renderChart([
+      person("hidden", {
+        name: "SYNTHETIC Hidden Appraisal",
+        appraisal: null,
+        appraisalWithheld: true,
+      }),
+    ]);
+    expect(container.textContent).toContain("SYNTHETIC Hidden Appraisal");
+    expect(container.textContent).not.toContain("No appraisal this cycle");
+    expect(container.textContent).not.toContain("Draft");
+    expect(container.querySelector("a")).toBeNull();
+  });
+
   it("loads a deeper team on demand and then stops", async () => {
     await act(async () => {
       root.render(
         createElement(OrgChart, {
-          reports: [person("mgr", { reports: [], hasUnloadedReports: true })],
+          reports: [person("mgr", { reports: [], reportCount: 1, hasUnloadedReports: true })],
           loadChildren: async () => [person("child", { name: "SYNTHETIC Child", reports: [], hasUnloadedReports: false })],
         })
       );

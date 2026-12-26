@@ -150,3 +150,105 @@ Still present, and not part of this phase:
 1. The HR and Administrator synthetic accounts head departments, so they now see Department overview. Confirm that a department head who is also HR or an administrator should see the link.
 2. Production cycle names were not read. Existing stored names were left unchanged.
 3. User Administration screenshots still need a local user list that contains only synthetic accounts.
+
+## Phase 2 fixes
+
+These fixes stayed on `production-readiness`. Nothing was pushed. `lib/appraisal-access.ts` was not changed.
+
+Isolated UAT only: app `http://localhost:3000`, database API `http://127.0.0.1:54321`, `UAT_ENVIRONMENT=isolated`, `UAT_ALLOWED_HOST=127.0.0.1`. Accounts and people shown are synthetic.
+
+### Approved change: names, statuses and View links
+
+Approved for supervisors and department heads on My Appraisals and on their own profile, on these conditions:
+
+- A status and an Open or View link are sent only when the server decides this viewer may open that appraisal, using `resolveAppraisalRelation` and `decideAppraisalAction("view")` from `lib/appraisal-access.ts`.
+- A withheld appraisal is sent with no appraisal id and no status. The chart then shows the name only. It does not say “No appraisal this cycle”.
+- Showing a link does not change who may open an appraisal. An unauthorised open still returns the not-found page.
+
+This approval does not apply to another person’s profile. There is no other-person profile page: `/profile/SYN-MGR-01` and the other checked ids return 404 for every signed-in role.
+
+### Other people’s profiles, now and at `64aad0a`
+
+An employee cannot open a supervisor’s profile or a colleague’s profile. Both return 404 now. The same route did not exist at `64aad0a`.
+
+What the employee sees on their own profile:
+
+| | At `64aad0a` | Now |
+| --- | --- | --- |
+| Own name, email, employee id, job title | Yes | Yes |
+| Division head name | Yes, SYNTHETIC Head Finance on isolated UAT | Same name |
+| Line manager name and email | Yes, SYNTHETIC Supervisor Finance | Same name and email |
+| View button beside the line manager | Present, and it did not open a profile | Same button, still not a profile link |
+| Own annual status | Yes | Yes, Draft |
+| Direct-report names, titles and emails | Only if the person has direct reports | Same people. The employee has none |
+| Team status or an appraisal Open/View link | No | No |
+
+Lookups of another person’s team, which the old profile used when expanding a direct report:
+
+- Employee looking up the supervisor, a colleague, the department head, or the operations supervisor: 403 now. The same lookup rule was already 403 at `64aad0a`.
+- Supervisor looking up another supervisor or the department head: 403.
+- Department head looking up someone outside the department line, including SYN-EMP-01 and SYN-MGR-OPS: 403.
+- HR or an administrator without the HR role may still look up another team. The response contains the same names as before, and no status and no appraisal id.
+
+The employee’s own profile HTML did not contain a colleague’s name or another person’s appraisal id. Opening a colleague’s appraisal still returns the not-found page.
+
+### What each checked role can open
+
+- Supervisor, own profile and My Appraisals: the 10 direct-report names, status, and Open. Expanding Manager Track shows Direct Report with View. New Joiner shows “No appraisal this cycle”. Opening Direct Report succeeds as read-only oversight.
+- Department head, own profile: Supervisor Finance, “No appraisal this cycle”, and Show 10 reports. Expanding shows the finance team with status and View. Opening Direct Report succeeds as oversight.
+- HR can open Employee One.
+- Administrator without the HR role cannot open Direct Report. The page is the not-found page.
+
+### Tests added
+
+- `tests/api/profile-visibility.test.ts`: employee blocked from a supervisor or colleague lookup; supervisor blocked from another supervisor; department head blocked from someone outside the department line; supervisor keeps status on their own team; administrator without the HR role and HR receive names only.
+- `tests/lib/org-chart-access.test.ts`: status and id stay only when the view rule allows them; an administrator without HR receives neither; a withheld payload does not contain the id or the status.
+
+### Layout, My Appraisals and the shell
+
+- 1 to 4 direct reports use a row of 260px cards at 1024px and wider. From 768 to 1023 the chart is one column with a side line. Below 768 the cards stack. 5 or more reports use two wings at 1024px and wider when the chart itself is at least 1024px wide, otherwise one column. The left wing is filled first.
+- Compact cards put the avatar, name, job title, status and action on one row. A cycle name appears only when it differs from the page cycle.
+- The profile chart uses the same component and sizes itself to its container.
+- My Appraisals shows “Step 1 of 8: Draft” and “Next: Approval”. At 1440px the 8 labels are fully visible and not cut off. At 1024, 768 and 390 they stay hidden because they do not fit. The list shows cycle and type as plain text, and it includes a person with no appraisal.
+- Workflow exceptions selects only that menu item. The selected menu icon uses the coral accent.
+- Role labels stay Administrator, HR, Department head, Supervisor, Employee. HR and administrators who also head a department keep the Department overview link, which was already approved.
+
+Screenshots of the corrected charts are in `docs/ui-build/phase-2/after/`, named `fix-hod-1-*`, `fix-supervisor-10-*`, `fix-preview-4-*`, `fix-preview-5-*`, and `fix-employee-appraisals-*`. Isolated UAT has 1 and 10 direct reports. The 4-report and 5-report charts were rendered with synthetic preview data. A 1024px preview page is narrower than 1024px inside the chart, so the 4-report preview wraps onto a second row and the 5-report preview uses one column. The live 1024px chart also uses one column, because the sidebar leaves the chart narrower than 1024px.
+
+### Speed, report only
+
+The earlier development loads took 7 to 30 seconds and called `/completion` four times. On a production build of this working tree, against the local UAT API, the employee draft appraisal was loaded 10 times:
+
+| Load | Duration (ms) | Completion requests |
+| --- | --- | --- |
+| 1 | 3967 | 2 × 200 |
+| 2 | 3099 | 2 × 200 |
+| 3 | 3133 | 2 × 200 |
+| 4 | 2917 | 2 × 200 |
+| 5 | 3004 | 2 × 200 |
+| 6 | 2977 | 2 × 200 |
+| 7 | 2904 | 2 × 200 |
+| 8 | 2950 | 2 × 200 |
+| 9 | 2904 | 2 × 200 |
+| 10 | 2972 | 2 × 200 |
+
+Submit for Approval stayed disabled. Each production load called completion twice: once from `useDraftSubmitReadiness` and once from `CompletionBarWrapper`. The development count of four is those two callers, each run twice by React Strict Mode. Sign-offs and the self-assessment or manager-review effects do not run on this draft page.
+
+Smallest safe fix, not applied: let those two callers share one in-flight completion request for the same appraisal id. Do not change the completion rule or the submit check.
+
+A first production start used a build compiled from the workstation `.env`. That build addressed the non-UAT database host. The local interceptor refused those `app_users` requests, and the server was stopped. The measurement above used a rebuild whose compiled database host is `127.0.0.1:54321`.
+
+### Checks
+
+- Type check: passed
+- Lint: 0 errors, 13 warnings, same as baseline
+- Tests: 151 files, 2,774 passed
+- Build: passed
+- `lib/appraisal-access.ts`: unchanged
+
+### Not verified
+
+- Saved payloads were not compared in this fix pass. No save, submit, approve or return was sent.
+- Contrast was not remeasured.
+- A live chart with exactly 4 or 5 direct reports was not available in isolated UAT. Those sizes were checked with preview data.
+- On-screen “Supervisor” wording is a Phase 3 display change and was not applied here.

@@ -5,6 +5,7 @@ import { MyAppraisalsView } from "@/components/appraisal/MyAppraisalsView";
 import type { TeamAppraisalRow } from "@/components/appraisal/TeamAppraisalRows";
 import type { AppraisalListItem } from "@/lib/appraisals-list-data";
 import type { OrgChartPerson } from "@/lib/org-chart";
+import { withholdUnopenableAppraisals } from "@/lib/org-chart-access";
 
 function orgFromTeam(rows: AppraisalListItem[]): OrgChartPerson[] {
   return rows.map((row) => ({
@@ -38,7 +39,13 @@ export default async function AppraisalsPage() {
         status: row.status,
       }))}
       team={reportsAppraisals as TeamAppraisalRow[]}
-      orgReports={org.reports.length > 0 ? org.reports : orgFromTeam(reportsAppraisals)}
+      orgReports={
+        org.reports.length > 0
+          ? org.reports
+          : user
+            ? await withholdUnopenableAppraisals(user, orgFromTeam(reportsAppraisals))
+            : []
+      }
       viewerName={user?.name ?? null}
       isHR={isHR}
     />

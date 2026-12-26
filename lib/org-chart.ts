@@ -5,6 +5,7 @@ export interface OrgChartAppraisal {
   status: string;
   access: "direct" | "oversight";
   cycleName: string;
+  reviewType?: string;
 }
 
 export interface OrgChartPerson {
@@ -17,8 +18,12 @@ export interface OrgChartPerson {
   inactive: boolean;
   appraisal: OrgChartAppraisal | null;
   reports: OrgChartPerson[];
+  /** True when an appraisal exists but this viewer may not open it. No id or status is sent. */
+  appraisalWithheld?: boolean;
   /** True when deeper reports can be loaded on demand. */
   hasUnloadedReports?: boolean;
+  /** Direct-report count when the names are not loaded yet. */
+  reportCount?: number;
 }
 
 export function orgChartKey(value: string | null | undefined): string {
@@ -33,9 +38,23 @@ export function jobTitleLabel(jobTitle: string | null | undefined): string {
   return value ? value : "Job title not set";
 }
 
-/** Chart for 1–4 direct reports; stacked list with a side line for 5 or more. */
-export function orgChartLayout(directReportCount: number): "row" | "stack" {
-  return directReportCount >= 5 ? "stack" : "row";
+export type OrgChartLayout = "row" | "wings" | "column" | "stack";
+
+/**
+ * Layout follows the chart width.
+ * Below 768: stacked cards. 768–1023: one column. 1024 and wider: a row for 1–4 reports, wings for 5 or more.
+ */
+export function orgChartLayout(directReportCount: number, containerWidth: number): OrgChartLayout {
+  if (containerWidth < 768) return "stack";
+  if (containerWidth < 1024) return "column";
+  if (directReportCount >= 5) return "wings";
+  return "row";
+}
+
+/** Left wing first, then the right. */
+export function splitOrgWings<T>(items: T[]): { left: T[]; right: T[] } {
+  const leftCount = Math.ceil(items.length / 2);
+  return { left: items.slice(0, leftCount), right: items.slice(leftCount) };
 }
 
 /** List is the default for 5 or more direct reports or below 768px. */

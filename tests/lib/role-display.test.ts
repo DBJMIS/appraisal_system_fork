@@ -9,6 +9,9 @@ describe("displayRoleLabel", () => {
     expect(displayRoleLabel({ roles: ["gm"] })).toBe("Supervisor");
     expect(displayRoleLabel({ roles: ["admin"] })).toBe("Administrator");
     expect(displayRoleLabel({ roles: ["manager"], headsDepartment: true })).toBe("Department head");
+    expect(displayRoleLabel({ roles: ["admin"], headsDepartment: true })).toBe("Administrator");
+    expect(displayRoleLabel({ roles: ["hr"], headsDepartment: true })).toBe("HR");
+    expect(displayRoleLabel({ roles: ["hr", "admin"] })).toBe("Administrator");
   });
 
   it("does not leave the stored role words on screen", () => {
