@@ -905,7 +905,7 @@ export function AppraisalTabs({
               }}
               disabled={requestChangesSubmitting}
             >
-              {requestChangesSubmitting ? "Submitting…" : "OK"}
+              {requestChangesSubmitting ? "Submitting…" : "Request changes"}
             </Button>
           </DialogFooter>
         </DialogContent>
