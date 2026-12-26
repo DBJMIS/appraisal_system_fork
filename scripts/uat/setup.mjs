@@ -1,11 +1,12 @@
 /**
  * Isolated UAT setup. Never reads .env and never connects to production.
+ * Docker is not required. Uses a portable local Postgres stack when present,
+ * or an approved remote non-production database.
  *
  *   npm run uat:setup
  */
 import { randomBytes, scryptSync } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 import { createClient } from "@supabase/supabase-js";
 import {
@@ -13,44 +14,16 @@ import {
   assertIsolatedUatEnv,
   assertNotProduction,
   loadUatEnv,
-  parseEnv,
 } from "./guard.mjs";
 import { listMigrations } from "../db/replay-migrations.mjs";
+import { localStackAvailable, ensurePostgres, recreateDatabase, startApiProcesses, waitForApi } from "./local/stack.mjs";
+import { applySchemaAndSeed, validateLocalDatabase } from "./local/apply.mjs";
+import { serviceRoleKey } from "./local/jwt.mjs";
+import { withDb } from "./local/db.mjs";
 
 const ENV_PATH = resolve(ROOT, ".env.uat");
 const EXAMPLE_PATH = resolve(ROOT, ".env.uat.example");
 const SEED_PATH = resolve(ROOT, "supabase/scripts/uat_seed.sql");
-const PROJECT_ID = "dbj-ascend-uat";
-
-function run(command, args, options = {}) {
-  const result = spawnSync(command, args, {
-    cwd: ROOT,
-    encoding: "utf8",
-    shell: process.platform === "win32",
-    ...options,
-  });
-  return result;
-}
-
-function dockerReady() {
-  const result = run("docker", ["info"], { stdio: "pipe" });
-  return result.status === 0;
-}
-
-function misAction() {
-  console.error(`Isolated UAT cannot start yet.
-
-Exact MIS action required:
-1. Sign in as an administrator who can start Docker Desktop.
-2. Start Docker Desktop: C:\\Program Files\\Docker\\Docker\\frontend\\Docker Desktop.exe
-3. Wait until "docker info" succeeds.
-4. Confirm this setup is authorized for an isolated non-production database.
-5. From the project root, run: npm run uat:setup
-6. Then run: npm run uat:start
-7. Then run: npm run uat:verify
-
-Do not start the application from the workstation .env file. That file points at production.`);
-}
 
 function writeEnv(values) {
   const example = readFileSync(EXAMPLE_PATH, "utf8");
@@ -67,7 +40,7 @@ function writeEnv(values) {
 }
 
 function randomSecret() {
-  return randomBytes(32).toString("base64");
+  return randomBytes(32).toString("base64url");
 }
 
 function hashPassword(password) {
@@ -76,65 +49,32 @@ function hashPassword(password) {
   return `${salt}:${hash}`;
 }
 
-function supabaseBin() {
-  return process.platform === "win32" ? "npx.cmd" : "npx";
-}
-
-function ensureLocalStack() {
-  const status = run(supabaseBin(), ["supabase", "status", "-o", "env"], { stdio: "pipe" });
-  if (status.status === 0 && /API_URL=/.test(status.stdout)) return parseEnv(status.stdout.replaceAll('"', ""));
-  console.log("Starting the local isolated Supabase stack. This is not a production project.");
-  const started = run(supabaseBin(), ["supabase", "start"], { stdio: "inherit" });
-  if (started.status !== 0) {
-    throw new Error("Local Supabase did not start. Confirm Docker is running, then rerun npm run uat:setup.");
-  }
-  const ready = run(supabaseBin(), ["supabase", "status", "-o", "env"], { stdio: "pipe" });
-  if (ready.status !== 0) throw new Error("Could not read local Supabase status.");
-  return parseEnv(ready.stdout.replaceAll('"', ""));
-}
-
-function dbContainerName() {
-  const listed = run("docker", ["ps", "--format", "{{.Names}}"], { stdio: "pipe" });
-  const names = (listed.stdout ?? "").split(/\r?\n/).map((name) => name.trim()).filter(Boolean);
-  return names.find((name) => name === `supabase_db_${PROJECT_ID}` || name.startsWith("supabase_db_")) ?? null;
-}
-
-function applySql(sql, label) {
-  const container = dbContainerName();
-  if (!container) throw new Error("Local database container is not running.");
-  const result = spawnSync(
-    "docker",
-    ["exec", "-i", container, "psql", "-U", "postgres", "-d", "postgres", "-v", "ON_ERROR_STOP=1"],
-    { cwd: ROOT, encoding: "utf8", input: sql }
-  );
-  if (result.status !== 0) {
-    throw new Error(`${label} failed: ${(result.stderr || result.stdout || "").trim()}`);
+function remoteHost(env) {
+  try {
+    return new URL(env.NEXT_PUBLIC_SUPABASE_URL).hostname;
+  } catch {
+    return "";
   }
 }
 
-function querySql(sql) {
-  const container = dbContainerName();
-  if (!container) throw new Error("Local database container is not running.");
-  const result = spawnSync(
-    "docker",
-    ["exec", "-i", container, "psql", "-U", "postgres", "-d", "postgres", "-tA", "-c", sql],
-    { cwd: ROOT, encoding: "utf8" }
-  );
-  if (result.status !== 0) {
-    throw new Error(`Query failed: ${(result.stderr || result.stdout || "").trim()}`);
-  }
-  return (result.stdout ?? "").trim();
-}
-
-function applyRemoteSql(databaseUrl, sql, label) {
+async function applyRemoteSql(databaseUrl, sql, label) {
   assertNotProduction(databaseUrl, "UAT_DATABASE_URL");
-  const result = spawnSync(
-    "docker",
-    ["run", "--rm", "-i", "postgres:16", "psql", databaseUrl, "-v", "ON_ERROR_STOP=1"],
-    { cwd: ROOT, encoding: "utf8", input: sql }
-  );
-  if (result.status !== 0) {
-    throw new Error(`${label} failed: ${(result.stderr || result.stdout || "").trim()}`);
+  const { createRequire } = await import("node:module");
+  const require = createRequire(resolve(ROOT, "package.json"));
+  let Client;
+  try {
+    ({ Client } = require("pg"));
+  } catch {
+    throw new Error("Remote schema apply needs the pg package. Run npm install pg --save-dev, then rerun npm run uat:setup.");
+  }
+  const client = new Client({ connectionString: databaseUrl, ssl: { rejectUnauthorized: false } });
+  await client.connect();
+  try {
+    await client.query(sql);
+  } catch (error) {
+    throw new Error(`${label} failed: ${error instanceof Error ? error.message : error}`);
+  } finally {
+    await client.end();
   }
 }
 
@@ -144,11 +84,19 @@ async function setPasswords(env) {
   const supabase = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
-  const { data: users, error } = await supabase
-    .from("app_users")
-    .select("id, email, is_active")
-    .like("email", "uat.%@uat.invalid");
-  if (error) throw new Error(error.message);
+  let users = null;
+  let error = null;
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const result = await supabase
+      .from("app_users")
+      .select("id, email, is_active")
+      .like("email", "uat.%@uat.invalid");
+    users = result.data;
+    error = result.error;
+    if (!error) break;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  if (error) throw new Error(error.message || JSON.stringify(error));
   for (const user of users ?? []) {
     const { error: upsertErr } = await supabase.from("uat_login_credentials").upsert(
       {
@@ -159,70 +107,91 @@ async function setPasswords(env) {
       },
       { onConflict: "app_user_id" }
     );
-    if (upsertErr) throw new Error(upsertErr.message);
+    if (upsertErr) throw new Error(upsertErr.message || JSON.stringify(upsertErr));
   }
   return (users ?? []).length;
 }
 
-async function main() {
-  if (!dockerReady()) {
-    misAction();
-    process.exit(2);
-  }
+function misAction(reason) {
+  console.error(`Isolated UAT cannot start yet.
 
+${reason}
+
+Exact action required:
+1. Authenticate the authorized Supabase account in this workspace, or sign in at https://supabase.com/dashboard.
+2. Create or identify a free-tier non-production project. Do not use qvbjqzghoinghipiauyx.supabase.co.
+3. Put that project's URL, service role key, and database URL into .env.uat. Keep UAT_ALLOWED_HOST equal to that project host.
+4. Rerun npm run uat:setup.
+
+Do not create a paid resource without approval. Do not start the application from the workstation .env file.`);
+}
+
+async function setupLocal(env) {
+  ensurePostgres();
+  const jwtSecret = env.UAT_JWT_SECRET || randomSecret();
+  const password = env.UAT_SEED_PASSWORD || `Uat-${randomBytes(6).toString("hex")}`;
+  const nextSecret = env.NEXTAUTH_SECRET || randomSecret();
+  writeEnv({
+    UAT_ENVIRONMENT: "isolated",
+    UAT_ALLOWED_HOST: "127.0.0.1",
+    UAT_JWT_SECRET: jwtSecret,
+    NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54321",
+    SUPABASE_SERVICE_ROLE_KEY: serviceRoleKey(jwtSecret),
+    NEXTAUTH_URL: "http://localhost:3000",
+    NEXTAUTH_SECRET: nextSecret,
+    NEXT_PUBLIC_APP_URL: "http://localhost:3000",
+    ENABLE_UAT_CREDENTIALS: "true",
+    NEXT_PUBLIC_ENABLE_UAT_CREDENTIALS: "true",
+    UAT_SEED_PASSWORD: password,
+    ALLOW_APPRAISAL_TEST_BYPASS: "false",
+    NEXT_PUBLIC_ALLOW_APPRAISAL_TEST_BYPASS: "false",
+  });
+  const ready = loadUatEnv();
+  assertIsolatedUatEnv(ready);
+  console.log("Rebuilding isolated local UAT database dbj_uat on 127.0.0.1:54329. This is not production.");
+  await recreateDatabase();
+  await applySchemaAndSeed();
+  startApiProcesses(ready.UAT_JWT_SECRET);
+  await waitForApi();
+  await withDb(undefined, async (client) => {
+    await client.query("notify pgrst, 'reload schema'");
+  });
+  const report = await validateLocalDatabase();
+  const { counts } = report;
+  if (counts.employees < 19 || counts.users < 13 || counts.cycles !== 3 || counts.index_0079 < 1 || counts.leftover_active_users !== 0) {
+    throw new Error(`Isolated UAT seed validation failed: ${JSON.stringify(counts)}`);
+  }
+  console.log(JSON.stringify({ isolation: "127.0.0.1:54329/dbj_uat", productionHost: false, ...counts }, null, 2));
+  return ready;
+}
+
+async function setupRemote(env) {
+  assertIsolatedUatEnv(env);
+  if (!env.UAT_DATABASE_URL) {
+    throw new Error("Approved remote UAT requires UAT_DATABASE_URL. The URL must not be production.");
+  }
+  assertNotProduction(env.UAT_DATABASE_URL, "UAT_DATABASE_URL");
+  if (env.UAT_SCHEMA_READY !== "true") {
+    for (const migration of listMigrations()) {
+      console.log(`Applying ${migration.file}`);
+      await applyRemoteSql(env.UAT_DATABASE_URL, migration.sql, migration.file);
+    }
+  }
+  await applyRemoteSql(env.UAT_DATABASE_URL, readFileSync(SEED_PATH, "utf8"), "uat seed");
+}
+
+async function main() {
   let env = existsSync(ENV_PATH) ? loadUatEnv() : {};
-  const wantsRemote = Boolean(env.NEXT_PUBLIC_SUPABASE_URL) && !["127.0.0.1", "localhost"].includes(
-    (() => {
-      try { return new URL(env.NEXT_PUBLIC_SUPABASE_URL).hostname; } catch { return ""; }
-    })()
-  );
+  const host = remoteHost(env);
+  const wantsRemote = Boolean(host) && !["127.0.0.1", "localhost"].includes(host);
 
   if (wantsRemote) {
-    assertIsolatedUatEnv(env);
-    if (!env.UAT_DATABASE_URL) {
-      throw new Error("Approved remote UAT requires UAT_DATABASE_URL for schema and seed. The URL must not be production.");
-    }
-    assertNotProduction(env.UAT_DATABASE_URL, "UAT_DATABASE_URL");
-    const schemaPresent = env.UAT_SCHEMA_READY === "true";
-    if (!schemaPresent) {
-      for (const migration of listMigrations()) {
-        applyRemoteSql(env.UAT_DATABASE_URL, migration.sql, migration.file);
-      }
-    }
-    applyRemoteSql(env.UAT_DATABASE_URL, readFileSync(SEED_PATH, "utf8"), "uat seed");
+    await setupRemote(env);
+  } else if (localStackAvailable()) {
+    env = await setupLocal(env);
   } else {
-    const local = ensureLocalStack();
-    const apiUrl = local.API_URL || "http://127.0.0.1:54321";
-    assertNotProduction(apiUrl, "local API");
-    const password = env.UAT_SEED_PASSWORD || `Uat-${randomBytes(6).toString("hex")}`;
-    const nextSecret = env.NEXTAUTH_SECRET || randomSecret();
-    writeEnv({
-      UAT_ENVIRONMENT: "isolated",
-      UAT_ALLOWED_HOST: "127.0.0.1",
-      NEXT_PUBLIC_SUPABASE_URL: apiUrl,
-      SUPABASE_SERVICE_ROLE_KEY: local.SERVICE_ROLE_KEY || env.SUPABASE_SERVICE_ROLE_KEY || "",
-      NEXTAUTH_URL: "http://localhost:3000",
-      NEXTAUTH_SECRET: nextSecret,
-      NEXT_PUBLIC_APP_URL: "http://localhost:3000",
-      ENABLE_UAT_CREDENTIALS: "true",
-      NEXT_PUBLIC_ENABLE_UAT_CREDENTIALS: "true",
-      UAT_SEED_PASSWORD: password,
-      ALLOW_APPRAISAL_TEST_BYPASS: "false",
-      NEXT_PUBLIC_ALLOW_APPRAISAL_TEST_BYPASS: "false",
-    });
-    env = loadUatEnv();
-    assertIsolatedUatEnv(env);
-
-    const present = querySql("select to_regclass('public.employees') is not null");
-    if (present !== "t") {
-      for (const migration of listMigrations()) {
-        console.log(`Applying ${migration.file}`);
-        applySql(migration.sql, migration.file);
-      }
-    } else {
-      console.log("Isolated schema already present. Skipping migration replay.");
-    }
-    applySql(readFileSync(SEED_PATH, "utf8"), "uat seed");
+    misAction("No Docker-free local stack was found, and no approved remote non-production project is configured.");
+    process.exit(2);
   }
 
   env = loadUatEnv();

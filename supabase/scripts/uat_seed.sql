@@ -136,7 +136,14 @@ where e.employee_id like 'SYN-%'
 insert into appraisal_score_snapshots (
   appraisal_id, score_type, revision, is_management_track, total_points, overall_grade, components, inputs, engine_version
 )
-select a.id, 'FINAL', 1, false, 65.4, 'E', '[]'::jsonb, '{}'::jsonb, 'uat-seed'
+select a.id, 'FINAL', 1, false, 65.4, 'E',
+  '[
+    {"key":"cc","name":"Core Competencies","sub":"Value-based and soft skill ratings","weight":10,"actual":80,"points":8.0,"grade":"C","gradeThresholds":{"A":10,"B":8,"C":6,"D":4,"E":2},"complete":true,"required":1,"assessed":1},
+    {"key":"prod","name":"Productivity Rating","sub":"Output","weight":10,"actual":70,"points":7.0,"grade":"D","gradeThresholds":{"A":10,"B":8,"C":6,"D":4,"E":2},"complete":true,"required":1,"assessed":1},
+    {"key":"technical","name":"Technical Competency","sub":"Functional","weight":10,"actual":70,"points":7.0,"grade":"D","gradeThresholds":{"A":10,"B":8,"C":6,"D":4,"E":2},"complete":true,"required":1,"assessed":1},
+    {"key":"workplan","name":"Workplan","sub":"Objectives","weight":70,"actual":62,"points":43.4,"grade":"E","gradeThresholds":{"A":70,"B":63,"C":56,"D":49,"E":14},"complete":true,"required":1,"assessed":1}
+  ]'::jsonb,
+  '{}'::jsonb, 'uat-seed'
 from appraisals a
 join appraisal_cycles c on c.id = a.cycle_id
 where (

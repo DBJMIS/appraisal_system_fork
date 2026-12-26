@@ -14,6 +14,7 @@
     "uat:setup": "node scripts/uat/setup.mjs",
     "uat:start": "node scripts/uat/start-app.mjs",
     "uat:verify": "node scripts/uat/verify.mjs",
+    "uat:stop": "node scripts/uat/stop.mjs",
     "uat:validate-seed": "node scripts/uat/validate-seed.mjs"
   },
   "dependencies": {
@@ -60,6 +61,7 @@
     "eslint": "^9.0.0",
     "eslint-config-next": "^16.1.6",
     "jsdom": "^26.1.0",
+    "pg": "^8.23.1",
     "postcss": "^8.5.35",
     "tailwindcss": "^3.4.14",
     "typescript": "^5.6.3",

@@ -32,7 +32,7 @@ export function loadUatEnv(fileName = ".env.uat") {
   try {
     raw = readFileSync(path, "utf8");
   } catch {
-    throw new Error(`Missing ${fileName}. Run npm run uat:setup after Docker is available, or copy .env.uat.example to .env.uat.`);
+    throw new Error(`Missing ${fileName}. Run npm run uat:setup, or copy .env.uat.example to .env.uat.`);
   }
   return parseEnv(raw);
 }

@@ -91,7 +91,8 @@ export function SummaryTab({
     missing: [],
     warnings: [],
   };
-  const isEmptyScore = displayResult.components.every((c) => c.actual == null);
+  const storedScore = (standing === "OFFICIAL" || standing === "SIGNOFF") && displayResult.totalPoints != null;
+  const isEmptyScore = !storedScore && displayResult.components.every((c) => c.actual == null);
 
   useEffect(() => {
     if (onSummaryResult) onSummaryResult(displayResult);

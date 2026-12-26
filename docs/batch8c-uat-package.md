@@ -8,21 +8,20 @@ Related documents: `docs/batch8c-handover.md`, `docs/batch8b-hr-uat-package.md`,
 
 ## 1. UAT environment details
 
-Formal UAT cannot start on this workstation today.
+Isolated Docker-free UAT is operational on this workstation. Formal HR testers have not yet recorded results.
 
 | Item | Finding |
 | --- | --- |
 | Release candidate | `ca0aecf` |
-| Isolated hosted UAT | Not available |
-| Docker engine | Installed, service stopped. This session cannot start the Docker service |
-| Local Supabase / psql | Not available |
-| Local application start | Not used. The workstation environment file currently points at the production database host. Starting the app from that file would not be an isolated UAT environment |
-| Technical rehearsal | Automated workflow tests with synthetic identities and mocked Adobe, HRMIS, and email |
+| Isolated UAT URL | `http://localhost:3000` |
+| Isolated database | Local `127.0.0.1:54329/dbj_uat`, not the production Supabase host |
+| Docker | Not required for this UAT path |
+| Remote HR preview | Not available. The existing Vercel project is production-linked |
 | Production writes | None |
 
 ### MIS activation action
 
-The reusable startup procedure is in `docs/batch8c-handover.md`. After Docker Desktop is running and isolated setup is authorized:
+The reusable startup and shutdown procedure is in `docs/batch8c-handover.md`:
 
 ```text
 npm run uat:setup
@@ -162,7 +161,7 @@ No formal UAT issue has been raised, because formal testing has not started.
 
 | Id | Class | Summary | Scenario | Status |
 | --- | --- | --- | --- | --- |
-| UAT-I-00 | External integration dependency | Formal UAT environment is not operational | All | Open. Blocks formal UAT |
+| UAT-I-00 | External integration dependency | Local isolated UAT is operational. Remote HR access is not available | All | Local UAT can start. Remote HR remains blocked |
 | UAT-I-01 | External integration dependency | Live Entra, HRMIS, Adobe, email, and AchieveIt are unverified | HR-07, HR-11, HR-18 | Open. Does not block script preparation |
 | UAT-I-02 | Policy clarification | Mandatory HR decisions remain open | HR-06, HR-09, HR-20 | Open. Current behaviour stays in force |
 
@@ -229,7 +228,7 @@ MIS must not complete the decision line on HR's behalf.
 
 ## 15. Remaining prerequisites for Batch 8D
 
-Batch 8D must not start without explicit authorization. Before that stage:
+Production execution still requires explicit authorization. Before production release:
 
 - Formal HR acceptance, or a recorded conditional acceptance.
 - Mandatory HR decisions recorded.
@@ -243,13 +242,13 @@ Batch 8D must not start without explicit authorization. Before that stage:
 
 The operational handover is `docs/batch8c-handover.md`.
 
-1. MIS starts Docker Desktop or provides another isolated database, then runs the reusable startup procedure.
+1. MIS keeps the isolated Docker-free UAT environment available, or later provides an isolated remote database, then runs the reusable startup procedure.
 2. HR leadership records the mandatory decisions.
 3. HR testers execute the formal scripts and complete the acceptance template.
 4. MIS updates the issue register only from recorded findings.
 
 ## Verdict
 
-Batch 8C technical preparation is closed. Formal HR UAT remains pending: the isolated environment is not yet operational on this workstation, and HR testers have not participated.
+The Docker-free isolated UAT environment is operational at `http://localhost:3000`. Formal HR UAT remains pending: HR testers have not participated.
 
-The reusable startup procedure, synthetic seed, decision pack, guides, and scripts are ready. Automated rehearsal is not business acceptance.
+The reusable startup procedure, synthetic seed, decision pack, guides, and scripts are ready. Automated rehearsal and technical browser checks are not business acceptance.

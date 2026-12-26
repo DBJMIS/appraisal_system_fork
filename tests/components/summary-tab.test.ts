@@ -134,4 +134,11 @@ describe("Summary tab", () => {
     const src = fs.readFileSync(path.join(process.cwd(), "components/appraisal/SummaryTabContent.tsx"), "utf8");
     expect(src).not.toMatch(/linear-gradient|radial-gradient|lucide-react|<svg|Sora|#0f1f3d/);
   });
+
+  it("shows a stored official or sign-off total even when component actuals are absent", () => {
+    const src = fs.readFileSync(path.join(process.cwd(), "components/appraisal/SummaryTab.tsx"), "utf8");
+    expect(src).toContain('standing === "OFFICIAL" || standing === "SIGNOFF"');
+    expect(src).toContain("displayResult.totalPoints != null");
+    expect(src).toContain("!storedScore && displayResult.components.every");
+  });
 });

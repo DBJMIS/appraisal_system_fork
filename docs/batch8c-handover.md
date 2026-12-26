@@ -1,6 +1,6 @@
 # Batch 8C operational handover
 
-Batch 8C technical preparation is closed. Formal HR UAT is pending. Automated tests and this handover are not HR acceptance.
+Isolated Docker-free UAT is operational on this workstation. Formal HR UAT is pending tester execution. Automated checks and this handover are not HR acceptance.
 
 Application release candidate: `ca0aecfd760835401728babc34b40d391954169f` on `production-readiness`.
 
@@ -13,33 +13,33 @@ Do not start the application from the workstation `.env` file. That file points 
 | Item | Status |
 | --- | --- |
 | Application release candidate | Preserved at `ca0aecf` |
-| Isolated UAT environment | Not operational on this workstation |
-| Docker Desktop | Installed. Engine and `com.docker.service` are stopped |
+| Isolated UAT application | Running at `http://localhost:3000` |
+| Isolated UAT database | Local `127.0.0.1:54329/dbj_uat` through `http://127.0.0.1:54321` |
 | Production database | Not used and not changed |
+| Remote HR preview | Not available. The only Vercel project is production-linked |
 | Formal HR testing | Not started |
-| Batch 8D | Not started |
+| Batch 8D | Technical closeout recorded in `docs/batch8d-final-production-readiness.md`. Production release not authorized |
+| Infrastructure cost | None. No paid resource was created |
 
-## 2. Exact action required before UAT can start
+## 2. Working UAT URL and access
 
-MIS:
+Local UAT application URL: `http://localhost:3000`
 
-1. Sign in as an administrator who can start Docker Desktop.
-2. Start Docker Desktop from `C:\Program Files\Docker\Docker\frontend\Docker Desktop.exe`.
-3. Wait until `docker info` succeeds.
-4. Authorize isolated setup on this workstation, or provide another approved non-production database that is not `qvbjqzghoinghipiauyx.supabase.co`.
-5. From the project root run `npm run uat:setup`, then `npm run uat:start`, then `npm run uat:verify`.
+This URL is reachable on this workstation only. It is not a remote HR deployment.
 
-HR:
+Use the **Test account access** form on `/login`. Do not use Microsoft sign-in for these synthetic accounts.
 
-1. Record the mandatory decisions in section 6.
-2. After MIS confirms the isolated environment, assign testers and execute the scripts in section 7.
-3. Complete the acceptance template in section 9. MIS must not complete the decision line.
+MIS issues the shared UAT password from `.env.uat` (`UAT_SEED_PASSWORD`). That file is gitignored. Do not commit it, paste it into tickets, or send it in ordinary email.
 
-## 3. Reusable startup procedure
+## 3. Reusable Docker-free startup procedure
 
-This procedure is the single setup path. It does not use `.env`.
+This procedure does not use Docker and does not read `.env`.
 
-Prerequisites: Docker Desktop running, and this repository checked out at the Batch 8C closeout commit or a later authorized correction.
+Prerequisites:
+
+- This repository checked out at the Batch 8C closeout commit or a later authorized correction.
+- Portable local runtime present at `%LOCALAPPDATA%\dbj-local` with Postgres, PostgREST, and `pg`.
+- Node.js available.
 
 ```text
 npm run uat:setup
@@ -49,25 +49,39 @@ npm run uat:verify
 
 `npm run uat:setup`:
 
-- Refuses the production host.
-- Starts a local Supabase stack with project id `dbj-ascend-uat` if one is not already running.
-- Writes `.env.uat`. That file is gitignored.
-- Replays migration files in filename order on an empty isolated database. It does not use `supabase db push` or `supabase db reset`.
+- Refuses the production host `qvbjqzghoinghipiauyx.supabase.co`.
+- Starts portable Postgres on `127.0.0.1:54329` if needed.
+- Recreates isolated database `dbj_uat`.
+- Replays migration files in filename order, including the 0079 unique index. It does not use `supabase db push` or `supabase db reset`.
 - Seeds synthetic employees, supervisors, department heads, HR users, administrators, cycles, and representative appraisals.
-- Sets UAT passwords from `UAT_SEED_PASSWORD` in `.env.uat`.
+- Starts PostgREST on `54330`, the local API stand-in on `54321`, and the local HRMIS mock on `54340`.
+- Writes `.env.uat`.
+- Sets UAT passwords from `UAT_SEED_PASSWORD`.
 - Disables leftover accounts created by historical migration seeds.
 
-`npm run uat:start` starts the application with `.env.uat` only. Policy switches stay off. External email, production Adobe Sign, scheduled jobs, live HRMIS, and live AI stay unset unless separately authorized.
+`npm run uat:start` starts the application with `.env.uat` only. Workstation environment values are blanked. Policy switches stay off. Live email, Adobe Sign, scheduled jobs, and AI stay unset. Local HRMIS mock lookups are enabled only for this localhost deployment.
 
 `npm run uat:verify` confirms the database host is not production, the synthetic accounts exist, and, when the application is running, each active test identity can sign in. The inactive identity must be refused.
 
-To reuse the environment later, start Docker, then run the same three commands. If the isolated schema is already present, setup skips migration replay and reseeds idempotently.
+To reuse the environment later, run the same three commands. Setup rebuilds `dbj_uat` from the current migrations and seed.
 
-Local UAT application URL: `http://localhost:3000`
+## 4. Shutdown procedure
 
-If MIS later authorizes a remote non-production project, set `.env.uat` with `UAT_ENVIRONMENT=isolated`, the approved host in `UAT_ALLOWED_HOST`, `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `NEXTAUTH_SECRET`, `UAT_SEED_PASSWORD`, and `UAT_DATABASE_URL`. The production host is refused.
+Stop the application, API stand-in, PostgREST, and HRMIS mock:
 
-## 4. Test account setup
+```text
+npm run uat:stop
+```
+
+Stop portable Postgres as well:
+
+```text
+npm run uat:stop -- --postgres
+```
+
+Do not stop production services. There are none on this UAT path.
+
+## 5. Test account setup
 
 All identities are synthetic. Passwords stay in `.env.uat` and are issued by MIS. Do not map these accounts to ordinary employees.
 
@@ -77,7 +91,7 @@ All identities are synthetic. Passwords stay in `.env.uat` and are issued by MIS
 | `uat.employee.mgmt@uat.invalid` | Employee | `SYN-EMP-02` | Management-track appraisal |
 | `uat.employee.report@uat.invalid` | Employee | `SYN-EMP-03` | Own appraisal; reports to `SYN-EMP-02` |
 | `uat.supervisor@uat.invalid` | Supervisor | `SYN-MGR-01` | Finance team appraisals |
-| `uat.hod@uat.invalid` | Head of department | `SYN-HOD-01` | Department oversight, subject to HRMIS |
+| `uat.hod@uat.invalid` | Head of department | `SYN-HOD-01` | Department oversight |
 | `uat.otherdept@uat.invalid` | Employee | `SYN-EMP-OPS` | Own Operations appraisal only |
 | `uat.hr@uat.invalid` | HR | `SYN-HR-01` | Cycles, exceptions, finalisation, reports |
 | `uat.admin@uat.invalid` | Administrator | `SYN-ADM-01` | Appraisal content refused |
@@ -110,7 +124,22 @@ Representative records:
 
 Role guides: `docs/batch8c-user-guides.md`.
 
-## 5. Integration limits for this UAT
+## 6. Isolation and integration limits
+
+Confirmed for this activation:
+
+- Database host is `127.0.0.1`, not the production Supabase host.
+- The application was started from `.env.uat`, with workstation production credentials blanked.
+- Live email, Adobe Sign, scheduled jobs, and AI keys are unset.
+- Test bypass remains off.
+- Unapproved HR policy switches remain off.
+- Production authorization and stage-lock controls remain in force.
+
+Local HRMIS mock:
+
+- Enabled only for this localhost UAT process.
+- Used so department-head and directory lookups can be exercised without live HRMIS.
+- Results from that mock are not live HRMIS acceptance.
 
 Keep these off unless a named owner separately authorizes controlled testing:
 
@@ -121,9 +150,45 @@ Keep these off unless a named owner separately authorizes controlled testing:
 - Graph evidence collection
 - Unapproved HR policy switches
 
-Head-of-department oversight and sign-off routing currently read HRMIS. Isolated synthetic employees are not HRMIS records. Until a separately authorized read-only HRMIS mapping exists, mark HR-07 and HR-13 Deferred rather than Passed if those lookups fail closed. Deferred is not a pass.
+Signature, live HRMIS, and live email steps stay Deferred. Deferred is not a pass.
 
-## 6. Mandatory HR policy decisions
+## 7. Instructions for HR testers
+
+1. Use only `http://localhost:3000` on the MIS workstation, or wait until MIS provides an isolated remote deployment.
+2. Sign in with the assigned synthetic email and the password issued by MIS.
+3. Confirm the signed-in name is labelled SYNTHETIC.
+4. Execute HR-01 to HR-20 in `docs/batch8c-uat-package.md`.
+5. Record Actual outcome, Pass/Fail, Evidence, and Comments.
+6. Mark signature, live HRMIS, and live email steps Deferred if those external systems are not authorized.
+7. Do not open production Ascend, and do not use ordinary employee accounts.
+8. Report defects through section 9. Do not repair data by direct table edits.
+
+Remote testers cannot reach this localhost deployment. Do not treat a production or current Vercel preview URL as UAT.
+
+## 8. Remaining remote-access action
+
+Remote HR access is blocked until an isolated cloud database exists.
+
+Exact action required:
+
+1. Authenticate the authorized Supabase account, or sign in at `https://supabase.com/dashboard`.
+2. Create or identify a free-tier non-production project. Do not use `qvbjqzghoinghipiauyx.supabase.co`.
+3. Do not create a paid resource without approval.
+4. Provide that project's URL, service role key, and database URL for `.env.uat`.
+5. Do not deploy the existing Vercel project `appraisal-system-fork`. Its production, preview, and development environments currently point at the production database and live integration secrets.
+
+Until that isolated project exists, local UAT on this workstation is the operational environment.
+
+## 9. Defect reporting
+
+1. Stop the scenario. Do not repair data by direct table edits.
+2. Record the script id, account, synthetic employee id, actual result, screenshot or export, and time.
+3. Classify the finding as application defect, configuration, missing HR decision, or external integration dependency.
+4. Add the finding to the UAT issue register in `docs/batch8c-uat-package.md`.
+5. A suggestion that is not required for the approved process stays an enhancement request.
+6. Development resumes only for a genuine defect that blocks an approved process. No redesign or new feature is opened from UAT feedback alone.
+
+## 10. Mandatory HR policy decisions
 
 None of these is approved. Current behaviour stays in force. Detail: `docs/batch8c-hr-decision-pack.md`.
 
@@ -140,24 +205,7 @@ None of these is approved. Current behaviour stays in force. Detail: `docs/batch
 
 Record each decision, approver, and date in `docs/hr-decisions.md`. Do not ask MIS to turn on a switch until that record exists.
 
-## 7. UAT scripts and expected outcomes
-
-Use the formal scripts HR-01 to HR-20 in `docs/batch8c-uat-package.md`. Testers record Actual outcome, Pass/Fail, Evidence, and Comments. Leave those columns blank until the tester completes the step.
-
-Common starting condition: isolated UAT deployment, synthetic accounts, policy switches off, no production records.
-
-Expected outcomes are the Expected outcome column of that table. Signature, HRMIS, and email steps that need an external system stay Deferred if the sandbox, read-only directory, or mail allow-list is not available.
-
-## 8. Defect reporting
-
-1. Stop the scenario. Do not repair data by direct table edits.
-2. Record the script id, account, synthetic employee id, actual result, screenshot or export, and time.
-3. Classify the finding as application defect, configuration, missing HR decision, or external integration dependency.
-4. Add the finding to the UAT issue register in `docs/batch8c-uat-package.md`.
-5. A suggestion that is not required for the approved process stays an enhancement request.
-6. Development resumes only for a genuine defect that blocks an approved process. No redesign or new feature is opened from UAT feedback alone.
-
-## 9. Acceptance and sign-off
+## 11. Acceptance and sign-off
 
 HR completes this only after formal testers have recorded results.
 
@@ -178,9 +226,9 @@ HR completes this only after formal testers have recorded results.
 
 MIS must not complete the decision line on HR's behalf.
 
-## 10. Remaining production deployment prerequisites
+## 12. Remaining production deployment prerequisites
 
-Batch 8D must not start without explicit authorization. Before that stage:
+Production execution still requires explicit authorization. Batch 8D technical preparation is recorded separately. Before production release:
 
 - Formal HR acceptance, or a recorded conditional acceptance.
 - Mandatory HR decisions recorded.
@@ -192,14 +240,13 @@ Batch 8D must not start without explicit authorization. Before that stage:
 
 The controlling sequence remains `docs/batch8d-release-runbook.md`. Do not replay historical production migrations. Do not change the production database in this stage.
 
-## 11. Outstanding operational checklist
+## 13. Outstanding operational checklist
 
 The single remaining-action register is `docs/outstanding-action-register.md`. Items that still block formal UAT or later production are:
 
 | Ref | Owner | Action |
 | --- | --- | --- |
-| A-01 | MIS | Start Docker Desktop, authorize isolated setup, run the startup procedure |
-| A-02 | MIS | Confirm each synthetic identity can sign in on the isolated deployment |
+| A-02 | MIS and HR | Designated testers sign in on the isolated deployment |
 | A-24 | HR | Execute HR-01 to HR-20 and complete the acceptance template |
 | A-03 to A-06 | HR | Record mandatory and remaining policy decisions |
 | A-07, A-08 | HR | Review production supervisor and inactive-employee exceptions. Do not change them during UAT |
@@ -209,4 +256,4 @@ The single remaining-action register is `docs/outstanding-action-register.md`. I
 
 ## Verdict
 
-Batch 8C technical preparation is closed when this handover and the reusable startup procedure are committed. Formal HR UAT remains pending until the isolated environment is activated and designated business users record their results.
+The Docker-free isolated UAT environment is operational at `http://localhost:3000`. Formal HR UAT remains pending until designated business users record their results. Remote HR access remains blocked until an isolated non-production cloud database is authorized.
