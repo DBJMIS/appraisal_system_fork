@@ -12,9 +12,9 @@ function getSupabaseAdmin() {
 
 async function requireHrAdmin() {
   const user = await getCurrentUser();
-  if (!user?.roles?.length) return null;
-  const isAdmin = user.roles.some((r) => r === "hr" || r === "admin");
-  return isAdmin ? user : null;
+  if (!user?.roles?.length) return { user: null, status: 401 as const };
+  if (!user.roles.includes("hr")) return { user: null, status: 403 as const };
+  return { user, status: 200 as const };
 }
 
 /**
@@ -26,9 +26,12 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const user = await requireHrAdmin();
-    if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const guard = await requireHrAdmin();
+    if (!guard.user) {
+      return NextResponse.json(
+        { error: guard.status === 403 ? "Forbidden" : "Unauthorized" },
+        { status: guard.status }
+      );
     }
     const supabase = getSupabaseAdmin();
     if (!supabase) {

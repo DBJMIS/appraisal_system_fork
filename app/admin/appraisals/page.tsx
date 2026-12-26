@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient as createServiceClient } from "@/lib/supabase/server";
 import { getCurrentUser } from "@/lib/auth";
+import { canViewAppraisalReports } from "@/lib/reporting/access";
 import {
   getAppraisalsAll,
   getAppraisalCycleOptions,
@@ -46,9 +47,8 @@ export default async function AdminAppraisalsPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const user = await getCurrentUser();
-  const isHR = user?.roles?.some((r) => r === "hr" || r === "admin") ?? false;
-  if (!user || !isHR) {
-    redirect("/admin");
+  if (!user || !canViewAppraisalReports(user)) {
+    redirect("/dashboard");
   }
 
   const params = await searchParams;

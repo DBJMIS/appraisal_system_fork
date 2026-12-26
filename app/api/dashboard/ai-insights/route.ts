@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import Anthropic from "@anthropic-ai/sdk";
 import { authOptions } from "@/lib/auth-options";
 import { getCurrentUser } from "@/lib/auth";
+import { canViewAppraisalReports } from "@/lib/reporting/access";
 
 export async function POST(request: Request) {
   try {
@@ -12,8 +13,7 @@ export async function POST(request: Request) {
     }
 
     const user = await getCurrentUser();
-    const isHr = user?.roles?.some((r) => r === "hr" || r === "admin") ?? false;
-    if (!isHr) {
+    if (!canViewAppraisalReports(user)) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 

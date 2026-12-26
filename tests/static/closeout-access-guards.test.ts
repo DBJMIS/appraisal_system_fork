@@ -11,6 +11,15 @@ describe("closeout access guards", () => {
     expect(src).not.toMatch(/r === "hr" \|\| r === "admin"/);
   });
 
+  it("keeps organisation appraisal lists and score insights on the HR role", () => {
+    expect(read("app/admin/appraisals/page.tsx")).toContain("canViewAppraisalReports");
+    expect(read("app/admin/appraisals/page.tsx")).not.toMatch(/r === "hr" \|\| r === "admin"/);
+    expect(read("app/api/dashboard/ai-insights/route.ts")).toContain("canViewAppraisalReports");
+    expect(read("app/api/admin/feedback/cycles/[id]/results/route.ts")).toContain('roles.includes("hr")');
+    expect(read("lib/evidence-auth.ts")).toContain('roles.includes("hr")');
+    expect(read("middleware.ts")).toContain('"/hr/review"');
+  });
+
   it("lists current HR Review records and keeps completed rows read-only", () => {
     const data = read("lib/hr-review-data.ts");
     expect(data).toContain('["HR_REVIEW", "COMPLETE"]');

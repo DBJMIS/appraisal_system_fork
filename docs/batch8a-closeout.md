@@ -15,7 +15,7 @@ Verification below refers to the final local commit on `production-readiness`, r
 | `stash@{0}` | Still present: `ui-audit: preserve production-readiness working tree` |
 | Secrets and temporary files | Working tree review found no credential files, private keys, or UI-audit output. `tsconfig.tsbuildinfo` was restored and not committed |
 
-The final commit identifier is added at the end of this file after the verified tree is committed.
+The first closeout commit was `1f8a38dcf51356f51374b7329d3116ed4a778547`. The verified release candidate is the following local commit on `production-readiness`. Its exact identifier is reported with this closeout, because a commit cannot contain its own hash.
 
 ## 2. Dependency vulnerability register
 
@@ -64,7 +64,7 @@ Spreadsheet use preserved:
 | Id | Correction |
 | --- | --- |
 | N-05 | `PATCH /api/hr/recommendations` is HR only. It refuses the caller's own appraisal, refuses any status other than HR Review, refuses completed and cancelled records, and writes an audit row |
-| N-07 | The dashboard loads confidential HR figures only for the HR role. Report pages, exports, and drill-downs already required HR |
+| N-07 | Confidential HR figures, the organisation appraisal list, dashboard score insights, and 360 results require the HR role. A system administrator role alone does not grant them. Report pages, exports, and drill-downs use the same rule |
 | Employee session | Every request checks `employees.is_active` when an employee id is present. An inactive or missing employee cannot keep employee or supervisor access through an existing session. Historical appraisals are not deleted |
 | Technical administrator | An active `app_users` administrator with no employee record keeps the admin role. An administrator linked to an inactive employee keeps admin only; HR and employee access end |
 | HRMIS outage | A failed HRMIS lookup no longer clears an employee id already on the session. Access still depends on the local employee row. If that row cannot be read, access fails closed. A stale local "active" flag remains a sync dependency |
@@ -128,13 +128,16 @@ These results are for the working tree that became the final commit. They are no
 | TypeScript | `tsc --noEmit` passed |
 | Lint | 0 errors, 13 warnings |
 | Production build | Passed on Next.js 16.5.3 |
-| Full suite, pass 1 | 137 files, 2686 tests, 0 failed |
-| Full suite, pass 2 | 137 files, 2686 tests, 0 failed |
+| Full suite, pass 1 | 138 files, 2691 tests, 0 failed |
+| Full suite, pass 2 | 138 files, 2691 tests, 0 failed |
 | Migration replay | 194 tests passed, inside both full-suite passes |
 | Annual end-to-end scenarios | `tests/e2e/workflow-annual.test.ts`: 77 tests passed, including E2E-01 through E2E-06 and E2E-09 through E2E-20 |
 | Mid-Year end-to-end scenarios | `tests/e2e/workflow-midyear.test.ts`: 4 tests passed, E2E-07 and E2E-08 |
 | Scoring and snapshots | Scoring matrix, snapshot route, snapshot library, and snapshot guard tests passed in both full-suite passes |
 | Notifications and scheduling | Notification architecture, reminder operations, and Mid-Year window tests passed with mocked email and Graph |
+| Administrator and HR separation | Dashboard insights, 360 results, evidence access, and middleware checks for confidential HR pages passed |
+
+These two full-suite passes were run after the administrator and HR separation corrections.
 
 Earlier failed runs, captured in full:
 
@@ -152,7 +155,7 @@ Earlier failed runs, captured in full:
 | N-04 | Corrected |
 | N-05 | Corrected |
 | N-06 | Completed and cancelled records are locked. Later-stage informal monitoring remains, pending HR confirmation |
-| N-07 | Corrected |
+| N-07 | Corrected. Dashboard figures, All Appraisals, score insights, and 360 results require HR |
 | N-08 | Corrected |
 | N-09 | Corrected |
 | N-10 | Scheduler path corrected and left unscheduled |

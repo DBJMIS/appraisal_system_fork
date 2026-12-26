@@ -146,7 +146,7 @@ function AppraisalTable({ rows, section }: AppraisalTableProps) {
 
 export default async function AppraisalsPage() {
   const user = await getCurrentUser();
-  const isHR = user?.roles?.some((r) => r === "hr" || r === "admin") ?? false;
+  const isHR = user?.roles?.includes("hr") ?? false;
 
   const { myAppraisals, reportsAppraisals } = await getAppraisalsListForUser(user);
 

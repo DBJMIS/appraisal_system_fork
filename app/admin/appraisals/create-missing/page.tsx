@@ -2,12 +2,12 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient as getSupabaseAdmin } from "@/lib/supabase/server";
 import { getCurrentUser } from "@/lib/auth";
+import { canViewAppraisalReports } from "@/lib/reporting/access";
 import { CreateMissingClient } from "./create-missing-client";
 
 export default async function CreateMissingAppraisalsPage() {
   const user = await getCurrentUser();
-  const isHR = user?.roles?.some((r) => r === "hr" || r === "admin") ?? false;
-  if (!user || !isHR) redirect("/admin");
+  if (!user || !canViewAppraisalReports(user)) redirect("/dashboard");
 
   const supabase = getSupabaseAdmin();
   const { data: lastSync } = await supabase

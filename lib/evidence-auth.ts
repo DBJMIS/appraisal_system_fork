@@ -12,8 +12,8 @@ export function canAccessEvidenceForEmployee(
 ): boolean {
   if (!user) return false;
   const roles = user.roles ?? [];
-  const isHrOrAdmin = roles.some((r) => r === "hr" || r === "admin");
+  const isHr = roles.includes("hr");
   const isSelf = user.employee_id === employeeId;
   const isAppraisalManager = opts?.appraisalManagerId && user.employee_id === opts.appraisalManagerId;
-  return isSelf || isHrOrAdmin || !!isAppraisalManager;
+  return isSelf || isHr || !!isAppraisalManager;
 }

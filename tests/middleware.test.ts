@@ -139,6 +139,18 @@ describe("middleware: existing protection is unchanged", () => {
     expect(passedThrough(await middleware(req("/admin")))).toBe(true);
   });
 
+  it("keeps confidential HR pages closed to a system administrator without the HR role", async () => {
+    getToken.mockResolvedValue({ roles: ["admin"] });
+    expect(redirectedTo(await middleware(req("/admin/appraisals")))).toBe("/dashboard");
+    expect(redirectedTo(await middleware(req("/hr/review")))).toBe("/dashboard");
+    expect(redirectedTo(await middleware(req("/hr/analytics")))).toBe("/dashboard");
+    expect(passedThrough(await middleware(req("/hr/operational-plan")))).toBe(true);
+
+    getToken.mockResolvedValue({ roles: ["hr"] });
+    expect(passedThrough(await middleware(req("/hr/review")))).toBe(true);
+    expect(passedThrough(await middleware(req("/admin/appraisals")))).toBe(true);
+  });
+
   it("keeps the existing public exceptions", async () => {
     for (const path of ["/login", "/api/auth/session", "/api/webhooks/adobe-sign"]) {
       expect(passedThrough(await middleware(req(path)))).toBe(true);

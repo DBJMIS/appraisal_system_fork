@@ -52,7 +52,7 @@ export async function middleware(req: NextRequest) {
     : [];
 
   // Appraisal and 360 content is HR's; a system administrator role alone does not grant it.
-  const hrRoutes = ["/admin/appraisals", "/admin/360"];
+  const hrRoutes = ["/admin/appraisals", "/admin/360", "/hr/review", "/hr/operations", "/hr/analytics", "/hr/midyear", "/hr/trends"];
   // /admin/operational-plan falls through to the HR-or-admin rule: HR opens cycles from /hr/operational-plan.
   const adminRoutes = ["/admin/users"];
 

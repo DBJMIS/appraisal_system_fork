@@ -93,7 +93,7 @@ None of these is approved policy. The system applies the current rule shown unti
 | --- | --- | --- | --- |
 | B6-7 | How are mid-cycle joiners treated: eligibility cut-off (for example joined in the last three months), proration of objectives, and notification? | HR creates the appraisal after reviewing the named list (Batch 6 shows names before creating). There is no cut-off, no proration and no notification to the joiner or supervisor | Cut-off date on the cycle; proration rule; notify on creation |
 | B6-12 | Should HR be able to search for a supervisor by name when reassigning? | HR picks from a list. Assignment rules (reason, audit, refusal during signing) are unchanged | Search; list (today). This is usability, not policy |
-| W6 | Does any system administrator need routine access to appraisal content? | No | Yes for named roles; no |
+| W6 | Does any system administrator need routine access to appraisal content? | No. Dashboard figures, organisation appraisal lists, report drill-downs, score insights, and 360 results require the HR role | Yes for named roles; no |
 
 ## H. 360 feedback, development and AI
 
