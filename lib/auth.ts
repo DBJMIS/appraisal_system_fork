@@ -25,6 +25,8 @@ export interface AuthUser {
   role?: string | null;
   /** Where `id` comes from: app portal account vs HR employee record only. */
   source?: "app_users" | "employees";
+  /** True when HRMIS records this user as department manager of at least one department. */
+  heads_department?: boolean;
 }
 
 /** Legacy placeholder identity; getCurrentUser no longer returns it, but callers still reject it defensively. */

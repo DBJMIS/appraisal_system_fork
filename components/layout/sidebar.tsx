@@ -243,8 +243,8 @@ export function Sidebar() {
   const isAdmin = roles.includes("admin");
   const [collapsed, setCollapsed] = useState(false);
 
-  // Head of Department is an HRMIS relationship, not a role: the page itself checks it. Supervisors and GMs see the link.
-  const mayHeadDepartment = roles.includes("manager") || roles.includes("gm");
+  // Same HRMIS department-head rule as the overview page. Other supervisors do not see the link.
+  const mayHeadDepartment = user?.heads_department === true;
   const mainItems = navItems.filter((i) => i.section === "main" || (i.section === "department" && mayHeadDepartment));
   const hrItems = isHR ? navItems.filter((i) => i.section === "hr") : [];
   const adminItems = isAdmin

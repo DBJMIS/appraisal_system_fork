@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth-options";
+import { getCurrentUser } from "@/lib/auth";
+import { userHeadsDepartment } from "@/lib/department-head";
 import { createClient } from "@/lib/supabase/server";
 
 /**
@@ -27,11 +29,15 @@ export async function GET() {
     .eq("is_active", true)
     .maybeSingle();
 
+  const current = await getCurrentUser();
+  const headsDepartment = await userHeadsDepartment(current?.employee_id ?? employeeId);
+
   return NextResponse.json({
     email,
     name: session.user.name ?? null,
     employee_id: employeeId,
     division_id: divisionId,
     roles: Array.isArray(appUser?.roles) ? appUser.roles : [],
+    heads_department: headsDepartment,
   });
 }
