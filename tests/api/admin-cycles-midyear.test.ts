@@ -56,6 +56,18 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("POST /api/admin/cycles — Mid-Year settings", () => {
+  it("stores the cycle name without doubling an FY prefix", async () => {
+    const plain = await create({ fiscal_year: "2027" });
+    expect(plain.status).toBe(200);
+    expect(db.tables.appraisal_cycles[0].name).toBe("FY 2027");
+
+    seed();
+    const prefixed = await create({ fiscal_year: "FY 2028" });
+    expect(prefixed.status).toBe(200);
+    expect(db.tables.appraisal_cycles[0].name).toBe("FY 2028");
+    expect(db.tables.appraisal_cycles[0].fiscal_year).toBe("FY 2028");
+  });
+
   it("defaults to off: no Mid-Year columns are written, so the column defaults apply", async () => {
     const res = await create();
     expect(res.status).toBe(200);

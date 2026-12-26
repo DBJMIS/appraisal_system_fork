@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
 import { createCycle } from "@/lib/appraisal-service";
+import { cycleNameFromFiscalYear } from "@/lib/midyear-config";
 
 const CreateCycleSchema = z.object({
   name: z.string().min(1).optional(),
@@ -40,7 +41,7 @@ export async function POST(request: NextRequest) {
 
     const { fiscal_year, start_date, end_date, cycle_type, quarter } =
       parsed.data;
-    const name = parsed.data.name ?? `FY ${fiscal_year}`;
+    const name = parsed.data.name ?? cycleNameFromFiscalYear(fiscal_year);
 
     const result = await createCycle({
       name,

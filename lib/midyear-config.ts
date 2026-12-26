@@ -160,6 +160,13 @@ export function midyearReviewTitle(fiscalYear: string | null | undefined): strin
   return fy ? `Mid-Year Review – ${fy}` : "Mid-Year Review";
 }
 
+/** Stored cycle name for a new cycle. An entry that already starts with FY is kept as entered. */
+export function cycleNameFromFiscalYear(fiscalYear: string): string {
+  const value = fiscalYear.trim();
+  if (!value) return value;
+  return /^FY/i.test(value) ? value : `FY ${value}`;
+}
+
 /** "2026" → "FY 2026/27", "2026/2027" → "FY 2026/2027"; same convention as the workplan export title. */
 export function fiscalYearLabel(fiscalYear: string | null | undefined): string | null {
   const y = (fiscalYear ?? "").trim();
