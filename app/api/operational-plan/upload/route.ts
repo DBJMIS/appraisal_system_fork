@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getCurrentUser } from "@/lib/auth";
 import { parseAchieveItExcel } from "@/lib/parse-achieveit";
+import { SpreadsheetRejected } from "@/lib/spreadsheet-guard";
 
 function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -40,7 +41,15 @@ export async function POST(req: NextRequest) {
     }
 
     const buffer = await file.arrayBuffer();
-    const parsed = parseAchieveItExcel(buffer);
+    let parsed;
+    try {
+      parsed = parseAchieveItExcel(buffer);
+    } catch (err) {
+      if (err instanceof SpreadsheetRejected) {
+        return NextResponse.json({ error: err.message }, { status: 422 });
+      }
+      throw err;
+    }
 
     if (parsed.errors.length > 0) {
       return NextResponse.json({ error: parsed.errors[0] }, { status: 422 });

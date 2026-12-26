@@ -6,6 +6,7 @@ import { canAccessEvidenceForEmployee } from "@/lib/evidence-auth";
 import { getGraphToken } from "@/lib/azure-graph-token";
 import { EVIDENCE_WEIGHTS } from "@/lib/evidence-weights";
 import { createHash } from "crypto";
+import { evidenceCollectionDisabledResponse, isEvidenceCollectionEnabled } from "@/lib/evidence-collection";
 
 function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -105,6 +106,7 @@ async function processFiles(
 
 export async function POST(req: NextRequest) {
   try {
+    if (!isEvidenceCollectionEnabled()) return evidenceCollectionDisabledResponse();
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 

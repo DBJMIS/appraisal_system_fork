@@ -202,7 +202,11 @@ export function AdminPanel() {
         const ok = window.confirm(`${(readiness.warnings as string[]).join("\n")}\n\nOpen the cycle anyway?`);
         if (!ok) return;
       }
-      const res = await fetch(`/api/cycles/${id}/open`, { method: "POST" });
+      const res = await fetch(`/api/cycles/${id}/open`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ acknowledgeWarnings: true }),
+      });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) { setError(data.error ?? "Failed to open cycle"); return; }
       const created = data.data?.appraisalsCreated ?? 0;

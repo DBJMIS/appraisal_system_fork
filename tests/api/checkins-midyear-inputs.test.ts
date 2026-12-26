@@ -256,11 +256,11 @@ describe("informal check-ins are unchanged", () => {
       competencies: [{ id: "anything", employee_rating_code: "7" }],
     });
     expect(res.status).toBe(200);
-    expect(db.writes).toHaveLength(1);
-    expect(db.writes[0].table).toBe("check_in_responses");
+    expect(db.writes.map((w) => w.table)).toEqual(["check_in_responses", "appraisal_audit"]);
     expect(Object.keys(db.writes[0].payload as object).sort()).toEqual(
       ["employee_comment", "employee_status", "employee_updated_at", "progress_pct", "updated_at"]
     );
+    expect(db.writes[1].payload).toMatchObject({ action_type: "check_in_draft_saved" });
   });
 
   it("keeps an informal check-in's figure and completion date with the check-in, never on the annual workplan", async () => {
@@ -277,7 +277,7 @@ describe("informal check-ins are unchanged", () => {
       ],
     });
     expect(res.status).toBe(200);
-    expect(db.writes.map((w) => w.table)).toEqual(["check_in_responses", "check_in_responses"]);
+    expect(db.writes.map((w) => w.table)).toEqual(["check_in_responses", "check_in_responses", "appraisal_audit"]);
     expect(db.writes[0].payload).toMatchObject({ employee_actual_raw: 9 });
     expect(db.writes[1].payload).toMatchObject({ employee_completion_date: "2026-05-30" });
     expect(db.writes[0].payload).not.toHaveProperty("employee_result");

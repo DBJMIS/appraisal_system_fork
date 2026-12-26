@@ -130,9 +130,9 @@ export const authOptions: NextAuthOptions = {
           token.employee_id = hrmisUser?.systemuserid ?? null;
           token.division_id = hrmisUser?._xrm1_division_value ?? null;
         } catch (e) {
+          // A temporary HRMIS outage must not erase an identity already issued to this session.
+          // Request-time access still requires the local employee row to be active.
           console.warn("[auth] HRMIS lookup failed:", e);
-          token.employee_id = null;
-          token.division_id = null;
         }
       } else {
         token.employee_id = null;

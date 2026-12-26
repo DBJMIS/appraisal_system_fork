@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import * as XLSX from "xlsx";
+import { readSpreadsheet, SpreadsheetRejected } from "@/lib/spreadsheet-guard";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { UploadStepIndicator } from "./UploadStepIndicator";
@@ -191,10 +192,14 @@ export function WorkplanUploadModal({
     reader.onload = (e) => {
       const ab = e.target?.result as ArrayBuffer;
       if (!ab) return;
-      const wb = XLSX.read(ab, { type: "array", cellDates: true });
-      setWorkbookState({ workbook: wb, filename: file.name });
-      setSelectedSheet(wb.SheetNames[0] ?? "");
-      setStep("sheet");
+      try {
+        const wb = readSpreadsheet(ab, { type: "array", cellDates: true });
+        setWorkbookState({ workbook: wb, filename: file.name });
+        setSelectedSheet(wb.SheetNames[0] ?? "");
+        setStep("sheet");
+      } catch (err) {
+        window.alert(err instanceof SpreadsheetRejected ? err.message : "The spreadsheet could not be read.");
+      }
     };
     reader.readAsArrayBuffer(file);
   }, []);

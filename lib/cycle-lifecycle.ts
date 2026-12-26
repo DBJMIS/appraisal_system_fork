@@ -83,6 +83,7 @@ export interface CycleReadinessInput {
   otherOpenCycleNames: string[];
   activeEmployees: number;
   employeesWithoutSupervisor: number;
+  employeesWithoutSupervisorNames?: string[];
   template: TemplateCheck;
 }
 
@@ -114,7 +115,13 @@ export function cycleReadiness(input: CycleReadinessInput): CycleReadiness {
   }
   if (input.activeEmployees === 0) warnings.push("No active employees are in the synchronised list. Open the cycle after a successful employee sync.");
   if (input.employeesWithoutSupervisor > 0) {
-    warnings.push(`${input.employeesWithoutSupervisor} active employee(s) have no supervisor recorded.`);
+    const names = (input.employeesWithoutSupervisorNames ?? []).filter(Boolean);
+    const shown = names.slice(0, 20);
+    const extra = names.length > shown.length ? ` and ${names.length - shown.length} more` : "";
+    const who = shown.length > 0 ? `: ${shown.join(", ")}${extra}` : "";
+    warnings.push(
+      `${input.employeesWithoutSupervisor} active employee(s) have no supervisor recorded${who}. Assign a supervisor in HRMIS and run employee sync, or assign the supervisor on the appraisal after the cycle opens. An appraisal without a supervisor cannot be submitted until HR assigns one.`
+    );
   }
   return { ready: blockers.length === 0, blockers, warnings };
 }

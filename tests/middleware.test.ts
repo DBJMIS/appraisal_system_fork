@@ -49,6 +49,12 @@ describe("middleware: appraisal reminder cron route", () => {
     expect(redirectedTo(res)).toBe("/login");
   });
 
+  it("lets the Mid-Year window job reach its own CRON_SECRET check without a session", async () => {
+    const res = await middleware(req("/api/admin/midyear/window-notices", { headers: { authorization: "Bearer anything" } }));
+    expect(passedThrough(res)).toBe(true);
+    expect(getToken).not.toHaveBeenCalled();
+  });
+
   it("lets the scheduled employee sync reach its own CRON_SECRET check without a session", async () => {
     const res = await middleware(req("/api/cron/employee-sync", { headers: { authorization: "Bearer anything" } }));
     expect(passedThrough(res)).toBe(true);
@@ -118,7 +124,6 @@ describe("middleware: existing protection is unchanged", () => {
     "/api/admin/email-preview",
     "/api/admin/test-email",
     "/api/sync/employees",
-    "/api/admin/midyear/window-notices",
   ])("redirects an unauthenticated API call to %s", async (path) => {
     const res = await middleware(req(path, { method: "POST", headers: { "x-cron-secret": "anything" } }));
     expect(redirectedTo(res)).toBe("/login");

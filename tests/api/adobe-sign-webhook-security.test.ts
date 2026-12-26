@@ -191,6 +191,14 @@ describe.each([
     expect(appraisalStatus()).toBe("PENDING_SIGNOFF");
   });
 
+  it("fails closed in production when the URL token is missing", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("ADOBE_SIGN_WEBHOOK_URL_TOKEN", "");
+    const res = await route.POST(request("POST", event("AGREEMENT_WORKFLOW_COMPLETED")));
+    expect(res.status).toBe(503);
+    expect(mocks.getAgreementState).not.toHaveBeenCalled();
+  });
+
   it("requires the URL token when one is configured", async () => {
     vi.stubEnv("ADOBE_SIGN_WEBHOOK_URL_TOKEN", "url-secret");
     mocks.getAgreementState.mockResolvedValue(state("OUT_FOR_SIGNATURE", [{ email: EMP }]));

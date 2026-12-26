@@ -269,6 +269,21 @@ describe("appraisal status gate", () => {
     as(MANAGER);
     expect((await patch(id, { action: "CANCEL" })).status).toBe(200);
   });
+
+  it("refuses informal check-in edits once the appraisal is complete", async () => {
+    seed();
+    await create({ title: "Q2", check_in_type: "QUARTERLY" });
+    const id = db.tables.check_ins[0].id as string;
+    db.tables.appraisals[0].status = "COMPLETE";
+    as(EMPLOYEE);
+    const saved = await patch(id, { action: "EMPLOYEE_SAVE_DRAFT", responses: [] });
+    expect(saved.status).toBe(409);
+    expect((await saved.json()).error).toMatch(/completed or cancelled/);
+    expect((await patchResponses(id, [])).status).toBe(409);
+    as(MANAGER);
+    expect((await patch(id, { action: "CANCEL" })).status).toBe(409);
+    expect(checkInRow(id).status).toBe("OPEN");
+  });
 });
 
 describe("role gates", () => {
@@ -572,6 +587,6 @@ describe("audit", () => {
     as(MANAGER);
     await patch(id, { action: "MANAGER_COMPLETE", responses: [] });
     await patch(id, { action: "CANCEL" });
-    expect(auditTypes()).toEqual(["check_in_created"]);
+    expect(auditTypes()).toEqual(["check_in_created", "check_in_submitted", "check_in_manager_reviewed", "check_in_cancelled"]);
   });
 });

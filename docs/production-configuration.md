@@ -10,11 +10,19 @@ Sessions use NextAuth's JWT strategy. `SESSION_MAX_AGE_HOURS` sets the token lif
 - **Recommended for production: `SESSION_MAX_AGE_HOURS=12`.** A user who is away for more than a working day signs in again. Because sign-in uses Microsoft Entra ID, this is normally a single click while the Entra session is still active.
 - A shorter value also shortens the time a removed role can still affect page navigation (see below).
 
+## What happens when an employee is inactive
+
+Account access and historical appraisal retention are separate. Making an employee inactive ends ordinary employee and supervisor access on the next request. It does not delete that employee's appraisals.
+
+Every request that resolves an employee id reads `employees.is_active`. A missing row, an inactive row, or a failed read does not fall back to the session token. An active technical administrator in `app_users` who has no employee record keeps the admin role. An administrator whose linked employee is inactive keeps the admin role only.
+
+If HRMIS is temporarily unavailable, a session keeps the employee id it already has. Access still depends on the local employee row. If employee sync is stale, a person who has left can remain active locally until the next successful sync. That is a synchronisation dependency, not a reason to delete appraisal history.
+
 ## What happens when an HR or admin user is deactivated
 
 There are three layers, and they take effect at different times:
 
-1. **API access and server-rendered data: immediate.** Every request resolves the user through `getCurrentUser`, which only accepts active `app_users` rows. A deactivated HR or admin user is treated as an ordinary employee from the next request onwards, whatever their session token says.
+1. **API access and server-rendered data: immediate.** Every request resolves the user through `getCurrentUser`, which only accepts active `app_users` rows. A deactivated HR or admin user loses those roles on the next request, whatever their session token says. Employee access then depends on an active local employee row.
 2. **Session token: on the next refresh.** When the session is refreshed, roles are reloaded from active `app_users` rows only. Deactivated users get no roles. For UAT username and password accounts, the linked employee identity is also removed, so the account loses all access. The browser refreshes the session on page load and when the window regains focus.
 3. **Page navigation: until that refresh.** The middleware uses the roles in the session cookie to decide whether `/admin` pages can be opened. Until the cookie is refreshed, a deactivated user may still open an admin page shell, but every data request behind it is refused (layer 1). The session lifetime above caps this window.
 
@@ -34,7 +42,8 @@ Creating a user, changing roles and activating or deactivating an account each w
 | `ADOBE_SIGN_INTEGRATION_KEY` | Adobe Sign REST access | No Adobe call is made; sign-off fails safely and webhooks return 503 |
 | `ADOBE_SIGN_API_BASE` | REST v6 base URL for the account's shard | Defaults to the `na2` shard |
 | `ADOBE_SIGN_WEBHOOK_CLIENT_IDS` | Client (application) ids allowed to deliver webhooks, comma-separated | Both webhook URLs refuse every request (503) |
-| `ADOBE_SIGN_WEBHOOK_URL_TOKEN` | Optional shared secret required in the webhook URL | Not enforced |
+| `ADOBE_SIGN_WEBHOOK_URL_TOKEN` | Shared secret required in the webhook URL. Required in production | Production webhooks return 503. Outside production the token is enforced only when set |
+| `EVIDENCE_COLLECTION_ENABLED` | Microsoft Graph evidence collection. Off unless exactly `true` | Collection routes return 404 and the appraisal workflow continues without them |
 
 ### Policy switches
 
@@ -60,7 +69,7 @@ Adobe Sign does not sign webhook payloads (there is no HMAC signature). Its docu
 
 The application adds two controls of its own:
 
-- **URL token.** When `ADOBE_SIGN_WEBHOOK_URL_TOKEN` is set, the registered URL must include `?token=<value>`.
+- **URL token.** The Adobe client id is not a secret. In production, `ADOBE_SIGN_WEBHOOK_URL_TOKEN` must be set and the registered URL must include `?token=<value>`. If the token is missing, the webhook returns 503 and changes nothing.
 - **Server-side confirmation.** Nothing in a webhook payload is trusted. Each accepted notification only names an agreement. The application then reads that agreement's status, participants and audit events from the Adobe API using its own integration key before changing anything. A forged notification can at most cause a re-read of the agreement's real state.
 
 ### Registration
@@ -68,4 +77,5 @@ The application adds two controls of its own:
 - **Webhook URL:** `https://<production host>/api/webhooks/adobe-sign`, with `?token=<ADOBE_SIGN_WEBHOOK_URL_TOKEN>` appended when the token is configured. `/api/webhooks/adobe-sign-v2` remains available for an existing registration and runs the identical checks, but new registrations should use the first URL.
 - **Events:** `AGREEMENT_ACTION_COMPLETED`, `AGREEMENT_WORKFLOW_COMPLETED`, `AGREEMENT_REJECTED`, `AGREEMENT_EXPIRED` and `AGREEMENT_RECALLED`. Other events are acknowledged and ignored.
 - **Client id:** the application id that owns the registration must be listed in `ADOBE_SIGN_WEBHOOK_CLIENT_IDS` before the webhook is registered or re-activated. Otherwise Adobe's verification request is refused and the registration fails. A webhook created in the Adobe Sign web interface rather than through the API may carry a different id from the integration key's application. If a refusal occurs, the server log records the refused id ("refused unrecognised client id"). Confirm with the Adobe administrator that the id belongs to DBJ's account before allowing it.
+- **Staging reconciliation:** include agreements that are still out for signature and agreements that are already signed. Do not cancel existing agreements and do not regenerate historical signed documents. Read each agreement's state from Adobe before deciding that a local record is wrong. This closeout does not change a live webhook registration.
 - **Retries:** Adobe retries undelivered notifications for up to 72 hours. A temporary failure (Adobe API unreachable, database unavailable, configuration missing) returns an error, so the notification is retried rather than lost. Users can also press "Sync with Adobe Sign" on the Sign-offs tab, which applies the same rules.

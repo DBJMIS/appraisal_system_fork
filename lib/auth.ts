@@ -52,6 +52,30 @@ function toUserRole(role: string): UserRole {
   return "employee";
 }
 
+type EmployeeAccess = "active" | "inactive" | "missing" | "unreadable";
+
+/**
+ * Local employee status is the request-time source of truth. A missing row or a read error does not
+ * fall back to the session token. Historical appraisals are not deleted when access ends.
+ */
+async function loadEmployeeAccess(
+  supabase: NonNullable<ReturnType<typeof getSupabaseService>>,
+  employeeId: string
+): Promise<EmployeeAccess> {
+  const { data, error } = await supabase
+    .from("employees")
+    .select("employee_id, is_active")
+    .eq("employee_id", employeeId)
+    .maybeSingle();
+  if (error) return "unreadable";
+  if (!data) return "missing";
+  return data.is_active === true ? "active" : "inactive";
+}
+
+function technicalAdminOnly(roles: UserRole[]): boolean {
+  return roles.includes("admin");
+}
+
 /** True if the given user is the placeholder (no real session). */
 export function isPlaceholderUser(user: AuthUser | null): boolean {
   return user?.id === PLACEHOLDER_USER.id || user?.email === PLACEHOLDER_USER.email;
@@ -102,11 +126,30 @@ export async function getCurrentUser(): Promise<AuthUser | null> {
         : fallbackRole && fallbackRole !== "individual"
           ? [fallbackRole]
           : [];
+    const roles = resolvedRoles.map((r) => toUserRole(r));
+    if (employee_id) {
+      const access = await loadEmployeeAccess(supabase, employee_id);
+      if (access === "unreadable") return null;
+      if (access !== "active") {
+        // An explicitly authorised technical administrator who is not an active employee keeps admin only.
+        if (!technicalAdminOnly(roles)) return null;
+        return {
+          id: row.id,
+          email: row.email ?? null,
+          name: row.display_name ?? row.email ?? null,
+          roles: ["admin"],
+          employee_id: null,
+          division_id: null,
+          role: fallbackRole,
+          source: "app_users",
+        };
+      }
+    }
     return {
       id: row.id,
       email: row.email ?? null,
       name: row.display_name ?? row.email ?? null,
-      roles: resolvedRoles.map((r) => toUserRole(r)),
+      roles,
       employee_id,
       division_id,
       role: fallbackRole,
@@ -121,6 +164,8 @@ export async function getCurrentUser(): Promise<AuthUser | null> {
       console.warn(`[auth] No HRMIS identity (employee_id) for: ${email}`);
       return null;
     }
+    const access = await loadEmployeeAccess(supabase, employeeId);
+    if (access !== "active") return null;
 
     return {
       id: employeeId,
@@ -153,11 +198,29 @@ export async function getCurrentUser(): Promise<AuthUser | null> {
         : fallbackRole && fallbackRole !== "individual"
           ? [fallbackRole]
           : [];
+    const roles = resolvedRoles.map((r) => toUserRole(r));
+    if (employee_id) {
+      const access = await loadEmployeeAccess(supabase, employee_id);
+      if (access === "unreadable") return null;
+      if (access !== "active") {
+        if (!technicalAdminOnly(roles)) return null;
+        return {
+          id: seedApp.id,
+          email: seedApp.email ?? null,
+          name: seedApp.display_name ?? seedApp.email ?? null,
+          roles: ["admin"],
+          employee_id: null,
+          division_id: null,
+          role: fallbackRole,
+          source: "app_users",
+        };
+      }
+    }
     return {
       id: seedApp.id,
       email: seedApp.email ?? null,
       name: seedApp.display_name ?? seedApp.email ?? null,
-      roles: resolvedRoles.map((r) => toUserRole(r)),
+      roles,
       employee_id,
       division_id,
       role: fallbackRole,

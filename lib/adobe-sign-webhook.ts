@@ -6,9 +6,10 @@
  *   API application that registered the webhook; the endpoint must echo it back, and must refuse ids it does not
  *   recognise;
  * - optional webhook mutual TLS, configured in Adobe Sign and terminated in front of the application.
- * The client id identifies an application but is not a secret, so this endpoint also supports a shared secret
- * in the registered URL (ADOBE_SIGN_WEBHOOK_URL_TOKEN), and never trusts payload content: agreement state is
- * re-read from the Adobe API with the integration key before anything changes.
+ * The client id identifies an application but is not a secret. Production therefore also requires a shared secret
+ * in the registered URL (ADOBE_SIGN_WEBHOOK_URL_TOKEN). Missing production configuration fails closed.
+ * Payload content is never trusted: agreement state is re-read from the Adobe API with the integration key
+ * before anything changes.
  */
 
 import { createHash, timingSafeEqual } from "node:crypto";
@@ -54,6 +55,11 @@ export function verifyWebhookIdentity(req: NextRequest): WebhookIdentity {
   }
 
   const urlToken = process.env.ADOBE_SIGN_WEBHOOK_URL_TOKEN?.trim();
+  const production = process.env.VERCEL_ENV === "production" || process.env.NODE_ENV === "production";
+  if (production && !urlToken) {
+    console.error("[adobe-sign-webhook] ADOBE_SIGN_WEBHOOK_URL_TOKEN is required in production; refusing request");
+    return { ok: false, status: 503, error: "Webhook is not configured" };
+  }
   if (urlToken) {
     const supplied = req.nextUrl.searchParams.get("token") ?? "";
     if (!supplied || !safeEqual(supplied, urlToken)) return { ok: false, status: 401, error: "Unauthorized" };

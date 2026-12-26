@@ -110,7 +110,8 @@ None of these is approved policy. The system applies the current rule shown unti
 | B7-2 | What happens to a leaver's open appraisal? | It stays open and is listed. Nothing is cancelled automatically | Decide with W2 (cancellation) |
 | B7-3 | May HR extend a cycle's dates after it opens? | Dates cannot be changed after the cycle is created. No extension control was added | Decide before any extension control is built. A change must not clear recorded approvals |
 | B7-N1 | Should employees receive an email when their appraisal is completed? | In-app notification only | Decide. An email would link to the appraisal and carry no score |
-| B7-4 | `/hr/review` (HR recommendation decisions) | Kept, because no other screen records those decisions. It is not in the menu. The decisions themselves depend on the recommendation rules HR has not confirmed | Confirm the rules, then decide whether the page stays |
+| B7-4 | `/hr/review` (HR recommendation decisions) | The page lists appraisals in HR Review and shows completed records read-only. HR can record a decision only in HR Review, and not on their own appraisal. The recommendation rules themselves are still unconfirmed | Confirm the rules, then decide whether the page stays |
+| B8A-1 | May informal check-ins still be edited after the appraisal leaves In progress? | Yes, as monitoring notes. They cannot be edited after the appraisal is Complete or Cancelled, and those edits are audited. They do not change approved objectives, Mid-Year snapshots, or official scores | Keep later-stage monitoring; lock informal edits when the appraisal leaves In progress |
 
 ## Record of decisions
 

@@ -56,4 +56,14 @@ describe("cycle readiness", () => {
     expect(r.blockers).toContain("The Mid-Year due date is outside the cycle.");
     expect(r.warnings[0]).toMatch(/FY 2026/);
   });
+  it("names employees without a supervisor and the corrective action, without blocking the open", () => {
+    const r = cycleReadiness({
+      ...base,
+      employeesWithoutSupervisor: 2,
+      employeesWithoutSupervisorNames: ["Ada Lovelace", "Grace Hopper"],
+    });
+    expect(r.ready).toBe(true);
+    expect(r.warnings[0]).toMatch(/Ada Lovelace, Grace Hopper/);
+    expect(r.warnings[0]).toMatch(/cannot be submitted until HR assigns one/);
+  });
 });

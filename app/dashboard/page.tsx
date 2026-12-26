@@ -1,6 +1,7 @@
 import { getCurrentUser } from "@/lib/auth";
 import { fetchEmployeeDashboardStrip } from "@/lib/dashboard-employee-strip";
 import { fetchHrDashboardStats } from "@/lib/dashboard-hr-stats";
+import { canViewAppraisalReports } from "@/lib/reporting/access";
 import { fetchManagerDashboardStats } from "@/lib/dashboard-manager-stats";
 import { getReportingStructureFromDynamics } from "@/lib/reporting-structure";
 import { DashboardDbjClient } from "@/components/dashboard/dashboard-dbj-client";
@@ -19,7 +20,8 @@ export default async function DashboardPage() {
   const user = await getCurrentUser();
   const employeeId = user?.employee_id ?? null;
 
-  const isHR = Boolean(user?.roles?.some((r) => r === "hr" || r === "admin"));
+  // Confidential HR figures are for the HR role. A system administrator role alone does not grant them.
+  const isHR = canViewAppraisalReports(user);
 
   const dynamicsStructure = user
     ? await getReportingStructureFromDynamics(user.employee_id ?? null, user.email ?? null)

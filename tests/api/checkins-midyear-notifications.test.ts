@@ -35,7 +35,7 @@ vi.mock("@/lib/notifications", () => ({
 
 import { POST } from "@/app/api/appraisals/[id]/checkins/route";
 import { PATCH } from "@/app/api/appraisals/[id]/checkins/[checkinId]/route";
-import { POST as WINDOW_NOTICES } from "@/app/api/admin/midyear/window-notices/route";
+import { GET as WINDOW_NOTICES_GET, POST as WINDOW_NOTICES } from "@/app/api/admin/midyear/window-notices/route";
 import { midyearMessages, sendMidyearWindowNotices } from "@/lib/midyear-notifications";
 import { fiscalYearLabel, formatMidyearDate } from "@/lib/midyear-config";
 
@@ -275,6 +275,16 @@ describe("window-open notice", () => {
     const body = await res.json();
     expect(body).toMatchObject({ success: true });
     expect(Object.keys(body).sort()).toEqual(["alreadyNotified", "eligible", "failed", "openCycles", "sent", "success"]);
+  });
+
+  it("lets the scheduler run the window job with the cron secret and refuses a missing secret", async () => {
+    seed();
+    vi.stubEnv("CRON_SECRET", "s3cret");
+    mocks.getCurrentUser.mockResolvedValue(null);
+    expect((await WINDOW_NOTICES_GET(new Request("http://localhost") as never)).status).toBe(401);
+    const res = await WINDOW_NOTICES_GET(new Request("http://localhost", { headers: { authorization: "Bearer s3cret" } }) as never);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ success: true });
   });
 });
 

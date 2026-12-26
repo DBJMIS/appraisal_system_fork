@@ -103,6 +103,8 @@ interface AppraisalTabsProps {
   returnNotice?: WorkplanReturnNotice | null;
   /** WORKPLAN_SUBMIT_APPROVAL_ENABLED: the submitter may record their agreement when submitting the plan. */
   submitApprovalEnabled?: boolean;
+  /** Graph evidence collection. Off unless EVIDENCE_COLLECTION_ENABLED is true. */
+  evidenceCollectionEnabled?: boolean;
   /** Why the Final Review cannot start yet (lib/midyear-lifecycle.ts midyearSelfAssessmentBlocker), or null. */
   startFinalReviewBlocker?: string | null;
 }
@@ -261,6 +263,7 @@ export function AppraisalTabs({
   returnNotice = null,
   submitApprovalEnabled = false,
   startFinalReviewBlocker = null,
+  evidenceCollectionEnabled = false,
 }: AppraisalTabsProps) {
   const [activeTab, setActiveTab] = useState<TabValue>("workplan");
   const [summaryRefreshKey, setSummaryRefreshKey] = useState(0);
@@ -565,7 +568,7 @@ export function AppraisalTabs({
       case "workplan":
         return (
           <>
-            {!readOnly && status === "SELF_ASSESSMENT" && appraisal.cycleStartDate && appraisal.cycleEndDate && (
+            {evidenceCollectionEnabled && !readOnly && status === "SELF_ASSESSMENT" && appraisal.cycleStartDate && appraisal.cycleEndDate && (
               <EvidenceBuilder
                 appraisalId={appraisal.id}
                 employeeId={appraisal.employee_id}

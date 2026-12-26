@@ -11,14 +11,17 @@ vi.mock("@supabase/supabase-js", () => ({ createClient: mocks.createClient }));
 
 import { getCurrentUser } from "@/lib/auth";
 
-function fakeAppUsersClient(row: Record<string, unknown> | null) {
+function fakeAppUsersClient(row: Record<string, unknown> | null, employee: Record<string, unknown> | null = { employee_id: "hr-emp", is_active: true }) {
   return {
-    from: () => ({
+    from: (table: string) => ({
       select: () => ({
         ilike: () => ({
           eq: () => ({
-            maybeSingle: async () => ({ data: row, error: null }),
+            maybeSingle: async () => ({ data: table === "app_users" ? row : null, error: null }),
           }),
+        }),
+        eq: () => ({
+          maybeSingle: async () => ({ data: table === "employees" ? employee : null, error: null }),
         }),
       }),
     }),
@@ -79,10 +82,64 @@ describe("getCurrentUser for a deactivated HR/admin user with a live session", (
         app_users: [
           { id: "hr-1", email: "hr@dbj.test", display_name: "HR", role: "admin", roles: ["hr", "admin"], employee_id: "hr-emp", division_id: null, is_active: false },
         ],
+        employees: [{ employee_id: "hr-emp", is_active: true }],
       })
     );
     const user = await getCurrentUser();
     expect(user).toMatchObject({ id: "hr-emp", roles: ["employee"], source: "employees" });
+  });
+
+  it("denies an existing employee session when the local employee is inactive", async () => {
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "service-role-key");
+    mocks.getServerSession.mockResolvedValue({
+      user: { email: "emp@dbj.test", name: "Employee", employee_id: "emp-1", roles: ["employee"] },
+    });
+    const { FakeSupabase } = await import("../helpers/fake-supabase");
+    mocks.createClient.mockReturnValue(
+      new FakeSupabase({
+        app_users: [],
+        employees: [{ employee_id: "emp-1", is_active: false }],
+      })
+    );
+    expect(await getCurrentUser()).toBeNull();
+  });
+
+  it("keeps a technical administrator who has no employee record", async () => {
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "service-role-key");
+    mocks.getServerSession.mockResolvedValue({
+      user: { email: "admin@dbj.test", name: "Admin", employee_id: null },
+    });
+    mocks.createClient.mockReturnValue(
+      fakeAppUsersClient({
+        id: "admin-1",
+        email: "admin@dbj.test",
+        display_name: "Admin",
+        role: null,
+        roles: ["admin"],
+        employee_id: null,
+        division_id: null,
+      })
+    );
+    const user = await getCurrentUser();
+    expect(user).toMatchObject({ id: "admin-1", roles: ["admin"], employee_id: null, source: "app_users" });
+  });
+
+  it("removes employee and HR access from an inactive linked administrator and keeps the admin role", async () => {
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "service-role-key");
+    mocks.getServerSession.mockResolvedValue({
+      user: { email: "admin@dbj.test", name: "Admin", employee_id: "admin-emp" },
+    });
+    const { FakeSupabase } = await import("../helpers/fake-supabase");
+    mocks.createClient.mockReturnValue(
+      new FakeSupabase({
+        app_users: [
+          { id: "admin-1", email: "admin@dbj.test", display_name: "Admin", role: null, roles: ["admin", "hr"], employee_id: "admin-emp", division_id: null, is_active: true },
+        ],
+        employees: [{ employee_id: "admin-emp", is_active: false }],
+      })
+    );
+    const user = await getCurrentUser();
+    expect(user).toMatchObject({ id: "admin-1", roles: ["admin"], employee_id: null });
   });
 });
 

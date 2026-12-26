@@ -132,6 +132,7 @@ const navItems: NavItem[] = [
   { href: "/history", label: "Performance History", icon: <ClipboardCheckIcon />, section: "main", exactMatch: true },
   { href: "/department", label: "Department overview", icon: <UsersIcon />, section: "department" },
   { href: "/hr/operations", label: "HR operations", icon: <GridIcon />, section: "hr", accent: "amber" },
+  { href: "/hr/review", label: "HR review", icon: <ClipboardCheckIcon />, section: "hr", accent: "coral" },
   {
     href: "/admin/appraisals",
     label: "All Appraisals",

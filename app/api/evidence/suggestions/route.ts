@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getCurrentUser } from "@/lib/auth";
 import { canAccessEvidenceForEmployee } from "@/lib/evidence-auth";
+import { evidenceCollectionDisabledResponse, isEvidenceCollectionEnabled } from "@/lib/evidence-collection";
 
 function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -12,6 +13,7 @@ function getSupabaseAdmin() {
 
 export async function GET(req: NextRequest) {
   try {
+    if (!isEvidenceCollectionEnabled()) return evidenceCollectionDisabledResponse();
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 

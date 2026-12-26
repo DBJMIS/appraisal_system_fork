@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { loadAppraisalForAction } from "@/lib/appraisal-access";
 import { isFormalReviewMode } from "@/lib/midyear-config";
 import { MIDYEAR_APPRAISAL_STATUS, MIDYEAR_LOCKED_MESSAGE } from "@/lib/midyear-lifecycle";
+import { CHECKIN_FINAL_RECORD_MESSAGE, checkInWriteBlockedByAppraisal } from "@/lib/checkin-record-lock";
 
 function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -29,6 +30,9 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
     const loaded = await loadAppraisalForAction(supabase, user, appraisalId, "view");
     if (!loaded.ok) return loaded.response;
     const appraisal = loaded.appraisal;
+    if (checkInWriteBlockedByAppraisal((appraisal as { status?: string }).status)) {
+      return NextResponse.json({ error: CHECKIN_FINAL_RECORD_MESSAGE }, { status: 409 });
+    }
     const isEmployee = loaded.relation.isEmployee || loaded.relation.testBypass;
 
     const { data: checkIn, error: ciErr } = await supabase

@@ -15,6 +15,7 @@ import { midyearConfigFromRow, type MidyearConfig, type MidyearCycleFields } fro
 import { pickCurrentFormalReview, type FormalReviewLike } from "@/lib/midyear-display";
 import { loadWorkplanReturnNotice } from "@/lib/workplan-return-notice";
 import { isWorkplanSubmitApprovalEnabled } from "@/lib/workplan-approval";
+import { isEvidenceCollectionEnabled } from "@/lib/evidence-collection";
 import { midyearSelfAssessmentBlocker } from "@/lib/midyear-lifecycle";
 import { AGREEMENT_VIEW_COLUMNS } from "@/lib/signoff-agreements";
 
@@ -365,6 +366,7 @@ export default async function AppraisalDetailPage({
         permissions={permissions}
         returnNotice={returnNotice}
         submitApprovalEnabled={isWorkplanSubmitApprovalEnabled()}
+        evidenceCollectionEnabled={isEvidenceCollectionEnabled()}
         startFinalReviewBlocker={startFinalReviewBlocker}
       />
       </div>

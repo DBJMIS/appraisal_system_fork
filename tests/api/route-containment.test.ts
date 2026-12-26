@@ -142,23 +142,13 @@ describe.each([
 });
 
 describe("PATCH /api/hr/recommendations", () => {
-  function fakeSupabase(existing: boolean) {
-    const insert = vi.fn(async () => ({ error: null }));
-    const update = vi.fn((_payload: Record<string, unknown>) => ({
-      eq: async () => ({ error: null }),
-    }));
-    const client = {
-      from: vi.fn(() => ({
-        select: () => ({
-          eq: () => ({
-            maybeSingle: async () => ({ data: existing ? { appraisal_id: "a-1" } : null }),
-          }),
-        }),
-        insert,
-        update,
-      })),
-    };
-    return { client, insert, update };
+  function fakeSupabase(existing: boolean, status = "HR_REVIEW", employeeId = "emp-9") {
+    const db = new FakeSupabase({
+      appraisals: [{ id: "a-1", employee_id: employeeId, status }],
+      appraisal_recommendations: existing ? [{ appraisal_id: "a-1", hr_final_decision: null }] : [],
+      appraisal_audit: [],
+    });
+    return { client: db, insert: db, update: db, db };
   }
 
   const call = () =>
@@ -183,16 +173,24 @@ describe("PATCH /api/hr/recommendations", () => {
     expect(mocks.createClient).not.toHaveBeenCalled();
   });
 
-  it.each(ALLOWED)("allows %s to update an existing decision", async (key) => {
-    asUser(key);
+  it("allows HR to update an existing decision and writes an audit row", async () => {
+    asUser("hr");
     const fake = fakeSupabase(true);
     mocks.createClient.mockReturnValue(fake.client);
     const res = await call();
     expect(res.status).toBe(200);
     expect(mocks.createClient).toHaveBeenCalledWith("https://example.supabase.co", "service-role-key");
-    expect(fake.update).toHaveBeenCalledWith(
-      expect.objectContaining({ hr_final_decision: "Promote", hr_decided_by: USERS[key]!.id })
-    );
+    expect(fake.db.tables.appraisal_recommendations[0]).toMatchObject({ hr_final_decision: "Promote", hr_decided_by: "hr-1" });
+    expect(fake.db.tables.appraisal_audit).toEqual([
+      expect.objectContaining({ appraisal_id: "a-1", action_type: "hr_final_decision_saved", actor_id: "hr-1" }),
+    ]);
+  });
+
+  it("refuses an administrator who does not have the HR role", async () => {
+    asUser("admin");
+    const res = await call();
+    expect(res.status).toBe(403);
+    expect(mocks.createClient).not.toHaveBeenCalled();
   });
 
   it("allows HR to insert a new decision", async () => {
@@ -201,9 +199,27 @@ describe("PATCH /api/hr/recommendations", () => {
     mocks.createClient.mockReturnValue(fake.client);
     const res = await call();
     expect(res.status).toBe(200);
-    expect(fake.insert).toHaveBeenCalledWith(
-      expect.objectContaining({ appraisal_id: "a-1", hr_final_decision: "Promote", hr_decided_by: "hr-1" })
-    );
+    expect(fake.db.tables.appraisal_recommendations).toEqual([
+      expect.objectContaining({ appraisal_id: "a-1", hr_final_decision: "Promote", hr_decided_by: "hr-1" }),
+    ]);
+  });
+
+  it.each(["COMPLETE", "CANCELLED", "MANAGER_REVIEW"])("refuses a write when the appraisal is %s", async (status) => {
+    asUser("hr");
+    const fake = fakeSupabase(true, status);
+    mocks.createClient.mockReturnValue(fake.client);
+    const res = await call();
+    expect(res.status).toBe(409);
+    expect(fake.db.tables.appraisal_recommendations[0].hr_final_decision).toBeNull();
+    expect(fake.db.tables.appraisal_audit).toEqual([]);
+  });
+
+  it("refuses HR on their own appraisal", async () => {
+    asUser("hr");
+    const fake = fakeSupabase(true, "HR_REVIEW", "hr-emp");
+    mocks.createClient.mockReturnValue(fake.client);
+    expect((await call()).status).toBe(403);
+    expect(fake.db.tables.appraisal_audit).toEqual([]);
   });
 
   it("fails closed instead of using the anon key when the service-role key is missing", async () => {

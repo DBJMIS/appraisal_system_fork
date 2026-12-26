@@ -175,8 +175,7 @@ export function HRReviewPanel({ rows, filterOptions }: HRReviewPanelProps) {
         <CardContent>
           {rows.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              No appraisals match the current filters or no appraisals are ready
-              for HR review (manager_completed or later).
+              No appraisals match the current filters or no appraisals are in HR Review.
             </p>
           ) : (
             <div className="overflow-x-auto">
@@ -192,7 +191,9 @@ export function HRReviewPanel({ rows, filterOptions }: HRReviewPanelProps) {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {rows.map((row) => (
+                  {rows.map((row) => {
+                    const editable = row.status === "HR_REVIEW";
+                    return (
                     <TableRow key={row.appraisalId}>
                       <TableCell className="font-medium">
                         {row.employeeName}
@@ -226,46 +227,55 @@ export function HRReviewPanel({ rows, filterOptions }: HRReviewPanelProps) {
                         )}
                       </TableCell>
                       <TableCell>
-                        <Input
-                          className="min-w-[180px]"
-                          value={
-                            localDecisions[row.appraisalId] ??
-                            row.hrFinalDecision ??
-                            ""
-                          }
-                          onChange={(e) =>
-                            setDecision(row.appraisalId, e.target.value)
-                          }
-                          placeholder="HR final decision…"
-                        />
+                        {editable ? (
+                          <Input
+                            className="min-w-[180px]"
+                            value={
+                              localDecisions[row.appraisalId] ??
+                              row.hrFinalDecision ??
+                              ""
+                            }
+                            onChange={(e) =>
+                              setDecision(row.appraisalId, e.target.value)
+                            }
+                            placeholder="HR final decision…"
+                          />
+                        ) : (
+                          <span className="text-sm">{row.hrFinalDecision ?? "—"}</span>
+                        )}
                       </TableCell>
                       <TableCell>
-                        <div className="flex items-center gap-1">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => confirmSystem(row)}
-                            title="Use system recommendation"
-                          >
-                            <Check className="h-4 w-4 mr-1" />
-                            Confirm system
-                          </Button>
-                          <Button
-                            size="sm"
-                            onClick={() => saveDecision(row.appraisalId)}
-                            disabled={savingId === row.appraisalId}
-                          >
-                            {savingId === row.appraisalId ? (
-                              <Loader2 className="h-4 w-4 animate-spin" />
-                            ) : (
-                              <Save className="h-4 w-4 mr-1" />
-                            )}
-                            Save
-                          </Button>
-                        </div>
+                        {editable ? (
+                          <div className="flex items-center gap-1">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => confirmSystem(row)}
+                              title="Use system recommendation"
+                            >
+                              <Check className="h-4 w-4 mr-1" />
+                              Confirm system
+                            </Button>
+                            <Button
+                              size="sm"
+                              onClick={() => saveDecision(row.appraisalId)}
+                              disabled={savingId === row.appraisalId}
+                            >
+                              {savingId === row.appraisalId ? (
+                                <Loader2 className="h-4 w-4 animate-spin" />
+                              ) : (
+                                <Save className="h-4 w-4 mr-1" />
+                              )}
+                              Save
+                            </Button>
+                          </div>
+                        ) : (
+                          <span className="text-sm text-muted-foreground">Record closed</span>
+                        )}
                       </TableCell>
                     </TableRow>
-                  ))}
+                    );
+                  })}
                 </TableBody>
               </Table>
             </div>

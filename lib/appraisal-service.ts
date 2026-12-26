@@ -80,16 +80,23 @@ export async function createCycle(
 }
 
 /** Open a cycle: set status to open, then generate appraisals (annual only). */
-export async function openCycle(cycleId: string): Promise<{
+export async function openCycle(
+  cycleId: string,
+  opts: { acknowledgeWarnings?: boolean } = {}
+): Promise<{
   status: string;
   appraisalsCreated: number;
   cycleName: string;
   createdWithoutSupervisor: string[];
+  warnings: string[];
 }> {
   const supabase = getSupabaseAdmin();
   const readiness = await loadCycleReadiness(supabase, cycleId);
   if (!readiness) throw new CycleOpenRefused("Cycle not found");
   if (!readiness.ready) throw new CycleOpenRefused(readiness.blockers.join(" "));
+  if (readiness.warnings.length > 0 && opts.acknowledgeWarnings !== true) {
+    throw new CycleOpenRefused(`Confirm the cycle warnings before opening. ${readiness.warnings.join(" ")}`);
+  }
   const { error: updateErr } = await supabase
     .from("appraisal_cycles")
     .update({ status: "open" })
@@ -102,6 +109,7 @@ export async function openCycle(cycleId: string): Promise<{
     appraisalsCreated: result.appraisalsCreated,
     cycleName: result.cycleName,
     createdWithoutSupervisor: result.createdWithoutSupervisor,
+    warnings: readiness.warnings,
   };
 }
 

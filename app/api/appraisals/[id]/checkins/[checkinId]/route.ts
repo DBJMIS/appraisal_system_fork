@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getCurrentUser } from "@/lib/auth";
 import { allowAppraisalTestBypass } from "@/lib/appraisal-test-bypass";
+import { CHECKIN_FINAL_RECORD_MESSAGE, checkInWriteBlockedByAppraisal } from "@/lib/checkin-record-lock";
 import { loadAppraisalForAction, type AccessUser, type AppraisalRelation } from "@/lib/appraisal-access";
 import { isFormalReviewMode } from "@/lib/midyear-config";
 import { parseWorkplanDateForDb } from "@/lib/workplan-excel-parse";
@@ -209,6 +210,9 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
     const result = await ensureAccessAndCheckIn(supabase, appraisalId, checkinId, user);
     if (result.error) return result.error;
     const { appraisal, checkIn, actor } = result;
+    if (checkInWriteBlockedByAppraisal((appraisal as { status?: string }).status)) {
+      return NextResponse.json({ error: CHECKIN_FINAL_RECORD_MESSAGE }, { status: 409 });
+    }
 
     const now = new Date().toISOString();
     const status = checkIn.status as string;
@@ -251,6 +255,16 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
     };
     const audit = (auditAction: MidyearAuditAction, detail: Record<string, unknown>) =>
       recordMidyearAudit(supabase, { appraisalId, actorId: user.id ?? null, action: auditAction, checkIn: formalRef, detail });
+    const auditInformal = async (actionType: string) => {
+      if (isFormal) return;
+      await supabase.from("appraisal_audit").insert({
+        appraisal_id: appraisalId,
+        action_type: actionType,
+        actor_id: user.id ?? null,
+        summary: "Updated an informal check-in",
+        detail: { check_in_id: checkinId, appraisal_status: (appraisal as { status?: string }).status ?? null },
+      });
+    };
     /** 422 response when a scored formal review is incomplete for the stage, else null. */
     const completenessBlock = async (stage: MidyearStage) => {
       if (!isFormal) return null;
@@ -346,6 +360,7 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
       } catch {
         // notification is non-blocking
       }
+      await auditInformal("check_in_submitted");
       return NextResponse.json({ success: true });
     }
 
@@ -376,6 +391,7 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
       }
       const compErr = await applyCompetencyUpdates(supabase, checkinId, mid.writes.competencyUpdates, now);
       if (compErr) return NextResponse.json({ error: compErr }, { status: 500 });
+      await auditInformal("check_in_draft_saved");
       return NextResponse.json({ success: true });
     }
 
@@ -411,6 +427,7 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
           updated_at: now,
         })
         .eq("id", checkinId);
+      await auditInformal("check_in_manager_responded");
       return NextResponse.json({ success: true });
     }
 
@@ -477,6 +494,7 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
       } catch {
         // notification is non-blocking
       }
+      await auditInformal("check_in_manager_reviewed");
       return NextResponse.json({ success: true });
     }
 
@@ -498,6 +516,7 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
         .update({ status: "CANCELLED", updated_at: now })
         .eq("id", checkinId);
       if (isFormal) await audit("midyear_cancelled", { from_status: status, to_status: "CANCELLED" });
+      else await auditInformal("check_in_cancelled");
       return NextResponse.json({ success: true });
     }
 

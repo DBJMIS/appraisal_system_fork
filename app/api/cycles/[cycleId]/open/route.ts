@@ -3,7 +3,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { CycleOpenRefused, openCycle } from "@/lib/appraisal-service";
 
 export async function POST(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: Promise<{ cycleId: string }> }
 ) {
   try {
@@ -30,7 +30,8 @@ export async function POST(
       );
     }
 
-    const result = await openCycle(cycleId);
+    const body = (await request.json().catch(() => ({}))) as { acknowledgeWarnings?: unknown };
+    const result = await openCycle(cycleId, { acknowledgeWarnings: body.acknowledgeWarnings === true });
 
     return NextResponse.json({
       data: result,

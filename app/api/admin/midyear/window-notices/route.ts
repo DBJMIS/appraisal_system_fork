@@ -13,6 +13,29 @@ function hasHrOrAdminRole(roles: string[] | undefined): boolean {
   });
 }
 
+async function runNotices(cycleId: string | null) {
+  try {
+    const summary = await sendMidyearWindowNotices(createClient(), {
+      today: reminderToday(new Date()),
+      cycleId,
+    });
+    return NextResponse.json({ success: true, ...summary });
+  } catch (err) {
+    console.error("[midyear window-notices] failed:", err);
+    return NextResponse.json({ error: "Failed to send Mid-Year window notices" }, { status: 500 });
+  }
+}
+
+/**
+ * GET /api/admin/midyear/window-notices
+ * Scheduler entry. Requires CRON_SECRET. Not listed in vercel.json; activation is a deployment step.
+ * A missed run is safe to retry: each supervisor is notified once per appraisal while the window is open.
+ */
+export async function GET(req: NextRequest) {
+  if (cronAuth(req) !== "valid") return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  return runNotices(null);
+}
+
 /**
  * POST /api/admin/midyear/window-notices
  * Sends "Mid-Year Review is now open" notices to managers (HR/Admin, or cron with x-cron-secret).
@@ -31,15 +54,5 @@ export async function POST(req: NextRequest) {
 
   const body = (await req.json().catch(() => ({}))) as { cycle_id?: unknown };
   const cycleId = typeof body.cycle_id === "string" && body.cycle_id.trim() ? body.cycle_id.trim() : null;
-
-  try {
-    const summary = await sendMidyearWindowNotices(createClient(), {
-      today: reminderToday(new Date()),
-      cycleId,
-    });
-    return NextResponse.json({ success: true, ...summary });
-  } catch (err) {
-    console.error("[midyear window-notices] failed:", err);
-    return NextResponse.json({ error: "Failed to send Mid-Year window notices" }, { status: 500 });
-  }
+  return runNotices(cycleId);
 }

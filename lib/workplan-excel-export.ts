@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 import * as XLSX from "xlsx";
+import { readSpreadsheet } from "@/lib/spreadsheet-guard";
 
 /** Official DBJ template: first data row (0-based). */
 const DBJ_DATA_START_ROW = 7;
@@ -239,7 +240,7 @@ export function fillDbjWorkplanTemplate(
 
 function loadTemplateSheet(): XLSX.WorkSheet | null {
   if (!fs.existsSync(DBJ_TEMPLATE_PATH)) return null;
-  const wb = XLSX.read(fs.readFileSync(DBJ_TEMPLATE_PATH), { cellStyles: true });
+  const wb = readSpreadsheet(fs.readFileSync(DBJ_TEMPLATE_PATH), { type: "buffer", cellStyles: true });
   const name = wb.SheetNames.includes("Workplan") ? "Workplan" : wb.SheetNames[0];
   if (!name) return null;
   const sheet = JSON.parse(JSON.stringify(wb.Sheets[name])) as XLSX.WorkSheet;

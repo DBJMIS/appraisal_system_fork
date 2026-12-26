@@ -2,8 +2,8 @@ import { createClient } from "@supabase/supabase-js";
 import { loadScoreStandings } from "@/lib/official-scores";
 
 /**
- * Data for HR Review Panel: appraisals ready for HR (manager_completed or later)
- * with scores and recommendations. Supports filters by cycle, division, department.
+ * Data for HR Review Panel: appraisals in HR Review, plus completed records shown read-only.
+ * Scores come from stored official standings. Supports filters by cycle, division, department.
  */
 
 function getSupabase() {
@@ -51,12 +51,7 @@ export async function getHRReviewList(
     .select(
       "id, employee_id, cycle_id, division_id, status"
     )
-    .in("status", [
-      "manager_completed",
-      "employee_acknowledged",
-      "hr_in_review",
-      "closed",
-    ]);
+    .in("status", ["HR_REVIEW", "COMPLETE"]);
 
   if (filters.cycleId) {
     query = query.eq("cycle_id", filters.cycleId);

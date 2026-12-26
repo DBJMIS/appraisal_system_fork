@@ -1,4 +1,5 @@
 import * as XLSX from "xlsx";
+import { readSpreadsheet } from "@/lib/spreadsheet-guard";
 
 export interface CorporateObjectiveRow {
   achieveit_id: string;
@@ -37,7 +38,7 @@ function parentOrder(order: string): string {
 }
 
 export function parseAchieveItExcel(buffer: ArrayBuffer): ParseResult {
-  const wb = XLSX.read(buffer, { type: "array", cellDates: true });
+  const wb = readSpreadsheet(buffer, { type: "array", cellDates: true });
   const ws = wb.Sheets[wb.SheetNames[0]];
   const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: null }) as (string | null)[][];
 
