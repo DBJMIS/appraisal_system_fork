@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Appraisal workplan</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>
+body{margin:0}
+a{color:#16181d}a:hover{color:#000}
+.nv:hover{background:#1c1e22!important;color:#fff!important}
+.btn:hover{background:#f1f2f4!important}
+.pri:hover:not(:disabled){background:#2b2e34!important}
+.del:hover{background:#fdeceb!important;color:#a92a22!important}
+:focus-visible{outline:2px solid #2f6fd6;outline-offset:2px}
+.f{box-sizing:border-box;width:100%;border:1px solid #8c929d;border-radius:8px;background:#fff;color:#16181d;font:inherit;padding:9px 11px}
+textarea.f{display:block;min-height:62px;resize:vertical;field-sizing:content}
+.f::placeholder{color:#5c636e}
+.f.bad{border-color:#a86400;background:#fffaf0}
+.t{border-collapse:separate;border-spacing:0;overflow:clip}
+.t tbody tr:last-child td{border-bottom:0!important}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 100vh; background: #f7f8f9; color: #16181d; font-family: Inter, system-ui, sans-serif; font-size: 14px; line-height: 1.45">
+<div style="flex: 1 0 232px; background: #0d0e10"><dc-import name="Sidebar" active="My Appraisals" hint-size="100%,560px"></dc-import></div>
+<div style="flex: 999 1 640px; min-width: 0; display: flex; flex-direction: column">
+<header style="display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 60px; padding: 0 32px; background: #ffffff; border-bottom: 1px solid #e3e5e8">
+<nav aria-label="Breadcrumb" style="display: flex; gap: 8px; color: #5c636e"><a href="Main.dc.html" style="color: #5c636e; text-decoration: none">My Appraisals</a><span aria-hidden="true">/</span><span aria-current="page" style="color: #16181d; font-weight: 500">Delano Walters</span></nav>
+<div style="display: flex; align-items: center; gap: 4px">
+<button class="btn" aria-label="Notifications" style="width: 44px; height: 44px; border: 0; border-radius: 8px; background: transparent; color: #5c636e; cursor: pointer"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9a6 6 0 1 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20h4"></path></svg></button>
+<button class="btn" aria-label="Help" style="width: 44px; height: 44px; border: 0; border-radius: 8px; background: transparent; color: #5c636e; cursor: pointer"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.7M12 17h.01"></path></svg></button>
+<button class="btn" style="display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 8px; margin-left: 4px; border: 0; border-radius: 8px; background: transparent; font: inherit; color: inherit; text-align: left; cursor: pointer"><span aria-hidden="true" style="width: 32px; height: 32px; border-radius: 50%; background: #e9ebee; color: #3a4049; font-size: 12px; font-weight: 600; display: grid; place-items: center">DW</span><span style="line-height: 1.25"><span style="display: block; font-weight: 500">Delano Walters</span><span style="font-size: 12px; color: #5c636e">Admin</span></span></button>
+</div>
+</header>
+
+<div style="padding: 32px 32px 0; background: #ffffff; border-bottom: 1px solid #e3e5e8">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px"><h1 style="margin: 0; font-size: 28px; line-height: 1.2; font-weight: 600; letter-spacing: -0.02em">Delano Walters</h1><span style="display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 10px; border-radius: 6px; background: #eceef1; color: #3a4049; font-size: 13px; font-weight: 500"><span aria-hidden="true" style="width: 7px; height: 7px; border-radius: 50%; background: #69717d"></span>Draft</span></div>
+<p style="margin: 6px 0 0; color: #5c636e">FY 2026/27 Annual Review, 1 Apr 2026 – 31 Mar 2027</p>
+
+<div style="overflow-x: auto; margin-top: 28px">
+<ol aria-label="Appraisal progress" style="list-style: none; margin: 0; padding: 0; min-width: 780px; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; font-size: 13px; color: #5c636e">
+<li aria-current="step" style="padding-top: 10px; border-top: 4px solid #16181d; color: #16181d; font-weight: 600">Draft</li>
+<li style="padding-top: 10px; border-top: 4px solid #dfe2e6">Approval</li>
+<li style="padding-top: 10px; border-top: 4px solid #dfe2e6">In progress<div style="margin-top: 1px; font-size: 12px">Mid-Year: not started</div></li>
+<li style="padding-top: 10px; border-top: 4px solid #dfe2e6">Self assessment</li>
+<li style="padding-top: 10px; border-top: 4px solid #dfe2e6">Manager review</li>
+<li style="padding-top: 10px; border-top: 4px solid #dfe2e6">Sign-off</li>
+<li style="padding-top: 10px; border-top: 4px solid #dfe2e6">HR review</li>
+<li style="padding-top: 10px; border-top: 4px solid #dfe2e6">Complete</li>
+</ol>
+</div>
+
+<nav aria-label="Appraisal sections" style="display: flex; gap: 28px; margin-top: 20px; overflow-x: auto; white-space: nowrap; font-weight: 500">
+<a href="#" aria-current="page" style="padding: 12px 0; border-bottom: 2px solid #16181d; text-decoration: none">Workplan</a>
+<a href="#" style="padding: 12px 0; color: #5c636e; text-decoration: none">Core Competencies</a>
+<a href="#" style="padding: 12px 0; color: #5c636e; text-decoration: none">Technical</a>
+<a href="#" style="padding: 12px 0; color: #5c636e; text-decoration: none">Productivity</a>
+<a href="#" style="padding: 12px 0; color: #5c636e; text-decoration: none">Leadership</a>
+<a href="#" style="padding: 12px 0; color: #5c636e; text-decoration: none">Summary</a>
+<a href="#" style="padding: 12px 0; color: #5c636e; text-decoration: none">Audit Trail</a>
+</nav>
+</div>
+
+<main style="flex: 1; padding: 28px 32px 32px; display: flex; flex-direction: column; gap: 28px">
+<div style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px">
+<div><h2 style="margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -0.01em">Workplan objectives</h2><p style="margin: 4px 0 0; color: #5c636e">Define objectives, tasks and expected outputs. Total weight must equal 100%.</p></div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<button class="btn" style="height: 44px; padding: 0 14px; border: 0; border-radius: 8px; background: transparent; color: #16181d; font: inherit; font-weight: 500; cursor: pointer">Import from Excel</button>
+<button class="btn" style="height: 44px; padding: 0 14px; border: 0; border-radius: 8px; background: transparent; color: #16181d; font: inherit; font-weight: 500; cursor: pointer">Download Excel</button>
+<button class="btn" style="display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 16px; border: 1px solid #cfd3d9; border-radius: 8px; background: #ffffff; color: #16181d; font: inherit; font-weight: 500; cursor: pointer"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg>Add objective</button>
+</div>
+</div>
+
+<sc-for list="{{ groups }}" as="g" hint-placeholder-count="2">
+<section style="background: #ffffff; border: 1px solid #e3e5e8; border-radius: 12px; overflow: hidden">
+<div style="display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 32px; padding: 18px 20px 16px; border-bottom: 1px solid #e3e5e8">
+<div><h3 style="margin: 0; font-size: 15px; font-weight: 600">{{ g.divisional }}</h3><p style="margin: 3px 0 0; font-size: 13px; color: #5c636e">Supports {{ g.corporate }}</p></div>
+<span style="font-size: 13px; color: #5c636e; font-variant-numeric: tabular-nums">Weight {{ g.weight }}%</span>
+</div>
+<div style="overflow-x: auto">
+<table class="t" style="width: 100%; min-width: 960px; text-align: left">
+<thead><tr>
+<th scope="col" style="width: 24%; padding: 11px 8px 9px 20px; font-size: 13px; font-weight: 500; color: #5c636e">Major task</th>
+<th scope="col" style="width: 24%; padding: 11px 8px 9px; font-size: 13px; font-weight: 500; color: #5c636e">Key output</th>
+<th scope="col" style="width: 25%; padding: 11px 8px 9px; font-size: 13px; font-weight: 500; color: #5c636e">Performance standard</th>
+<th scope="col" style="width: 10%; padding: 11px 8px 9px; font-size: 13px; font-weight: 500; color: #5c636e">Target</th>
+<th scope="col" style="width: 8%; padding: 11px 8px 9px; font-size: 13px; font-weight: 500; color: #5c636e">Weight</th>
+<th scope="col" style="width: 9%; padding: 11px 20px 9px 8px; font-size: 13px; font-weight: 500; color: #5c636e; text-align: right">Actions</th>
+</tr></thead>
+<tbody>
+<sc-for list="{{ g.rows }}" as="r" hint-placeholder-count="3">
+<tr>
+<td style="padding: 6px 8px 14px 20px; border-bottom: 1px solid #eceef1; vertical-align: top"><textarea class="f" rows="2" aria-label="Major task">{{ r.task }}</textarea></td>
+<td style="padding: 6px 8px 14px; border-bottom: 1px solid #eceef1; vertical-align: top"><textarea id="{{ r.outId }}" class="{{ r.outClass }}" rows="2" aria-label="Key output" value="{{ r.output }}" onChange="{{ r.setOutput }}"></textarea><sc-if value="{{ r.missing }}" hint-placeholder-val="{{ false }}"><div style="margin-top: 6px; font-size: 13px; font-weight: 500; color: #865000">Add a key output</div></sc-if></td>
+<td style="padding: 6px 8px 14px; border-bottom: 1px solid #eceef1; vertical-align: top"><textarea class="f" rows="2" aria-label="Performance standard">{{ r.standard }}</textarea></td>
+<td style="padding: 6px 8px 14px; border-bottom: 1px solid #eceef1; vertical-align: top"><div style="display: flex; align-items: center; gap: 2px"><input class="f" inputmode="decimal" aria-label="Target" value="{{ r.target }}" onChange="{{ r.setTarget }}" style="height: 44px; min-width: 52px; font-variant-numeric: tabular-nums"><button class="btn" aria-label="Change target type, currently percent" style="flex: none; height: 44px; padding: 0 7px; border: 0; border-radius: 8px; background: transparent; font: inherit; color: #3a4049; cursor: pointer; display: inline-flex; align-items: center; gap: 3px">%<svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"></path></svg></button></div></td>
+<td style="padding: 6px 8px 14px; border-bottom: 1px solid #eceef1; vertical-align: top"><input class="f" inputmode="decimal" aria-label="Weight, percent" value="{{ r.weight }}" onChange="{{ r.setWeight }}" style="height: 44px; min-width: 56px; font-variant-numeric: tabular-nums"></td>
+<td style="padding: 6px 12px 14px 0; border-bottom: 1px solid #eceef1; vertical-align: top"><div style="display: flex; justify-content: flex-end"><button class="btn" aria-label="Duplicate objective" style="width: 44px; height: 44px; border: 0; border-radius: 8px; background: transparent; color: #5c636e; cursor: pointer"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9h11v11H9zM5 15H4V4h11v1"></path></svg></button><button class="del" aria-label="Delete objective" style="width: 44px; height: 44px; border: 0; border-radius: 8px; background: transparent; color: #5c636e; cursor: pointer"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"></path></svg></button></div></td>
+</tr>
+</sc-for>
+</tbody>
+</table>
+</div>
+</section>
+</sc-for>
+</main>
+
+<div style="position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 32px; padding: 14px 32px; background: #ffffff; border-top: 1px solid #d5d9de">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px 32px" aria-live="polite">
+<div style="width: 220px"><div style="display: flex; justify-content: space-between; margin-bottom: 6px; font-size: 13px; font-variant-numeric: tabular-nums"><span style="font-weight: 500">Total weight</span><span>{{ total }}% of 100%</span></div><div aria-hidden="true" style="height: 6px; border-radius: 3px; background: #dfe2e6; overflow: hidden"><div style="height: 6px; border-radius: 3px; width: {{ bar }}; background: {{ barColor }}"></div></div></div>
+<sc-if value="{{ hasMissing }}" hint-placeholder-val="{{ true }}"><a href="#needs-output" style="display: inline-flex; align-items: center; min-height: 44px; font-weight: 500; color: #865000; text-underline-offset: 3px">{{ missingLabel }}</a></sc-if>
+<sc-if value="{{ allFilled }}" hint-placeholder-val="{{ false }}"><span style="font-weight: 500; color: #146c43">All objectives complete</span></sc-if>
+</div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px">
+<button class="btn" style="height: 44px; padding: 0 18px; border: 1px solid #cfd3d9; border-radius: 8px; background: #ffffff; color: #16181d; font: inherit; font-weight: 500; cursor: pointer">Save workplan</button>
+<button class="pri" disabled="{{ blocked }}" style="height: 44px; padding: 0 18px; border: 0; border-radius: 8px; background: {{ subBg }}; color: {{ subFg }}; font: inherit; font-weight: 500">Submit for approval</button>
+</div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1240}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { rows: [
+      { g: 0, task: 'Ascertain the MIS’ client satisfaction rate', output: 'Conduct the Help Desk Satisfaction survey/poll', standard: 'Help Desk Satisfaction Rate', target: '90', weight: '3' },
+      { g: 0, task: 'Conduct Customer Satisfaction Survey', output: '', standard: 'MIS customer satisfaction rate', target: '80', weight: '2' },
+      { g: 0, task: 'Improve MIS responses to clients’ queries', output: 'Action Help Desk requests', standard: '% of help desk queries action within agreed timeframes', target: '90', weight: '5' },
+      { g: 1, task: 'Monitor Budget', output: 'Monitor the Department’s budget monthly', standard: 'Maintain monthly budget variance within ±5% for licenses and hardware expenditure.', target: '5', weight: '3' }
+    ] };
+  }
+  set(i, key, v) { this.setState({ rows: this.state.rows.map((r, n) => n === i ? { ...r, [key]: v } : r) }); }
+  renderVals() {
+    const num = (v) => { const n = parseFloat(v); return isNaN(n) ? 0 : n; };
+    const sum = (a) => Math.round(a.reduce((s, r) => s + num(r.weight), 0) * 100) / 100;
+    const rows = this.state.rows.map((r, i) => {
+      const missing = !r.output.trim();
+      return { ...r, missing, outClass: missing ? 'f bad' : 'f', outId: missing ? 'needs-output' : 'output-' + i,
+        setOutput: (e) => this.set(i, 'output', e.target.value),
+        setTarget: (e) => this.set(i, 'target', e.target.value),
+        setWeight: (e) => this.set(i, 'weight', e.target.value) };
+    });
+    const names = [
+      { divisional: 'Improve Client Experience (MIS-CS1)', corporate: 'CS2: Improve DBJ’s beneficiary experience' },
+      { divisional: 'Improve Financial Sustainability (MIS-FS1)', corporate: 'FS2: Improve financial sustainability' }
+    ];
+    const total = sum(rows);
+    const missing = rows.filter((r) => r.missing).length;
+    const blocked = missing > 0 || total !== 100;
+    return {
+      groups: names.map((n, i) => { const rs = rows.filter((r) => r.g === i); return { ...n, rows: rs, weight: sum(rs) }; }),
+      total, bar: Math.min(total, 100) + '%',
+      barColor: total === 100 ? '#1d7f50' : total > 100 ? '#b3362d' : '#16181d',
+      hasMissing: missing > 0, allFilled: missing === 0,
+      missingLabel: missing === 1 ? 'Show 1 incomplete objective' : 'Show ' + missing + ' incomplete objectives',
+      blocked, subBg: blocked ? '#e3e5e8' : '#0d0e10', subFg: blocked ? '#5c636e' : '#ffffff'
+    };
+  }
+}
+</script>
+</body>
+</html>

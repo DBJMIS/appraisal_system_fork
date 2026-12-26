@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>My Appraisals</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>
+body{margin:0}
+a{color:#16181d}a:hover{color:#000}
+.nv:hover{background:#1c1e22!important;color:#fff!important}
+.btn:hover{background:#f1f2f4!important}
+.pri:hover{background:#2b2e34!important;color:#fff!important}
+:focus-visible{outline:2px solid #2f6fd6;outline-offset:2px}
+.t{border-collapse:separate;border-spacing:0;overflow:clip}
+.t tbody tr:last-child td,.t tbody tr:last-child th{border-bottom:0!important}
+.t tbody tr:hover td,.t tbody tr:hover th{background:#fafbfc}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 100vh; background: #f7f8f9; color: #16181d; font-family: Inter, system-ui, sans-serif; font-size: 14px; line-height: 1.45">
+<div style="flex: 1 0 232px; background: #0d0e10"><dc-import name="Sidebar" active="My Appraisals" hint-size="100%,560px"></dc-import></div>
+<div style="flex: 999 1 640px; min-width: 0; display: flex; flex-direction: column">
+<header style="display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 60px; padding: 0 32px; background: #ffffff; border-bottom: 1px solid #e3e5e8">
+<nav aria-label="Breadcrumb" style="display: flex; gap: 8px; color: #5c636e"><a href="#" style="color: #5c636e; text-decoration: none">Home</a><span aria-hidden="true">/</span><span aria-current="page" style="color: #16181d; font-weight: 500">My Appraisals</span></nav>
+<div style="display: flex; align-items: center; gap: 4px">
+<button class="btn" aria-label="Notifications" style="width: 44px; height: 44px; border: 0; border-radius: 8px; background: transparent; color: #5c636e; cursor: pointer"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9a6 6 0 1 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20h4"></path></svg></button>
+<button class="btn" aria-label="Help" style="width: 44px; height: 44px; border: 0; border-radius: 8px; background: transparent; color: #5c636e; cursor: pointer"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.7M12 17h.01"></path></svg></button>
+<button class="btn" style="display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 8px; margin-left: 4px; border: 0; border-radius: 8px; background: transparent; font: inherit; color: inherit; text-align: left; cursor: pointer"><span aria-hidden="true" style="width: 32px; height: 32px; border-radius: 50%; background: #e9ebee; color: #3a4049; font-size: 12px; font-weight: 600; display: grid; place-items: center">DW</span><span style="line-height: 1.25"><span style="display: block; font-weight: 500">Delano Walters</span><span style="font-size: 12px; color: #5c636e">Admin</span></span></button>
+</div>
+</header>
+<main style="box-sizing: border-box; width: 100%; max-width: 1280px; padding: 36px 32px 56px; display: flex; flex-direction: column; gap: 40px">
+<div>
+<h1 style="margin: 0; font-size: 28px; line-height: 1.2; font-weight: 600; letter-spacing: -0.02em">My Appraisals</h1>
+<p style="margin: 6px 0 0; color: #5c636e">View and manage your appraisals and your team's appraisals</p>
+</div>
+
+<section aria-labelledby="own">
+<h2 id="own" style="margin: 0 0 14px; font-size: 18px; font-weight: 600; letter-spacing: -0.01em">Your appraisal</h2>
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 24px; padding: 24px; background: #ffffff; border: 1px solid #e3e5e8; border-radius: 12px">
+<div style="flex: 1 1 300px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px"><span style="font-size: 18px; font-weight: 600">FY 2026/27 Annual Review</span><span style="display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 10px; border-radius: 6px; background: #eceef1; color: #3a4049; font-size: 13px; font-weight: 500"><span aria-hidden="true" style="width: 7px; height: 7px; border-radius: 50%; background: #69717d"></span>Draft</span></div>
+<p style="margin: 6px 0 0; color: #5c636e">1 Apr 2026 – 31 Mar 2027</p>
+</div>
+<div style="flex: 1 1 320px; max-width: 420px">
+<div style="display: flex; justify-content: space-between; margin-bottom: 9px; font-size: 13px"><span style="font-weight: 500">Step 1 of 8: Draft</span><span style="color: #5c636e">Next: Approval</span></div>
+<div aria-hidden="true" style="display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px"><span style="height: 6px; border-radius: 3px; background: #16181d"></span><span style="height: 6px; border-radius: 3px; background: #dfe2e6"></span><span style="height: 6px; border-radius: 3px; background: #dfe2e6"></span><span style="height: 6px; border-radius: 3px; background: #dfe2e6"></span><span style="height: 6px; border-radius: 3px; background: #dfe2e6"></span><span style="height: 6px; border-radius: 3px; background: #dfe2e6"></span><span style="height: 6px; border-radius: 3px; background: #dfe2e6"></span><span style="height: 6px; border-radius: 3px; background: #dfe2e6"></span></div>
+</div>
+<a class="pri" href="Workplan.dc.html" style="display: inline-flex; align-items: center; justify-content: center; height: 44px; padding: 0 20px; border-radius: 8px; background: #0d0e10; color: #ffffff; font-weight: 500; text-decoration: none">Open appraisal</a>
+</div>
+</section>
+
+<section aria-labelledby="team">
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px"><div style="display: flex; align-items: baseline; gap: 10px"><h2 id="team" style="margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -0.01em">Your team</h2><span style="color: #5c636e">3 appraisals</span></div><nav aria-label="Team view" style="display: flex; gap: 2px; padding: 3px; border-radius: 9px; background: #e6e8eb"><a href="OrgChart.dc.html" style="display: inline-flex; align-items: center; height: 36px; padding: 0 16px; border-radius: 6px; font-weight: 500; text-decoration: none; color: #4a515b">Chart</a><a href="Main.dc.html" aria-current="page" style="display: inline-flex; align-items: center; height: 36px; padding: 0 16px; border-radius: 6px; font-weight: 500; text-decoration: none; background: #ffffff; box-shadow: 0 1px 2px rgba(13, 14, 16, 0.16)">List</a></nav></div>
+<div style="overflow-x: auto; background: #ffffff; border: 1px solid #e3e5e8; border-radius: 12px">
+<table class="t" style="width: 100%; min-width: 760px; text-align: left; font-size: 14px">
+<thead><tr>
+<th scope="col" style="width: 40%; padding: 12px 24px; border-bottom: 1px solid #e3e5e8; font-size: 13px; font-weight: 500; color: #5c636e">Employee</th>
+<th scope="col" style="width: 16%; padding: 12px 16px; border-bottom: 1px solid #e3e5e8; font-size: 13px; font-weight: 500; color: #5c636e">Cycle</th>
+<th scope="col" style="width: 14%; padding: 12px 16px; border-bottom: 1px solid #e3e5e8; font-size: 13px; font-weight: 500; color: #5c636e">Type</th>
+<th scope="col" style="width: 16%; padding: 12px 16px; border-bottom: 1px solid #e3e5e8; font-size: 13px; font-weight: 500; color: #5c636e">Status</th>
+<th scope="col" style="width: 14%; padding: 12px 24px; border-bottom: 1px solid #e3e5e8; font-size: 13px; font-weight: 500; color: #5c636e; text-align: right">Action</th>
+</tr></thead>
+<tbody>
+<tr>
+<th scope="row" style="padding: 14px 24px; border-bottom: 1px solid #eceef1; font-weight: 400"><div style="display: flex; align-items: center; gap: 14px"><span aria-hidden="true" style="flex: none; width: 36px; height: 36px; border-radius: 50%; background: #e9ebee; color: #3a4049; font-size: 12px; font-weight: 600; display: grid; place-items: center">AB</span><div><div style="font-weight: 500">Brown, Andre</div><button aria-expanded="{{ open }}" onClick="{{ toggle }}" style="display: inline-flex; align-items: center; min-height: 28px; padding: 0; border: 0; background: transparent; font: inherit; font-size: 13px; color: #5c636e; text-decoration: underline; text-underline-offset: 3px; cursor: pointer">{{ teamLabel }}</button><sc-if value="{{ open }}" hint-placeholder-val="{{ false }}"><div style="margin-top: 2px; font-size: 13px; color: #5c636e">All 3 are in Draft</div></sc-if></div></div></th>
+<td style="padding: 14px 16px; border-bottom: 1px solid #eceef1">FY 2026/27</td>
+<td style="padding: 14px 16px; border-bottom: 1px solid #eceef1">Annual</td>
+<td style="padding: 14px 16px; border-bottom: 1px solid #eceef1"><span style="display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 10px; border-radius: 6px; background: #eceef1; color: #3a4049; font-size: 13px; font-weight: 500"><span aria-hidden="true" style="width: 7px; height: 7px; border-radius: 50%; background: #69717d"></span>Draft</span></td>
+<td style="padding: 14px 24px; border-bottom: 1px solid #eceef1; text-align: right"><a class="btn" href="Workplan.dc.html" aria-label="Open Andre Brown's appraisal" style="display: inline-flex; align-items: center; height: 40px; padding: 0 16px; border: 1px solid #cfd3d9; border-radius: 8px; background: #ffffff; font-weight: 500; text-decoration: none">Open</a></td>
+</tr>
+<tr>
+<th scope="row" style="padding: 14px 24px; border-bottom: 1px solid #eceef1; font-weight: 400"><div style="display: flex; align-items: center; gap: 14px"><span aria-hidden="true" style="flex: none; width: 36px; height: 36px; border-radius: 50%; background: #e9ebee; color: #3a4049; font-size: 12px; font-weight: 600; display: grid; place-items: center">KG</span><div><div style="font-weight: 500">Grant, Kerry</div><div style="margin-top: 2px; font-size: 13px; color: #5c636e">Delegated to Reid, Tanya</div></div></div></th>
+<td style="padding: 14px 16px; border-bottom: 1px solid #eceef1">FY 2026/27</td>
+<td style="padding: 14px 16px; border-bottom: 1px solid #eceef1">Annual</td>
+<td style="padding: 14px 16px; border-bottom: 1px solid #eceef1"><span style="display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 10px; border-radius: 6px; background: #eceef1; color: #3a4049; font-size: 13px; font-weight: 500"><span aria-hidden="true" style="width: 7px; height: 7px; border-radius: 50%; background: #69717d"></span>Draft</span></td>
+<td style="padding: 14px 24px; border-bottom: 1px solid #eceef1; text-align: right"><a class="btn" href="Workplan.dc.html" aria-label="Open Kerry Grant's appraisal" style="display: inline-flex; align-items: center; height: 40px; padding: 0 16px; border: 1px solid #cfd3d9; border-radius: 8px; background: #ffffff; font-weight: 500; text-decoration: none">Open</a></td>
+</tr>
+<tr>
+<th scope="row" style="padding: 14px 24px; border-bottom: 1px solid #eceef1; font-weight: 400"><div style="display: flex; align-items: center; gap: 14px; min-height: 44px"><span aria-hidden="true" style="flex: none; width: 36px; height: 36px; border-radius: 50%; background: #e9ebee; color: #3a4049; font-size: 12px; font-weight: 600; display: grid; place-items: center">SL</span><div style="font-weight: 500">Lewis, Simone</div></div></th>
+<td style="padding: 14px 16px; border-bottom: 1px solid #eceef1">FY 2026/27</td>
+<td style="padding: 14px 16px; border-bottom: 1px solid #eceef1">Annual</td>
+<td style="padding: 14px 16px; border-bottom: 1px solid #eceef1"><span style="display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 10px; border-radius: 6px; background: #eceef1; color: #3a4049; font-size: 13px; font-weight: 500"><span aria-hidden="true" style="width: 7px; height: 7px; border-radius: 50%; background: #69717d"></span>Draft</span></td>
+<td style="padding: 14px 24px; border-bottom: 1px solid #eceef1; text-align: right"><a class="btn" href="Workplan.dc.html" aria-label="Open Simone Lewis's appraisal" style="display: inline-flex; align-items: center; height: 40px; padding: 0 16px; border: 1px solid #cfd3d9; border-radius: 8px; background: #ffffff; font-weight: 500; text-decoration: none">Open</a></td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { open: false }; }
+  renderVals() {
+    const open = this.state.open;
+    return { open, teamLabel: open ? 'Hide team' : 'Team: 3 appraisals', toggle: () => this.setState({ open: !open }) };
+  }
+}
+</script>
+</body>
+</html>
