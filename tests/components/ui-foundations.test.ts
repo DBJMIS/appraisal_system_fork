@@ -9,6 +9,7 @@ import { AppraisalProgress } from "@/components/ui/appraisal-progress";
 import {
   Dialog,
   DialogContent,
+  DialogFooter,
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
@@ -133,6 +134,35 @@ describe("RatingControl", () => {
     await act(async () => five.click());
     expect(onChange).toHaveBeenCalledWith(5);
     expect(container.querySelectorAll('input[type="radio"]')).toHaveLength(5);
+  });
+});
+
+describe("Dialog layout", () => {
+  it("keeps a 16px side margin and 8px stacked button gap below 768px", async () => {
+    function Harness() {
+      return createElement(
+        Dialog,
+        { open: true },
+        createElement(
+          DialogContent,
+          null,
+          createElement(DialogTitle, null, "Confirm"),
+          createElement(
+            DialogFooter,
+            null,
+            createElement("button", { type: "button" }, "Cancel"),
+            createElement("button", { type: "button" }, "Save"),
+          ),
+        ),
+      );
+    }
+    await render(createElement(Harness));
+    const dialog = document.querySelector('[role="dialog"]');
+    expect(dialog?.className).toContain("w-[calc(100%-2rem)]");
+    expect(dialog?.className).toContain("md:w-full");
+    const footer = dialog?.querySelector("div.flex.flex-col-reverse");
+    expect(footer?.className).toContain("gap-2");
+    expect(footer?.className).toContain("md:flex-row");
   });
 });
 
