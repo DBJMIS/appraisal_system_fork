@@ -15,6 +15,27 @@ This register brings together every open question that needs an HR policy decisi
 
 Related documents: [Scoring specification](scoring-specification.md#hr-questions) (Q1-Q12 in full), [Workflow control matrix](workflow-control-matrix.md#policy-decisions-needed), [HR correction workflow](hr-correction-workflow.md).
 
+## Batch 8C grouping
+
+This register remains the principal business-decision document for Batch 8C. The detailed tables below are unchanged. Duplicate questions are one decision:
+
+| Group | Decision ids | Notes |
+| --- | --- | --- |
+| Appraisal templates and competency weights | B6-2, B6-14, W3 / Q2 | Q2 and W3 are the same scoring question |
+| Scoring methodology | Q1, Q3, Q4, Q5, Q6, Q7, Q8, Q9, Q11, Q12, B6-6, B6-8, B6-9 | Current rules stay in force until HR decides |
+| Management classification | W8 / Q10 | Q10 and W8 are the same backfill decision |
+| Employee and supervisor agreement | B6-1, W4, W5, W7 | Unapproved switches stay off |
+| Delegation | W1 | `NEXT_PUBLIC_MANAGER_DELEGATION_ENABLED` stays off |
+| Workplan amendments | W4 | Reopen planning remains the only amendment route |
+| Departing employees | W2, B7-2, B6-7 | B7-2 is decided with W2. Cancellation stays off |
+| Electronic signatures | W9, B6-10 | Preview needs no policy. Signer routing needs confirmation |
+| Disputes and HR corrections | B6-3, B6-4 | Return of a signed appraisal stays off until B6-3 |
+| Finalization requirements | W10, B6-11 | Completion remains HR-only |
+| Development and 360 feedback | B6-13, B6-15 | 360 stays outside the scored appraisal |
+| Operational configuration | B7-1, B7-3, B7-N1, B7-4, B8A-1, W6, B6-5, B6-12 | Session lifetime BC-15 is in the production configuration note |
+
+Each decision still needs: the plain-language question, current behaviour, recommended option, consequence, configuration dependency, and approval owner. Until an item is recorded in the decision log, its switch stays off. HR leadership is the approval owner for every item. MIS implements only after that record exists.
+
 ## Decisions blocking production for some records
 
 | Id | Decision | Why it blocks |

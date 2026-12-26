@@ -107,6 +107,18 @@ describe("pre-flight against a database with every migration applied", () => {
     expect(byId(rows, "D17")).toMatchObject({ result: "PASS", detail: expect.stringMatching(/^0 appraisal/) });
   });
 
+  it("warns when an appraisal past planning has no frozen management track (D17)", async () => {
+    await db.exec(`
+      insert into employees (employee_id, full_name) values ('PF-D17', 'Preflight Track'), ('PF-D17M', 'Preflight Track Manager');
+      insert into appraisal_cycles (name, cycle_type, fiscal_year, start_date, end_date, status)
+        values ('Preflight track cycle', 'annual', '2041', '2041-01-01', '2041-12-31', 'open');
+      insert into appraisals (cycle_id, employee_id, manager_employee_id, review_type, status, management_track)
+        select id, 'PF-D17', 'PF-D17M', 'annual', 'IN_PROGRESS', null from appraisal_cycles where name = 'Preflight track cycle';
+    `);
+    const after = await runPreflight(db);
+    expect(byId(after, "D17")).toMatchObject({ result: "WARN", detail: expect.stringMatching(/^1 appraisal/) });
+  });
+
   it("leaves the database unchanged", async () => {
     const before = (await db.query<{ n: number }>("select count(*)::int as n from public.app_users")).rows[0].n;
     await runPreflight(db);
@@ -215,22 +227,22 @@ describe("pre-flight against a database at 0068 with Supabase migration history"
     expect(byId(rows, "A3").detail).toContain("0069");
     expect(byId(rows, "A3").detail).toContain("0081");
     expect(byId(rows, "A4").result).toBe("PASS");
-    expect(byId(rows, "A6-0070")).toMatchObject({ result: "WARN", detail: "0070: not applied yet" });
-    expect(byId(rows, "A6-0081")).toMatchObject({ result: "WARN", detail: "0081: not applied yet" });
+    expect(byId(rows, "A6-0070")).toMatchObject({ result: "WARN", detail: expect.stringContaining("expected marker absent") });
+    expect(byId(rows, "A6-0081")).toMatchObject({ result: "WARN", detail: expect.stringContaining("expected marker absent") });
     expect(byId(rows, "A3").detail).toContain("0082");
-    expect(byId(rows, "A6-0082")).toMatchObject({ result: "WARN", detail: "0082: not applied yet" });
+    expect(byId(rows, "A6-0082")).toMatchObject({ result: "WARN", detail: expect.stringContaining("expected marker absent") });
     expect(byId(rows, "A3").detail).toContain("0083");
-    expect(byId(rows, "A6-0083")).toMatchObject({ result: "WARN", detail: "0083: not applied yet" });
+    expect(byId(rows, "A6-0083")).toMatchObject({ result: "WARN", detail: expect.stringContaining("expected marker absent") });
     expect(byId(rows, "D21")).toMatchObject({ result: "PASS", detail: expect.stringContaining("0083 not applied") });
     expect(byId(rows, "A3").detail).toContain("0084");
-    expect(byId(rows, "A6-0084")).toMatchObject({ result: "WARN", detail: "0084: not applied yet" });
+    expect(byId(rows, "A6-0084")).toMatchObject({ result: "WARN", detail: expect.stringContaining("expected marker absent") });
     expect(byId(rows, "D22")).toMatchObject({ result: "PASS", detail: expect.stringContaining("0084 not applied") });
     expect(byId(rows, "A3").detail).toContain("0085");
-    expect(byId(rows, "A6-0085")).toMatchObject({ result: "WARN", detail: "0085: not applied yet" });
+    expect(byId(rows, "A6-0085")).toMatchObject({ result: "WARN", detail: expect.stringContaining("expected marker absent") });
     expect(byId(rows, "D24").result).toBe("PASS");
     expect(byId(rows, "D25").result).toBe("PASS");
     expect(byId(rows, "D16").result).toBe("PASS");
-    expect(byId(rows, "D17").detail).toContain("0082 not applied");
+    expect(byId(rows, "D17")).toMatchObject({ result: "WARN", detail: expect.stringContaining("0082 not applied") });
   });
 
   it("explains the absent pre-0080 and pre-0081 objects instead of failing", () => {

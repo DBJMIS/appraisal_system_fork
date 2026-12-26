@@ -24,15 +24,20 @@ export async function signatureBlocker(
     }
     const chainProblem = signedChainBlocker(agreement, appraisal);
     if (chainProblem) return { code: "SIGNER_CHAIN_INVALID", message: `${chainProblem} Ask the system owner to investigate.` };
-    // Agreements sent before migration 0083 carry no score link; their score is reported as unverified.
-    if (agreement.score_snapshot_id) {
-      const finalScore = await loadCurrentFinalScore(supabase, appraisalId);
-      if (!finalScore || finalScore.id !== agreement.score_snapshot_id) {
-        return {
-          code: "SCORE_SNAPSHOT_MISMATCH",
-          message: "The signed document does not match the appraisal's current final score record. Ask the system owner to investigate.",
-        };
-      }
+    // Every agreement created by this release is linked to the FINAL snapshot written before it was sent.
+    // Production currently has no agreements, so a missing link is refused rather than treated as a historical exception.
+    if (!agreement.score_snapshot_id) {
+      return {
+        code: "SCORE_SNAPSHOT_MISMATCH",
+        message: "The signed document is not linked to the appraisal's official score record. Ask the system owner to investigate.",
+      };
+    }
+    const finalScore = await loadCurrentFinalScore(supabase, appraisalId);
+    if (!finalScore || finalScore.id !== agreement.score_snapshot_id) {
+      return {
+        code: "SCORE_SNAPSHOT_MISMATCH",
+        message: "The signed document does not match the appraisal's current final score record. Ask the system owner to investigate.",
+      };
     }
     return null;
   }

@@ -974,6 +974,17 @@ describe("E2E-16 HR finalisation", () => {
     expect(db.tables.appraisal_agreements[0].score_snapshot_id).toBe(finals[0].id);
   });
 
+  it("refuses to complete when the signed agreement has no official score snapshot link", async () => {
+    mocks.getAgreementState.mockResolvedValue(ALL_SIGNED);
+    await run(U.manager, () => reconcile(req({}), ctx()));
+    expect(statusOf()).toBe("HR_REVIEW");
+    db.tables.appraisal_agreements[0].score_snapshot_id = null;
+    const res = await run(U.hr, () => complete(req({}), ctx()));
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe("SCORE_SNAPSHOT_MISMATCH");
+    expect(statusOf()).toBe("HR_REVIEW");
+  });
+
   it("refuses to complete when the agreement was sent with a different score snapshot", async () => {
     mocks.getAgreementState.mockResolvedValue(ALL_SIGNED);
     await run(U.manager, () => reconcile(req({}), ctx()));

@@ -111,7 +111,7 @@ checks(check_id, area, result, detail) as (
     case when not (select present from mig) then 'WARN'
          when exists (select 1 from missing where n <= 68) then 'FAIL' else 'PASS' end,
     case when not (select present from mig) then 'Baseline versions 0001-0068 cannot be verified (no history table)'
-         else coalesce('Baseline versions not recorded (expected applied before this release): '
+         else coalesce('Baseline versions not recorded. Missing history is not proof the objects are absent, and this result is not authority to insert history rows: '
              || (select string_agg(version, ', ' order by version) from missing where n <= 68),
              'All baseline versions 0001-0068 recorded') end
   union all
@@ -119,7 +119,7 @@ checks(check_id, area, result, detail) as (
     case when not (select present from mig) then 'WARN'
          when exists (select 1 from missing where n > 68) then 'WARN' else 'PASS' end,
     case when not (select present from mig) then 'Versions 0069-0085 cannot be verified (no history table); rely on the A6 object checks'
-         else coalesce('Pending in this release (expected before deployment, must be empty afterwards): '
+         else coalesce('Versions 0069-0085 not recorded. An unrecorded version is not proof the migration is unapplied; confirm each object in the schema comparison before any deployment: '
              || (select string_agg(version, ', ' order by version) from missing where n > 68),
              'Versions 0069-0085 all recorded') end
   union all
@@ -149,8 +149,8 @@ checks(check_id, area, result, detail) as (
          else 'PASS' end,
     s.version || ': ' ||
     case when s.recorded and not s.object_present then 'recorded as applied but its object is missing (partial or reverted change)'
-         when s.object_present and not s.recorded and (select present from mig) then 'object present but version not recorded (applied by hand)'
-         when not s.object_present then 'not applied yet'
+         when s.object_present and not s.recorded and (select present from mig) then 'marker present but version not recorded; the marker does not prove every operation in the migration was applied'
+         when not s.object_present then 'expected marker absent; an equivalent object under another name is not detected by this check'
          else 'applied' end
   from marker_state s
 
@@ -254,10 +254,10 @@ checks(check_id, area, result, detail) as (
       where n.nspname = 'public' and c.relkind in ('r', 'p') and not c.relrowsecurity
       and (has_table_privilege('anon', c.oid, 'SELECT') or has_table_privilege('anon', c.oid, 'INSERT')
            or has_table_privilege('anon', c.oid, 'UPDATE') or has_table_privilege('anon', c.oid, 'DELETE'))),
-      'Every table anon holds privileges on is governed by RLS ('
+      'RLS is enabled on every table anon can read or write ('
       || (select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace
           where n.nspname = 'public' and c.relkind in ('r', 'p') and has_table_privilege('anon', c.oid, 'SELECT'))
-      || ' tables carry the Supabase default anon grants)')
+      || ' tables still grant SELECT to anon). RLS enabled is not itself proof that policies deny confidential rows; review policies and effective privileges')
   union all
   select 'C4', 'security',
     case when to_regclass('storage.buckets') is null then 'WARN'
@@ -419,14 +419,23 @@ checks(check_id, area, result, detail) as (
                where p.appraisal_id = a.id and upper(p.role::text) in ('EMPLOYEE', 'MANAGER')) < 2
           and not exists (select 1 from public.workplans w where w.appraisal_id = a.id and lower(w.status::text) = 'approved')) x
   union all
-  select 'D17', 'data', 'PASS',
+  select 'D17', 'data',
+    case when not exists (select 1 from information_schema.columns
+                          where table_schema = 'public' and table_name = 'appraisals' and column_name = 'management_track')
+           then 'WARN'
+         when coalesce((xpath('/row/n/text()', query_to_xml(
+                $q$select count(*) as n from public.appraisals
+                   where management_track is null and status::text not in ('DRAFT', 'PENDING_APPROVAL', 'CANCELLED')$q$,
+                false, true, '')))[1]::text::bigint, 0) > 0
+           then 'WARN'
+         else 'PASS' end,
     case when exists (select 1 from information_schema.columns
                       where table_schema = 'public' and table_name = 'appraisals' and column_name = 'management_track')
       then coalesce((xpath('/row/n/text()', query_to_xml(
              $q$select count(*) as n from public.appraisals
                 where management_track is null and status::text not in ('DRAFT', 'PENDING_APPROVAL', 'CANCELLED')$q$,
              false, true, '')))[1]::text, '0')
-           || ' appraisal(s) past planning without a frozen management track (resolved live from HRMIS until backfilled)'
+           || ' appraisal(s) past planning without a frozen management track (HR review; resolved live from HRMIS until a reviewed backfill)'
       else 'appraisals.management_track absent (0082 not applied): every management track is resolved live from HRMIS' end
   union all
   select 'D18', 'data',
@@ -472,8 +481,9 @@ checks(check_id, area, result, detail) as (
     case when not (select present from has_0083) then 'PASS' when n > 0 then 'WARN' else 'PASS' end,
     case when not (select present from has_0083)
       then 'appraisal_agreements.score_snapshot_id absent (0083 not applied): agreements are not yet linked to score snapshots'
-      else n || ' open or signed agreement(s) on unfinished appraisals sent before 0083 (no score snapshot link; '
-             || 'finalisation is allowed and the score is reported as unverified; HR to compare the signed PDF)' end
+      else n || ' open or signed agreement(s) on unfinished appraisals with no score snapshot link. '
+             || 'Release-candidate finalisation refuses a missing link with SCORE_SNAPSHOT_MISMATCH. '
+             || 'Do not invent a snapshot link' end
   from (select case when (select present from has_0083) then coalesce((xpath('/row/n/text()', query_to_xml(
           $q$select count(*) as n from public.appraisal_agreements g join public.appraisals a on a.id = g.appraisal_id
              where g.score_snapshot_id is null and g.status in ('OUT_FOR_SIGNATURE', 'SIGNED')

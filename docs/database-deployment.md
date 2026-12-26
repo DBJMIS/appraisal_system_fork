@@ -19,7 +19,7 @@ Established from a read-only schema snapshot taken through the PostgREST API on 
 - `app_users.roles` exists as `text[]` although no migration created it before 0080 (added by hand). `app_users.role` is the `user_role` enum.
 - `employees.department_head_system_user_id` does not exist live. The application no longer reads it.
 
-The live database therefore appears to be at **0068**, with **0069-0085 pending** (0084 was added in Batch 6, 0085 in Batch 7). The application in this repository needs all of them. Local replay of the full chain passing does **not** establish anything about the live database; every live statement here stays unverified until pre-flight runs there.
+That 0068 inference is superseded. The later comparison established that the production schema matches the release candidate except for the accepted differences and the missing 0079 index. Only migration version `20260506220514` is recorded. Versions 0001-0085 are not recorded. Do not replay the historical chain. Do not insert those versions into migration history. The controlling production sequence is `docs/batch8d-release-runbook.md`. The only approved forward schema operation currently identified is `supabase/preflight/batch8b-required-0079.sql`, and only after separate authorization and a confirmed restorable backup.
 
 ## Duplicate versions: 0049 and 0063
 
@@ -71,7 +71,7 @@ All of them are additive: no table, column or row is removed, except that 0074 a
 - **Old builds.** The previously deployed application keeps working with 0082 applied: it writes `appraisals.status` directly and does not use the new columns. Its legacy workplan approve and reject routes call `approve_workplan`/`reject_workplan` with the service role, which keeps EXECUTE.
 - **Pre-flight.** Check A6-0082 reads "applied" afterwards. Before deploying, review:
   - **D16**: appraisals in `HR_REVIEW` with neither both approvals nor an approved workplan. The new build refuses to finalise them (`APPROVALS_MISSING`). Investigate each before deployment; do not insert approval rows by hand without HR confirmation.
-  - **D17** (after 0082): appraisals past planning with no frozen management track.
+  - **D17** (after 0082): appraisals past planning with no frozen management track. A count above zero is a warning for HR review. The earlier pre-flight returned PASS for this count.
 - **Management-track backfill (deployment requirement, not done).** Appraisals approved before 0082 have no frozen track. A one-off backfill, reviewed by HR, should set `management_track` from the live HRMIS resolution at the time of deployment, with an audit row per appraisal. Until then those appraisals behave as before (live resolution). This is a Batch 5 dependency because it affects scoring.
 - **Rollback.** Statements are in the file header. After dropping the functions, the new build answers 503 for every workflow action, so roll the application back first. Re-adding the old delegation constraint fails if any appraisal has more than one delegation row; in that case keep the partial index.
 - **Management-track backfill.** Batch 5 adds a read-only preview (`GET /api/admin/management-track-backfill`, HR only); nothing writes tracks yet. The procedure and the HR decision needed are in [Scoring specification](scoring-specification.md#management-track-backfill).
@@ -89,7 +89,7 @@ All of them are additive: no table, column or row is removed, except that 0074 a
   - **D18**: open objectives with a result outside 0-100 or a negative raw figure. The new build refuses to score them; the supervisor must correct the figure.
   - **D19**: workplans or competency rows past planning whose weights do not total 100. They are scored as a weighted average and flagged (HR question Q3).
   - **D20**: appraisals in supervisor review or sign-off with no technical, core or productivity rows. **No official score can be calculated and sign-off is refused** until HR decides (question Q2). Resolve or communicate these before go-live.
-  - **D21** (after 0083): agreements awaiting signature with no snapshot link. These were sent by the old build; HR completion refuses them (`SCORE_SNAPSHOT_MISMATCH`) until they are cancelled and re-sent.
+  - **D21** (after 0083): open or signed agreements on unfinished appraisals with no snapshot link. Release-candidate finalisation refuses a missing link with `SCORE_SNAPSHOT_MISMATCH`. Do not invent a snapshot link. Production currently has no signature agreements.
 - **Rollback.** The statements are in the file header. They are safe only while no FINAL revision 2 exists; check with `select count(*) from appraisal_score_snapshots where score_type = 'FINAL' and revision > 1;`. Superseded FINAL rows are history: never delete them to make a rollback possible. Fix forward instead.
 
 ### Migration 0084 (HR corrections)
@@ -116,16 +116,13 @@ All of them are additive: no table, column or row is removed, except that 0074 a
    - Record the backup identifier and time, and confirm it is restorable, for example by restoring it to a scratch project.
 2. **Pre-flight before.** Run `supabase/preflight/preflight.sql` and save the output with the change record.
    - Any **FAIL** stops the deployment. Resolve it and run the pre-flight again.
-   - **Expected WARNs** before deployment: A3 (0069-0085 pending), A6-0069 to A6-0085 ("not applied yet"), B1 only if `roles` is absent (not the case live), B7 (0081 absent), and C2 (the open policies that 0077 removes).
-   - **Review every other WARN**, especially D8/D9 (sign-off inconsistencies, see [Operations and recovery](operations-and-recovery.md)), D11 (HR or admin users with empty `roles`), D13 (UAT personas and unmatched identities), D16 (appraisals HR could not finalise after 0082), and D14 and D18-D20 (scoring; see "Migration 0083" above).
+   - **Expected WARNs** before deployment, only where the object is actually absent: A3 (0069-0085 unrecorded), A6-0069 to A6-0085 (marker absent), B1 only if `roles` is absent, B7 (0081 absent), and C2 (the open policies that 0077 removes). An unrecorded version whose marker is present is not evidence that the migration is unapplied.
+   - **Review every other WARN**, especially D8/D9 (sign-off inconsistencies, see [Operations and recovery](operations-and-recovery.md)), D11 (HR or admin users with empty `roles`), D13 (UAT personas and unmatched identities), D16 (appraisals HR could not finalise after 0082), D17 (appraisals past planning with no frozen management track), and D14 and D18-D21 (scoring; see "Migration 0083" above). A2 FAIL means migration history is incomplete. It is not, by itself, proof that the schema objects are missing.
 3. **Specific checks.**
    - D1 must be 0, or 0079 will stop.
    - D10 must be at least 1.
    - Confirm `SUPABASE_SERVICE_ROLE_KEY` is set in Vercel production before 0074/0077.
-4. **Apply 0069 to 0085 one at a time, in order.**
-   - After each one, confirm it succeeded and that its A6 row now reads "applied".
-   - If a migration fails, stop. Its transaction has rolled back and the earlier migrations stand; do not continue to later files.
-   - If the history table is maintained by hand, record each version in `supabase_migrations.schema_migrations` as it is applied.
+4. **Do not apply 0069 to 0085 on the current production database.** Those objects are already present, except the 0079 index. Replaying that chain can repeat historical operations. Apply only a separately approved forward change. The current required change is the 0079 index package.
 5. **Pre-flight after.** Run it again.
    - The result must have no FAIL; A3 and every A6 row must PASS; B1 and B7 must PASS; C1 to C6 must PASS.
    - Remaining WARNs must match those accepted at step 2.
@@ -180,7 +177,7 @@ None of these objects is removed in this release. Each removal needs its own mig
 - `node scripts/db/replay-migrations.mjs` replays every migration on an empty PGlite database and reports each file.
 - `npm test` runs the replay suites, including:
   - `tests/db/migration-replay.test.ts`: the reconciliation, roles, 0079, 0080 and 0081 behaviour on new and existing installations;
-  - `tests/db/preflight.test.ts`: the pre-flight on a fully migrated database and on a 0068-era database with a migration history table, including WARN scenarios for D14 and D18-D21;
+  - `tests/db/preflight.test.ts`: the pre-flight on a fully migrated database and on a 0068-era database with a migration history table, including WARN scenarios for D14 and D17-D21;
   - the "score integrity (0083)" suite in `tests/db/migration-replay.test.ts`: FINAL immutability, revisions, the one-current index, supersession on every backwards move (and not on forward moves), the agreement link and the `mgr_assessment` check, on synthetic rows.
 - `tests/static/workflow-guards.test.ts` keeps the transition table in 0082 equal to `VALID_TRANSITIONS` and fails if any application file writes `appraisals.status` directly.
 - The in-memory test database (`tests/helpers/fake-supabase.ts`) mirrors `transition_appraisal_status` and `reassign_appraisal_supervisor` for route and end-to-end tests. It is a stand-in: the real functions are exercised only by the PGlite replay.

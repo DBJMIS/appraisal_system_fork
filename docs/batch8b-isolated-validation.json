@@ -1,0 +1,107 @@
+{
+  "engine": "PGlite local replay",
+  "productionAccess": false,
+  "staging": false,
+  "checks": [
+    {
+      "id": "replay",
+      "result": "PASS",
+      "detail": "87 migration files applied locally"
+    },
+    {
+      "id": "replay-empty-counts",
+      "result": "PASS",
+      "detail": "{\"employees\":0,\"appraisals\":0,\"agreements\":0}"
+    },
+    {
+      "id": "accepted-baseline",
+      "result": "PASS",
+      "detail": "{\"department_head_column\":0,\"roles_default\":\"'{}'::text[]\",\"roles_constraint\":\"CHECK ((roles <@ ARRAY['hr'::text, 'admin'::text]))\",\"snapshot_employee_ordinal\":6,\"named_index\":0}"
+    },
+    {
+      "id": "roles-default-and-constraint",
+      "result": "PASS",
+      "detail": "Empty default accepted; invalid role rejected"
+    },
+    {
+      "id": "synthetic-records",
+      "result": "PASS",
+      "detail": "{\"employees\":3,\"appraisal_status\":\"IN_PROGRESS\",\"midyear_snapshots\":1,\"inactive_manager\":null,\"employee_read_without_unused_column\":1}"
+    },
+    {
+      "id": "required-columns",
+      "result": "PASS",
+      "detail": "appraisal_id,score_snapshot_id,signer_chain,status"
+    },
+    {
+      "id": "duplicate-refusal",
+      "result": "PASS",
+      "detail": "Package refused duplicate open agreements and created no index"
+    },
+    {
+      "id": "equivalent-index-detection",
+      "result": "PASS",
+      "detail": "Package refused an equivalent unique index under another name"
+    },
+    {
+      "id": "index-apply",
+      "result": "PASS",
+      "detail": "CREATE UNIQUE INDEX appraisal_agreements_one_open_per_appraisal ON public.appraisal_agreements USING btree (appraisal_id) WHERE (status = 'OUT_FOR_SIGNATURE'::text)"
+    },
+    {
+      "id": "duplicate-open-prevention",
+      "result": "PASS",
+      "detail": "Second OUT_FOR_SIGNATURE insert refused; a SIGNED historical row was allowed"
+    },
+    {
+      "id": "recovery-drop",
+      "result": "PASS",
+      "detail": "Dropping the index preserved agreement rows; package reapplied"
+    },
+    {
+      "id": "local-views",
+      "result": "PASS",
+      "detail": "appraisal_summary:security_invoker=true; feedback_response_anonymous_aggregate:security_invoker=true; user_roles:security_invoker=true; workplan_approval_queue:security_invoker=true"
+    },
+    {
+      "id": "get-360-function",
+      "result": "RECORDED",
+      "detail": "{\"security_definer\":false,\"anon_execute\":true,\"authenticated_execute\":true}"
+    },
+    {
+      "id": "effective-access",
+      "result": "RECORDED",
+      "detail": "{\"anon_employees_visible\":0,\"anon_appraisals_visible\":0,\"anon_employee_insert\":\"denied: new row violates row-level security policy for table \\\"employees\\\"\",\"anon_360_report_rows\":0,\"authenticated_employees_visible\":0,\"authenticated_appraisals_visible\":0,\"authenticated_employee_insert\":\"denied: new row violates row-level security policy for table \\\"employees\\\"\",\"authenticated_360_report_rows\":0}"
+    },
+    {
+      "id": "storage-policies",
+      "result": "RECORDED",
+      "detail": "[{\"tablename\":\"objects\",\"policyname\":\"workplan_evidence_delete\",\"cmd\":\"DELETE\",\"roles\":\"{authenticated}\"},{\"tablename\":\"objects\",\"policyname\":\"workplan_evidence_read\",\"cmd\":\"SELECT\",\"roles\":\"{authenticated}\"},{\"tablename\":\"objects\",\"policyname\":\"workplan_evidence_upload\",\"cmd\":\"INSERT\",\"roles\":\"{authenticated}\"}]"
+    },
+    {
+      "id": "legacy-jwt-and-storage",
+      "result": "RECORDED",
+      "detail": "{\"authenticated_no_jwt_appraisals\":0,\"authenticated_storage_select\":\"error: permission denied for table objects\",\"authenticated_storage_insert\":\"denied: permission denied for table objects\",\"authenticated_hr_jwt_appraisals\":0,\"authenticated_hr_jwt_appraisal_update_rows\":0,\"status_after_jwt_update\":\"IN_PROGRESS\",\"auth_uid_probe\":\"a8b880d8-50f4-45e4-a93e-cdeb4dcf70ca\",\"anon_storage_select\":\"error: permission denied for table objects\",\"authenticated_storage_select_after_grant\":1,\"authenticated_storage_insert_after_grant\":\"allowed\"}"
+    },
+    {
+      "id": "select-grants",
+      "result": "RECORDED",
+      "detail": "[{\"grantee\":\"anon\",\"tables\":57},{\"grantee\":\"authenticated\",\"tables\":66}]"
+    },
+    {
+      "id": "local-logical-restore",
+      "result": "PASS",
+      "detail": "{\"backupEmployees\":4,\"restored\":{\"employees\":4,\"appraisals\":2,\"snapshots\":1}}"
+    },
+    {
+      "id": "notification-and-sync-structures",
+      "result": "PASS",
+      "detail": "app_notifications,appraisal_notification_deliveries,employee_sync_log,midyear_window_notices"
+    }
+  ],
+  "summary": {
+    "passed": 14,
+    "recorded": 5,
+    "failed": 0
+  }
+}

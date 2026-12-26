@@ -157,7 +157,7 @@ Rules, enforced in the application and in the database (0083):
 - **Obsolete agreement events cannot reactivate a snapshot.** Events for a non-current agreement are ignored or recorded as conflicts, and nothing un-supersedes a row (M22).
 - **Completed appraisals read the finalised snapshot** and never recalculate (M23, M24, M27). `persistScoreSnapshot` refuses to write for a COMPLETE appraisal.
 - **At most one active snapshot per type.** Unique index `idx_appraisal_score_snapshots_one_current` (one current row per appraisal and type) plus the unique (appraisal, type, revision) (replay-tested; M21).
-- **Finalisation requires** the agreement to be SIGNED with the full stored signer chain, and its `score_snapshot_id` to be the current FINAL (`SCORE_SNAPSHOT_MISMATCH` otherwise). See section 10.
+- **Finalisation requires** the agreement to be SIGNED with the full stored signer chain, and `score_snapshot_id` must be the current FINAL. A missing or different link is refused (`SCORE_SNAPSHOT_MISMATCH`). See section 10.
 
 ### Concurrency (section 9 of the brief)
 
@@ -200,11 +200,11 @@ Adobe Sign calls cannot join a database transaction. The controls are:
   - every column of the stored chain is signed;
   - the first signer is the appraisee;
   - a supervisor is in the chain (`SIGNER_CHAIN_INVALID`);
-  - the agreement's snapshot is the current FINAL (`SCORE_SNAPSHOT_MISMATCH`);
+  - the agreement is linked to the current FINAL snapshot (`SCORE_SNAPSHOT_MISMATCH` if the link is missing or is not the current FINAL);
   - both workplan approvals exist (`APPROVALS_MISSING`).
 
   The number of signatures alone is never enough.
-- Agreements sent before 0082 have no stored chain. They need the employee's and the final approver's signatures, and their score is reported as Unverified if they have no snapshot.
+- Agreements sent before 0082 have no stored chain. They need the employee's and the final approver's signatures. Finalisation still requires a link to the current FINAL snapshot. Production currently has no signature agreements, so no historical exception is retained.
 
 ## 11. Mid-Year, annual and final determination
 
@@ -255,7 +255,7 @@ It then classifies each appraisal:
 **Procedure (not run against production):**
 
 1. Apply 0083.
-2. Run pre-flight D17 to count the affected appraisals.
+2. Run pre-flight D17 to count the affected appraisals. A count above zero is a warning for HR review.
 3. HR runs the preview per cycle, first without and then with HRMIS.
 4. HR decides each AMBIGUOUS and NO_EVIDENCE case and the policy question Q10.
 5. A separate, reviewed migration or script, not written yet, applies the approved list with one audit row per appraisal.
