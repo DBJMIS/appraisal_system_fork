@@ -11,7 +11,6 @@ vi.mock("@/lib/supabase", () => ({ createClient: mocks.browserCreateClient }));
 import { WorkplanSection } from "@/components/appraisal/WorkplanSection";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { formatMidyearResult } from "@/components/appraisal/workplan/MidyearFinalReviewContext";
-import { DRAFT_SAVED_MS } from "@/hooks/useDraftSaveFeedback";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -77,7 +76,10 @@ function stubFetch(context: unknown, extra?: Handler) {
   mocks.browserCreateClient.mockReturnValue({ from: () => query });
 }
 
+let registeredSave: (() => Promise<void>) | null = null;
+
 async function renderWorkplan(appraisalStatus: string, role: "employee" | "manager" = "employee") {
+  registeredSave = null;
   await act(async () => {
     root.render(
       createElement(
@@ -90,6 +92,9 @@ async function renderWorkplan(appraisalStatus: string, role: "employee" | "manag
           isEmployee: role === "employee",
           isManager: role === "manager",
           isHR: false,
+          registerSave: (save: (() => Promise<void>) | null) => {
+            registeredSave = save;
+          },
         })
       )
     );
@@ -100,7 +105,13 @@ async function renderWorkplan(appraisalStatus: string, role: "employee" | "manag
 const headers = () => [...container.querySelectorAll("thead th")].map((th) => th.textContent?.trim() ?? "");
 const rowOf = (task: string) => [...container.querySelectorAll("tbody tr")].find((tr) => tr.textContent?.includes(task))!;
 const midyearCell = (task: string) => rowOf(task).querySelector("[data-midyear-cell]");
-const saveButton = () => container.querySelector<HTMLButtonElement>("[data-save-assessment]");
+const saveButton = () => (registeredSave ? ({ click: () => { void registeredSave?.(); }, disabled: false, textContent: "Save" } as unknown as HTMLButtonElement) : null);
+const runSave = async () => {
+  await act(async () => {
+    await registeredSave?.();
+  });
+  await flush();
+};
 const downloadButtons = () => [...container.querySelectorAll("button")].filter((b) => /Download Excel|Downloading/.test(b.textContent ?? ""));
 const contextCalls = () => fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/midyear-context"));
 
@@ -122,11 +133,11 @@ describe("Final Review workplan: Mid-Year Result column", () => {
     stubFetch(CONTEXT);
     await renderWorkplan("SELF_ASSESSMENT");
     const h = headers();
-    expect(h.slice(h.indexOf("Performance Standard"))).toEqual([
-      "Performance Standard",
+    expect(h.slice(h.indexOf("Performance standard"))).toEqual([
+      "Performance standard",
       "Target",
-      "Weighting",
-      "Mid-Year Result",
+      "Weight",
+      "Mid-Year result",
       "Actual YTD",
       "Evidence",
       "Points",
@@ -150,7 +161,7 @@ describe("Final Review workplan: Mid-Year Result column", () => {
     stubFetch(context);
     await renderWorkplan("SELF_ASSESSMENT");
     const h = headers();
-    expect(h.slice(h.indexOf("Performance Standard"))).toEqual(["Performance Standard", "Target", "Weighting", "Actual YTD", "Evidence", "Points"]);
+    expect(h.slice(h.indexOf("Performance standard"))).toEqual(["Performance standard", "Target", "Weight", "Actual YTD", "Evidence", "Points"]);
     expect(container.querySelector("[data-midyear-cell]")).toBeNull();
     expect(container.querySelector("[data-midyear-score]")).toBeNull();
     expect(container.querySelector("col.w-\\[8\\%\\]")).toBeNull();
@@ -177,9 +188,8 @@ describe("Final Review workplan: Mid-Year Result column", () => {
   it("manager view: the same read-only context during Manager Review", async () => {
     stubFetch(CONTEXT);
     await renderWorkplan("MANAGER_REVIEW", "manager");
-    expect(headers()).toContain("Mid-Year Result");
-    expect(headers().indexOf("Mid-Year Result")).toBe(headers().indexOf("Weighting") + 1);
-    expect(midyearCell("Task one")!.textContent).toBe("60%");
+    expect(headers()).toEqual(["Objective and task", "Weight", "Target", "Employee's result", "Your result", "Result"]);
+    expect(midyearCell("Task one")!.textContent).toContain("60%");
     expect(midyearCell("Task one")!.querySelector("input, select, textarea, button")).toBeNull();
     expect(container.querySelector("[data-midyear-score]")!.textContent).toBe("Mid-Year score: 74.6 · Grade B");
   });
@@ -222,8 +232,7 @@ describe("Final Review workplan: annual isolation", () => {
     expect(actualInput("Task one").value).toBe("40");
     expect(actualInput("Task three").value).toBe("");
 
-    await act(async () => saveButton()!.click());
-    await flush();
+    await runSave();
     const byId = Object.fromEntries(saved!.items.map((i) => [i.id, i]));
     expect(byId["i-1"].actual_result).toBe(40);
     expect(byId["i-2"].actual_result).toBe(90);
@@ -256,65 +265,26 @@ describe("Final Review workplan: annual isolation", () => {
 });
 
 describe("Final Review workplan: Save Assessment action", () => {
-  it("sits in a compact action row above the table with Download Excel on the opposite side", async () => {
+  it("leaves saving to the registered bottom-bar save and keeps Download Excel in the card header", async () => {
     stubFetch(CONTEXT);
     await renderWorkplan("SELF_ASSESSMENT");
-    const row = container.querySelector("[data-assessment-actions]")!;
-    expect(row).not.toBeNull();
-    expect(row.contains(saveButton())).toBe(true);
+    expect(container.textContent).not.toContain("Save Assessment");
+    expect(registeredSave).toBeTypeOf("function");
     expect(downloadButtons()).toHaveLength(1);
-    expect(row.contains(downloadButtons()[0])).toBe(true);
-    expect(row.className).toContain("flex-col");
-    expect(row.className).toContain("sm:flex-row");
-    expect(row.className).toContain("sm:justify-between");
-    expect(row.compareDocumentPosition(container.querySelector("table")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("is a neutral outline button, not the dark workflow CTA", async () => {
-    stubFetch(CONTEXT);
-    await renderWorkplan("SELF_ASSESSMENT");
-    const btn = saveButton()!;
-    expect(btn.textContent).toContain("Save Assessment");
-    expect(btn.querySelector("svg")).not.toBeNull();
-    expect(btn.className).toMatch(/\bh-8\b/);
-    expect(btn.className).toContain("rounded-[8px]");
-    expect(btn.className).toContain("border-ds-border");
-    expect(btn.className).toContain("bg-white");
-    expect(btn.className).toContain("text-ds-text-primary");
-    expect(btn.className).not.toMatch(/bg-ds-accent|shadow/);
-    expect(btn.style.background).toBe("");
-  });
-
-  it("employee save: Saving… → Saved ✓ with Last saved, no success banner, then back to Save Assessment", async () => {
-    let release!: () => void;
-    const gate = new Promise<void>((r) => (release = r));
-    stubFetch(CONTEXT, async (url, init) => {
-      if (url.endsWith("/api/appraisals/a-1/workplan") && init?.method === "POST") {
-        await gate;
-        return jsonResponse({ ok: true });
-      }
+  it("employee save posts once, shows Last saved, and does not show a success banner", async () => {
+    stubFetch(CONTEXT, (url, init) => {
+      if (url.endsWith("/api/appraisals/a-1/workplan") && init?.method === "POST") return jsonResponse({ ok: true });
       return undefined;
     });
     await renderWorkplan("SELF_ASSESSMENT");
-
-    await act(async () => saveButton()!.click());
-    expect(saveButton()!.textContent).toContain("Saving…");
-    expect(saveButton()!.disabled).toBe(true);
-
-    await act(async () => release());
-    await flush();
-    expect(saveButton()!.textContent).toContain("Saved ✓");
+    await runSave();
     expect(container.querySelector("[data-midyear-last-saved]")!.textContent).toBe("Last saved just now");
     expect(container.textContent).not.toContain("Changes saved successfully.");
     const posts = fetchMock.mock.calls.filter(([u, i]) => String(u).endsWith("/api/appraisals/a-1/workplan") && i?.method === "POST");
     expect(posts).toHaveLength(1);
     expect(JSON.parse(String(posts[0][1].body))).toMatchObject({ workplanId: "wp-1", idsToDelete: [] });
-
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, DRAFT_SAVED_MS + 50));
-    });
-    expect(saveButton()!.textContent).toContain("Save Assessment");
-    expect(container.querySelector("[data-midyear-last-saved]")).not.toBeNull();
   });
 
   it("a failed save shows the existing error and keeps the entered values", async () => {
@@ -328,30 +298,26 @@ describe("Final Review workplan: Save Assessment action", () => {
       setter.call(input, "55");
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
-    await act(async () => saveButton()!.click());
-    await flush();
+    await runSave();
     expect(container.textContent).toContain("Could not save workplan");
     expect(rowOf("Task three").querySelector<HTMLInputElement>('input[type="number"]')!.value).toBe("55");
-    expect(saveButton()!.textContent).toContain("Save Assessment");
     expect(container.querySelector("[data-midyear-last-saved]")).toBeNull();
   });
 
   it("manager save PATCHes only the objectives the supervisor verified, as an explicit acceptance", async () => {
     stubFetch(CONTEXT, (url, init) => (url.includes("/api/workplan-items/") && init?.method === "PATCH" ? jsonResponse({ ok: true }) : undefined));
     await renderWorkplan("MANAGER_REVIEW", "manager");
-    expect(saveButton()!.textContent).toContain("Save Assessment");
+    expect(registeredSave).toBeTypeOf("function");
     // i-3 has no employee figure, so it cannot be accepted and stays unverified
     expect(container.querySelectorAll("[data-mgr-accept]")).toHaveLength(2);
     expect(container.querySelectorAll("[data-mgr-unverified]")).toHaveLength(3);
     const accepts = [...container.querySelectorAll<HTMLButtonElement>("[data-mgr-accept]")];
     for (const b of accepts) await act(async () => b.click());
-    await act(async () => saveButton()!.click());
-    await flush();
+    await runSave();
     const patches = fetchMock.mock.calls.filter(([, i]) => i?.method === "PATCH");
     expect(patches.map(([u]) => String(u))).toEqual(["/api/workplan-items/i-1/manager", "/api/workplan-items/i-2/manager"]);
     // The server copies the employee's stored figure and records ACCEPTED; the client never sends the figure
     expect(patches.map(([, i]) => JSON.parse(String(i!.body)))).toEqual([{ accept: true }, { accept: true }]);
-    expect(saveButton()!.textContent).toContain("Saved ✓");
   });
 
   it("a figure typed after Accept is saved as the supervisor's own result, not an acceptance", async () => {
@@ -368,8 +334,7 @@ describe("Final Review workplan: Save Assessment action", () => {
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await act(async () => input.dispatchEvent(new FocusEvent("blur", { bubbles: true })));
-    await act(async () => saveButton()!.click());
-    await flush();
+    await runSave();
     const bodies = fetchMock.mock.calls.filter(([, i]) => i?.method === "PATCH").map(([, i]) => JSON.parse(String(i!.body)));
     // Accept saves at once; the later figure is then saved as the supervisor's own result (the server marks it OVERRIDDEN)
     expect(bodies).toEqual([{ accept: true }, { mgr_actual_raw: 35, mgr_completion_date: null }]);
@@ -382,7 +347,7 @@ describe("Final Review workplan: Save Assessment action", () => {
   ] as const)("no Save action when nothing is editable (%s, %s); Download Excel stays in the card header", async (status, role) => {
     stubFetch(CONTEXT);
     await renderWorkplan(status, role);
-    expect(saveButton()).toBeNull();
+    expect(registeredSave).toBeNull();
     expect(container.querySelector("[data-assessment-actions]")).toBeNull();
     expect(downloadButtons()).toHaveLength(1);
   });
@@ -398,9 +363,9 @@ describe("Final Review workplan: Save Assessment action", () => {
     const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
     await renderWorkplan("SELF_ASSESSMENT");
     const dl = downloadButtons()[0];
-    expect(dl.className).toBe(
-      "inline-flex items-center gap-2 px-3 py-2 rounded-[8px] bg-white text-ds-text-primary border border-ds-border text-[11px] font-semibold hover:bg-ds-surface transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-    );
+    expect(dl.className).toContain("bg-white");
+    expect(dl.className).toContain("border-ds-border");
+    expect(dl.className).not.toContain("bg-ds-accent");
     await act(async () => dl.click());
     await flush();
     expect(fetchMock).toHaveBeenCalledWith("/api/appraisals/a-1/workplan/export-excel");
@@ -460,8 +425,7 @@ describe("Final Review workplan: Mid-Year carry-forward for the employee (Batch 
     await flush();
     await act(async () => dialog()!.querySelector<HTMLButtonElement>("[data-confirm-dialog-confirm]")!.click());
     await flush();
-    await act(async () => saveButton()!.click());
-    await flush();
+    await runSave();
     expect(saved!.items.find((i) => i.id === "i-3")!.actual_result).toBe(55);
     expect(saved!.items.find((i) => i.id === "i-1")!.actual_result).toBe(40);
   });

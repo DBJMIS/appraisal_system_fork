@@ -303,7 +303,7 @@ describe("Start Final Review", () => {
     expect(startButton()).toBeNull();
   });
 
-  it("workflow-transition actions keep the dark primary treatment; Save Assessment is the neutral outline", async () => {
+  it("workflow-transition actions keep the dark primary treatment; the bottom Save is the neutral outline", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ canSubmit: true, blockers: [] }) })));
     const dark = "rgb(13, 14, 16)";
     await renderTabs("IN_PROGRESS", { employee: true });
@@ -312,10 +312,11 @@ describe("Start Final Review", () => {
     const submit = [...container.querySelectorAll("button")].find((b) => b.textContent?.includes("Submit Self-Assessment"))!;
     expect(submit.style.background).toBe(dark);
     expect(submit.style.color).toBe("white");
-    const workplan = read("components/appraisal/WorkplanSection.tsx");
-    const saveBlock = workplan.slice(workplan.indexOf("data-save-assessment"), workplan.indexOf("Save Assessment\"}"));
-    expect(saveBlock).toContain("className={MIDYEAR_BUTTON.secondary}");
-    expect(saveBlock).not.toMatch(/#0d0e10|background:/);
+    const tabs = read("components/appraisal/AppraisalTabs.tsx");
+    const saveBlock = tabs.slice(tabs.indexOf("data-bottom-save"), tabs.indexOf("data-bottom-save") + 400);
+    expect(saveBlock).toContain("border-ds-border-strong");
+    expect(saveBlock).toContain("bg-white");
+    expect(read("components/appraisal/WorkplanSection.tsx")).not.toContain("data-save-assessment");
   });
 
   it("the workflow stage it leads to is still labelled Self Assessment", () => {

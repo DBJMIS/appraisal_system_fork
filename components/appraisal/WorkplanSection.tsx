@@ -15,7 +15,6 @@ import { WorkplanUploadModal } from "@/components/appraisal/workplan/WorkplanUpl
 import { MidyearResultValue, MidyearScoreLine, useMidyearFinalReviewContext } from "@/components/appraisal/workplan/MidyearFinalReviewContext";
 import { MidyearCarryForwardAction, useMidyearCarryForward } from "@/components/appraisal/workplan/MidyearCarryForward";
 import { MIDYEAR_BUTTON, MidyearLastSaved } from "@/components/appraisal/checkins/MidyearReviewWorkspace";
-import { DRAFT_SAVED_MS } from "@/hooks/useDraftSaveFeedback";
 import { formatCheckInDate } from "@/lib/midyear-config";
 import { NumericDraftInput } from "@/components/appraisal/workplan/NumericDraftInput";
 import { AppraisalSectionSkeleton } from "@/components/appraisal/AppraisalSectionSkeleton";
@@ -26,6 +25,7 @@ import {
 } from "@/components/ui/tooltip";
 import { missingWorkplanItemFields } from "@/lib/appraisal-completion";
 import { groupWorkplanRows } from "@/lib/workplan-groups";
+import { ClampText, GrowingTextarea, ObjectiveLinkControls } from "@/components/appraisal/workplan/WorkplanLayout";
 import {
   Dialog,
   DialogContent,
@@ -158,14 +158,6 @@ const PlusIcon = () => (
   </svg>
 );
 
-const SaveIcon = () => (
-  <svg style={{ width: 14, height: 14 }} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-    <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
-    <polyline points="17 21 17 13 7 13 7 21" />
-    <polyline points="7 3 7 8 15 8" />
-  </svg>
-);
-
 function workplanColumnWidths(opts: {
   canEditPlanningFields: boolean;
   showTargetColumn: boolean;
@@ -174,34 +166,25 @@ function workplanColumnWidths(opts: {
   managerReview: boolean;
 }): string[] {
   const weights: number[] = [];
-  if (!opts.showTargetColumn) {
-    weights.push(22, 22, 22, 24, 10);
+  if (opts.managerReview) {
+    weights.push(34, 8, 10, 16, 20, 12);
+  } else if (!opts.showTargetColumn) {
+    weights.push(28, 26, 28, 10);
   } else if (opts.canEditPlanningFields) {
-    weights.push(12, 12, 14, 14, 16, 8, 8, 6);
+    weights.push(26, 24, 26, 9, 7, 8);
   } else {
-    weights.push(14, 11, 11, 12);
+    weights.push(22, 20, 22);
     if (opts.showTargetColumn) weights.push(8);
-    weights.push(6);
-    if (opts.showMidyearColumn) weights.push(8);
-    if (opts.showActualResults) {
-      weights.push(8);
-      if (opts.managerReview) weights.push(7);
-      weights.push(8, 7);
-    }
+    weights.push(7);
+    if (opts.showMidyearColumn) weights.push(9);
+    if (opts.showActualResults) weights.push(10, 8, 7);
   }
   const total = weights.reduce((sum, value) => sum + value, 0);
   return weights.map((value) => `${((value / total) * 100).toFixed(2)}%`);
 }
 
-function workplanTableMinWidth(opts: {
-  canEditPlanningFields: boolean;
-  showTargetColumn: boolean;
-  showMidyearColumn: boolean;
-  showActualResults: boolean;
-  managerReview: boolean;
-}): number {
-  if (opts.canEditPlanningFields) return 1100;
-  return 1130;
+function workplanTableMinWidth(): number {
+  return 0;
 }
 
 const SendIcon = () => (
@@ -215,19 +198,6 @@ const TrashIcon = () => (
   <svg style={{ width: 14, height: 14, display: "block" }} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
     <polyline points="3 6 5 6 21 6" />
     <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-  </svg>
-);
-
-const ChevronRightIcon = () => (
-  <svg className="w-3 h-3 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-    <polyline points="9 18 15 12 9 6" />
-  </svg>
-);
-
-const ClipboardIcon = () => (
-  <svg style={{ width: 16, height: 16 }} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-    <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
-    <rect x="8" y="2" width="8" height="4" rx="1" ry="1" />
   </svg>
 );
 
@@ -344,7 +314,7 @@ function MgrActualInput({
   const isPercent = (item.metric_type ?? "PERCENT") === "PERCENT";
   if (isPercent) {
     return (
-      <div className="relative">
+      <div className="relative w-fit">
         <NumericDraftInput
           step={0.1}
           min={0}
@@ -411,29 +381,18 @@ const inputStyle: React.CSSProperties = {
   boxSizing: "border-box",
 };
 
-const textareaStyle: React.CSSProperties = {
-  ...inputStyle,
-  minHeight: "56px",
-  resize: "vertical",
-  lineHeight: 1.45,
-  fontFamily: "inherit",
-};
-
 const thStyle: React.CSSProperties = {
   boxSizing: "border-box",
   margin: 0,
   padding: "10px 12px",
   textAlign: "left",
-  fontSize: "10.5px",
-  fontWeight: 600,
-  letterSpacing: "0.07em",
-  textTransform: "uppercase",
+  fontSize: "13px",
+  fontWeight: 500,
   color: "#646f79",
   background: "#f3f3f3",
   borderBottom: "1px solid #e7e7e7",
   whiteSpace: "normal",
-  overflowWrap: "anywhere",
-  verticalAlign: "top",
+  verticalAlign: "bottom",
 };
 
 const tdStyle: React.CSSProperties = {
@@ -499,7 +458,6 @@ export function WorkplanSection({
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [typePickerItemId, setTypePickerItemId] = useState<string | null>(null);
-  const [expandedObjective, setExpandedObjective] = useState<Record<string, boolean>>({});
   const [picker, setPicker] = useState<{ open: boolean; field: "corporate" | "divisional" | null; rowId: string | null }>({ open: false, field: null, rowId: null });
   const [pickerSearch, setPickerSearch] = useState("");
   const [objectives, setObjectives] = useState<PickerObjective[]>([]);
@@ -509,10 +467,6 @@ export function WorkplanSection({
   const [activeEvidenceItem, setActiveEvidenceItem] = useState<WorkplanItemRow | null>(null);
   const [showUploadModal, setShowUploadModal] = useState(false);
   const [exportingExcel, setExportingExcel] = useState(false);
-
-  const toggleExpand = useCallback((id: string) => {
-    setExpandedObjective((prev) => ({ ...prev, [id]: !prev[id] }));
-  }, []);
 
   const status = (appraisalStatus ?? "DRAFT").toUpperCase();
   const isLocked = workplan?.locked_at != null;
@@ -538,7 +492,6 @@ export function WorkplanSection({
   const canSaveAssessment = canEditActualResults || canEditManagerWorkplanRatings;
   const carryForward = useMidyearCarryForward(appraisalId, canEditActualResults);
   const [carriedIds, setCarriedIds] = useState<Set<string>>(() => new Set());
-  const [assessmentJustSaved, setAssessmentJustSaved] = useState(false);
   const [assessmentLastSavedAt, setAssessmentLastSavedAt] = useState<number | null>(null);
 
   const isPlanningPhase = status === "DRAFT" || status === "PENDING_APPROVAL";
@@ -987,7 +940,7 @@ export function WorkplanSection({
       const employeeValue =
         type === "DATE" ? row.metric_completion_date : row.metric_actual_raw ?? (type === "PERCENT" ? row.actual_result : null);
       if (mgrTouched.has(row.id) && !mgrAccepted.has(row.id)) {
-        excluded.push({ row, reason: "You entered your own figure (not saved yet). Save Assessment keeps it." });
+        excluded.push({ row, reason: "You entered your own figure (not saved yet). Save keeps it." });
         continue;
       }
       if (row.mgr_result != null) {
@@ -1125,12 +1078,6 @@ export function WorkplanSection({
   useEffect(() => {
     if (!saveSuccess || !canSaveAssessment) return;
     setAssessmentLastSavedAt(Date.now());
-    setAssessmentJustSaved(true);
-    const timer = setTimeout(() => setAssessmentJustSaved(false), DRAFT_SAVED_MS);
-    return () => {
-      clearTimeout(timer);
-      setAssessmentJustSaved(false);
-    };
   }, [saveSuccess, canSaveAssessment]);
 
   useEffect(() => {
@@ -1171,7 +1118,7 @@ export function WorkplanSection({
       type="button"
       onClick={handleDownloadExcel}
       disabled={exportingExcel}
-      className="inline-flex items-center gap-2 px-3 py-2 rounded-[8px] bg-white text-ds-text-primary border border-ds-border text-[11px] font-semibold hover:bg-ds-surface transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+      className="inline-flex h-10 items-center gap-2 rounded-[8px] border border-ds-border bg-white px-3 text-[13px] font-medium text-ds-text-primary hover:bg-ds-surface transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
     >
       <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
         <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4" />
@@ -1261,12 +1208,9 @@ export function WorkplanSection({
         {/* Card header */}
         <div style={{ padding: "20px 24px 16px", borderBottom: "1px solid #e7e7e7", display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px", flexWrap: "wrap" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-            <div style={{ width: "32px", height: "32px", borderRadius: "9px", background: "#f3f3f3", display: "flex", alignItems: "center", justifyContent: "center", color: "#0d0e10" }}>
-              <ClipboardIcon />
-            </div>
             <div>
               <div style={{ fontFamily: "var(--ds-font-sans)", fontSize: "15px", fontWeight: 600, color: "#0d0d0d", letterSpacing: "-0.01em" }}>
-                {isPlanningPhase || status === "IN_PROGRESS" ? "Workplan Objectives" : "Performance Assessment"}
+                {status === "MANAGER_REVIEW" ? "Verify results" : isPlanningPhase || status === "IN_PROGRESS" ? "Workplan objectives" : "Performance assessment"}
               </div>
               <div style={{ fontSize: "12px", color: "#646f79", marginTop: "1px" }}>
                 {isPlanningPhase
@@ -1299,26 +1243,22 @@ export function WorkplanSection({
               <button
                 type="button"
                 onClick={() => setShowUploadModal(true)}
-                className="inline-flex items-center gap-2 px-3 py-2 rounded-[8px] bg-ds-surface text-ds-accent border border-ds-border-strong text-[11px] font-semibold hover:bg-ds-success-subtle transition-colors"
+                className="inline-flex h-10 items-center gap-2 rounded-[8px] border border-ds-border bg-white px-3 text-[13px] font-medium text-ds-text-primary hover:bg-ds-surface"
               >
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4" />
-                  <polyline points="17 8 12 3 7 8" />
-                  <line x1="12" y1="3" x2="12" y2="15" />
-                </svg>
                 Import from Excel
               </button>
+              {downloadExcelButton}
               <button
                 type="button"
                 onClick={addRow}
                 disabled={!workplan?.id}
-                className="inline-flex items-center gap-2 rounded-[8px] border border-ds-border-strong bg-white px-4 py-2 text-[13px] font-medium text-ds-text-primary disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex h-10 items-center gap-2 rounded-[8px] border border-ds-border-strong bg-white px-4 text-[13px] font-medium text-ds-text-primary disabled:cursor-not-allowed disabled:opacity-50"
               >
-                <PlusIcon /> Add Objective
+                <PlusIcon /> Add objective
               </button>
             </div>
           )}
-          {!canSaveAssessment && downloadExcelButton}
+          {!canEditPlanningFields && downloadExcelButton}
         </div>
 
         {workplan && workplan.status !== "draft" && (
@@ -1337,32 +1277,21 @@ export function WorkplanSection({
           </div>
         )}
 
-        {canSaveAssessment && (
+        {canSaveAssessment && (carryForward && carryPlan || assessmentLastSavedAt != null) && (
           <div data-assessment-actions className="flex flex-col gap-2 border-b border-ds-border px-6 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
             <div className="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
-              <button
-                type="button"
-                data-save-assessment
-                onClick={canEditManagerWorkplanRatings ? saveManagerWorkplan : saveWorkplan}
-                disabled={canEditManagerWorkplanRatings ? !canSaveManager : !canSave}
-                aria-live="polite"
-                className={MIDYEAR_BUTTON.secondary}
-              >
-                <SaveIcon /> {saving ? "Saving…" : assessmentJustSaved ? "Saved ✓" : "Save Assessment"}
-              </button>
               {assessmentLastSavedAt != null && <MidyearLastSaved at={assessmentLastSavedAt} />}
               {carryForward && carryPlan && (
                 <MidyearCarryForwardAction
                   carryForward={carryForward}
                   noun="figures"
-                  saveLabel="Save Assessment"
+                  saveLabel="Save"
                   candidates={carryPlan.candidates.map(({ row, withMidyear }) => ({ id: row.id, label: objectiveLabel(row), value: empDisplayValue(withMidyear) }))}
                   kept={carryPlan.kept.map((row) => ({ id: row.id, label: objectiveLabel(row) }))}
                   onApply={applyCarryForward}
                 />
               )}
             </div>
-            {downloadExcelButton && <div className="flex sm:justify-end">{downloadExcelButton}</div>}
           </div>
         )}
 
@@ -1528,22 +1457,18 @@ export function WorkplanSection({
           <div style={{ padding: "32px 24px", textAlign: "center" }}>
             <p style={{ color: "#646f79", fontSize: "13px" }}>
               No objectives defined yet.{" "}
-              {canEditPlanningFields && "Click \"Add Objective\" to add your first objective."}
+              {canEditPlanningFields && "Click \"Add objective\" to add your first objective."}
             </p>
           </div>
         ) : (
-          <div className="w-full overflow-x-auto" style={{ width: "100%" }}>
+          <div className="w-full" style={{ width: "100%" }}>
             <table
+              data-stack-table
+              data-workplan-table
               className="w-full table-fixed"
               style={{
                 width: "100%",
-                minWidth: workplanTableMinWidth({
-                  canEditPlanningFields,
-                  showTargetColumn,
-                  showMidyearColumn,
-                  showActualResults,
-                  managerReview: status === "MANAGER_REVIEW",
-                }),
+                minWidth: workplanTableMinWidth(),
                 tableLayout: "fixed",
                 borderCollapse: "collapse",
               }}
@@ -1557,38 +1482,37 @@ export function WorkplanSection({
                   managerReview: status === "MANAGER_REVIEW",
                 }).map((width, index) => {
                   let midyearIndex = -1;
-                  if (showMidyearColumn) {
-                    midyearIndex = canEditPlanningFields ? 2 : 1;
-                    midyearIndex += 3;
-                    if (showTargetColumn) midyearIndex += 1;
-                    midyearIndex += 1;
+                  if (showMidyearColumn && status !== "MANAGER_REVIEW") {
+                    midyearIndex = 3 + (showTargetColumn ? 1 : 0) + 1;
                   }
-                  return <col key={index} className={index === midyearIndex ? "w-[8%]" : undefined} style={{ width }} />;
+                  return <col key={index} className={showMidyearColumn && status !== "MANAGER_REVIEW" && index === midyearIndex ? "w-[8%]" : undefined} style={{ width }} />;
                 })}
               </colgroup>
               <thead>
                 <tr>
-                  {canEditPlanningFields ? (
+                  {status === "MANAGER_REVIEW" ? (
                     <>
-                      <th style={thStyle}>Corporate</th>
-                      <th style={thStyle}>Divisional</th>
+                      <th style={thStyle}>Objective and task</th>
+                      <th style={{ ...thStyle, textAlign: "right" }}>Weight</th>
+                      {showTargetColumn && <th style={thStyle}>Target</th>}
+                      <th style={thStyle}>Employee&apos;s result</th>
+                      <th style={thStyle}>Your result</th>
+                      <th style={{ ...thStyle, textAlign: "right" }}>Result</th>
                     </>
                   ) : (
-                    <th style={thStyle}>
-                      Objective <span style={{ fontWeight: 500, fontSize: "10px", color: "#646f79" }}>(click to expand)</span>
-                    </th>
+                    <>
+                      <th style={thStyle}>Major task{canEditPlanningFields && <RequiredMark />}</th>
+                      <th style={thStyle}>Key output{canEditPlanningFields && <RequiredMark />}</th>
+                      <th style={thStyle}>Performance standard{canEditPlanningFields && <RequiredMark />}</th>
+                      {showTargetColumn && <th style={thStyle}>Target</th>}
+                      <th style={{ ...thStyle, textAlign: "right" }}>Weight</th>
+                      {showMidyearColumn && <th style={{ ...thStyle, whiteSpace: "normal" }}>Mid-Year result</th>}
+                      {showActualResults && <th style={thStyle}>Actual YTD</th>}
+                      {showActualResults && <th style={thStyle}>Evidence</th>}
+                      {showActualResults && <th style={thStyle}>Points</th>}
+                      {canEditPlanningFields && <th style={{ ...thStyle, whiteSpace: "nowrap" }}>Actions</th>}
+                    </>
                   )}
-                  <th style={thStyle}>Major Tasks{canEditPlanningFields && <RequiredMark />}</th>
-                  <th style={thStyle}>Key Outputs{canEditPlanningFields && <RequiredMark />}</th>
-                  <th style={thStyle}>Performance Standard{canEditPlanningFields && <RequiredMark />}</th>
-                  {showTargetColumn && <th style={thStyle}>Target</th>}
-                  <th style={{ ...thStyle, textAlign: "center", paddingRight: "16px" }}>Weighting</th>
-                  {showMidyearColumn && <th style={{ ...thStyle, whiteSpace: "normal" }}>Mid-Year Result</th>}
-                  {showActualResults && <th style={thStyle}>Actual YTD</th>}
-                  {status === "MANAGER_REVIEW" && <th style={thStyle}>Result %</th>}
-                  {showActualResults && <th style={thStyle}>Evidence</th>}
-                  {showActualResults && <th style={thStyle}>Points</th>}
-                  {canEditPlanningFields && <th style={thStyle}>Actions</th>}
                 </tr>
               </thead>
               <tbody>
@@ -1596,172 +1520,192 @@ export function WorkplanSection({
                   <Fragment key={group.key}>
                     <tr data-workplan-group={group.key}>
                       <td colSpan={20} className="border-b border-ds-border bg-ds-surface px-4 py-3">
-                        <div className="text-[15px] font-semibold text-ds-text-primary">{group.title}</div>
-                        {group.supports ? <div className="mt-0.5 text-[13px] text-ds-text-secondary">Supports {group.supports}</div> : null}
+                        <div className="flex items-start justify-between gap-3">
+                          <div>
+                            <div className="text-[15px] font-semibold text-ds-text-primary">{group.title}</div>
+                            {group.supports ? <div className="mt-0.5 text-[13px] text-ds-text-secondary">Supports {group.supports}</div> : null}
+                          </div>
+                          <div className="shrink-0 text-[13px] text-ds-text-secondary">
+                            Weight {group.rows.reduce((sum, item) => sum + (Number(item.weight) || 0), 0)}%
+                          </div>
+                        </div>
                       </td>
                     </tr>
                     {group.rows.map((row) => (
                   <tr key={row.id} data-workplan-row={row.id} style={{ transition: "background 0.13s" }} onMouseEnter={(e) => { e.currentTarget.style.background = "#f3f3f3"; }} onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}>
-                    {/* Draft: Corporate and Divisional as separate columns; read-only: single Objective column with expand */}
-                    {canEditPlanningFields ? (
-                      <>
-                        <td style={tdStyle} className="w-[120px] max-w-[120px] align-top">
-                          {row.corporate ? (
-                            <div
-                              onClick={() => openPicker(row.id, "corporate")}
-                              className="group flex w-full cursor-pointer flex-col gap-[3px] rounded-[8px] border border-ds-border bg-white p-[5px_7px] transition-colors hover:bg-ds-surface"
-                            >
-                              <div className="flex items-center justify-between gap-1">
-                                <span className="inline-flex rounded-ds-button border border-ds-border-strong bg-ds-surface px-[6px] py-[1px] text-[9px] font-semibold text-ds-info">Corporate</span>
-                                <button
-                                  type="button"
-                                  onClick={(e) => { e.stopPropagation(); clearObjective(row.id, "corporate"); }}
-                                  className="px-[2px] text-[11px] leading-none text-ds-text-secondary opacity-0 transition-opacity hover:text-ds-error group-hover:opacity-100"
-                                >
-                                  ✕
-                                </button>
-                              </div>
-                              <p className="break-words text-[11px] font-medium leading-[1.35] text-ds-text-primary whitespace-normal">{row.corporate.title}</p>
-                              <p className="font-mono text-[9px] text-ds-text-secondary">{row.corporate.external_id}</p>
-                            </div>
-                          ) : row.corporate_objective?.trim() ? (
-                            <div
-                              onClick={() => openPicker(row.id, "corporate")}
-                              className="group flex w-full cursor-pointer flex-col gap-[3px] rounded-[8px] border border-ds-border bg-white p-[5px_7px] transition-colors hover:bg-ds-surface"
-                            >
-                              <div className="flex items-center justify-between gap-1">
-                                <span className="inline-flex rounded-ds-button border border-ds-border-strong bg-ds-surface px-[6px] py-[1px] text-[9px] font-semibold text-ds-info">Corporate</span>
-                                <button
-                                  type="button"
-                                  onClick={(e) => { e.stopPropagation(); clearObjective(row.id, "corporate"); }}
-                                  className="px-[2px] text-[11px] leading-none text-ds-text-secondary opacity-0 transition-opacity hover:text-ds-error group-hover:opacity-100"
-                                >
-                                  ✕
-                                </button>
-                              </div>
-                              <p className="break-words text-[11px] font-medium leading-[1.35] text-ds-text-primary whitespace-normal">{row.corporate_objective}</p>
-                            </div>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => openPicker(row.id, "corporate")}
-                              className="group flex h-[34px] w-[34px] cursor-pointer items-center justify-center rounded-full border-[1.5px] border-dashed border-ds-border bg-ds-surface transition-all hover:border-ds-accent hover:bg-ds-surface"
-                            >
-                              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#646f79" strokeWidth="2" className="transition-colors group-hover:stroke-ds-accent">
-                                <circle cx="12" cy="12" r="9" />
-                                <line x1="12" y1="8" x2="12" y2="16" />
-                                <line x1="8" y1="12" x2="16" y2="12" />
-                              </svg>
-                            </button>
-                          )}
-                        </td>
-                        <td style={tdStyle} className="w-[120px] max-w-[120px] align-top">
-                          {row.divisional ? (
-                            <div
-                              onClick={() => openPicker(row.id, "divisional")}
-                              className="group flex w-full cursor-pointer flex-col gap-[3px] rounded-[8px] border border-ds-border bg-white p-[5px_7px] transition-colors hover:bg-ds-surface"
-                            >
-                              <div className="flex items-center justify-between gap-1">
-                                <span className="inline-flex rounded-ds-button border border-ds-border-strong bg-ds-surface px-[6px] py-[1px] text-[9px] font-semibold text-ds-accent-hover">Divisional</span>
-                                <button
-                                  type="button"
-                                  onClick={(e) => { e.stopPropagation(); clearObjective(row.id, "divisional"); }}
-                                  className="px-[2px] text-[11px] leading-none text-ds-text-secondary opacity-0 transition-opacity hover:text-ds-error group-hover:opacity-100"
-                                >
-                                  ✕
-                                </button>
-                              </div>
-                              <p className="break-words text-[11px] font-medium leading-[1.35] text-ds-text-primary whitespace-normal">{row.divisional.title}</p>
-                              <p className="font-mono text-[9px] text-ds-text-secondary">{row.divisional.external_id}</p>
-                            </div>
-                          ) : row.division_objective?.trim() ? (
-                            <div
-                              onClick={() => openPicker(row.id, "divisional")}
-                              className="group flex w-full cursor-pointer flex-col gap-[3px] rounded-[8px] border border-ds-border bg-white p-[5px_7px] transition-colors hover:bg-ds-surface"
-                            >
-                              <div className="flex items-center justify-between gap-1">
-                                <span className="inline-flex rounded-ds-button border border-ds-border-strong bg-ds-surface px-[6px] py-[1px] text-[9px] font-semibold text-ds-accent-hover">Divisional</span>
-                                <button
-                                  type="button"
-                                  onClick={(e) => { e.stopPropagation(); clearObjective(row.id, "divisional"); }}
-                                  className="px-[2px] text-[11px] leading-none text-ds-text-secondary opacity-0 transition-opacity hover:text-ds-error group-hover:opacity-100"
-                                >
-                                  ✕
-                                </button>
-                              </div>
-                              <p className="break-words text-[11px] font-medium leading-[1.35] text-ds-text-primary whitespace-normal">{row.division_objective}</p>
-                            </div>
-                          ) : (
-                            <button
-                              type="button"
-                              disabled={!row.corporate && !row.corporate_objective?.trim()}
-                              onClick={() => (row.corporate || row.corporate_objective?.trim()) && openPicker(row.id, "divisional")}
-                              className={cn(
-                                "group flex h-[34px] w-[34px] items-center justify-center rounded-full border-[1.5px] border-dashed border-ds-border bg-ds-surface transition-all",
-                                row.corporate || row.corporate_objective?.trim()
-                                  ? "cursor-pointer hover:border-ds-accent hover:bg-ds-surface"
-                                  : "cursor-not-allowed opacity-50"
-                              )}
-                            >
-                              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#646f79" strokeWidth="2" className={cn("transition-colors", (row.corporate || row.corporate_objective?.trim()) && "group-hover:stroke-ds-accent")}>
-                                <circle cx="12" cy="12" r="9" />
-                                <line x1="12" y1="8" x2="12" y2="16" />
-                                <line x1="8" y1="12" x2="16" y2="12" />
-                              </svg>
-                            </button>
-                          )}
-                        </td>
-                      </>
-                    ) : (
-                      <td style={tdStyle} className="max-w-[180px]">
-                        <button
-                          type="button"
-                          onClick={() => toggleExpand(row.id)}
-                          className="flex items-start gap-1.5 text-left group w-full"
-                        >
-                          <span className={cn("inline-block text-ds-text-secondary transition-transform flex-shrink-0 mt-0.5", expandedObjective[row.id] && "rotate-90")}>
-                            <ChevronRightIcon />
-                          </span>
-                          <div className="min-w-0 flex-1">
-                            <p className="text-[12px] font-semibold text-ds-text-primary truncate leading-tight">
-                              {row.corporate_objective || "—"}
-                            </p>
-                            {expandedObjective[row.id] && (
-                              <p className="text-[11px] text-ds-text-secondary mt-1 leading-tight">
-                                {row.division_objective || "—"}
-                              </p>
-                            )}
+                    {status === "MANAGER_REVIEW" ? (
+                      <td style={tdStyle} data-label="Objective and task">
+                        <p className="m-0 whitespace-pre-wrap break-words text-[13px] font-medium leading-[1.4] text-ds-text-primary">{row.major_task || "—"}</p>
+                        <div className="mt-1">
+                          <ClampText text={row.performance_standard || ""} />
+                        </div>
+                        <div className="mt-1">
+                          <span className="text-[12px] text-ds-text-secondary">Output: </span>
+                          <ClampText text={row.key_output || ""} />
+                        </div>
+                        {showActualResults && (
+                          <div className="mt-2">
+                            <EvidenceBadge
+                              workplanItemId={row.id}
+                              appraisalId={appraisalId}
+                              evidenceCount={evidenceCounts[row.id] ?? 0}
+                              role={isEmployee ? "EMPLOYEE" : isHR ? "HR" : "MANAGER"}
+                              onManage={() => setActiveEvidenceItem(row)}
+                            />
                           </div>
-                        </button>
+                        )}
                       </td>
-                    )}
-                    <td style={tdStyle}>
+                    ) : (
+                    <>
+                    <td style={tdStyle} data-label="Major task">
                       {canEditPlanningFields ? (
                         <>
-                          <textarea rows={2} style={{ ...textareaStyle, minWidth: "140px" }} value={row.major_task} onChange={(e) => updateRow(row.id, "major_task", e.target.value)} placeholder="Required" aria-label="Major tasks (required)" aria-required="true" onFocus={(e) => { e.target.style.borderColor = "#0d0e10"; e.target.style.boxShadow = "0 0 0 1px var(--ds-focus)"; }} onBlur={(e) => { e.target.style.borderColor = "#8b949e"; e.target.style.boxShadow = "none"; }} />
+                          <GrowingTextarea value={row.major_task} onChange={(value) => updateRow(row.id, "major_task", value)} placeholder="Required" ariaLabel="Major tasks (required)" required />
                           <IncompleteRowHint row={row} />
+                          <ObjectiveLinkControls
+                            corporateLabel={row.corporate?.title || row.corporate_objective?.trim() || null}
+                            divisionalLabel={row.divisional?.title || row.division_objective?.trim() || null}
+                            canLinkDivisional={Boolean(row.corporate || row.corporate_objective?.trim())}
+                            onLinkCorporate={() => openPicker(row.id, "corporate")}
+                            onClearCorporate={() => clearObjective(row.id, "corporate")}
+                            onLinkDivisional={() => openPicker(row.id, "divisional")}
+                            onClearDivisional={() => clearObjective(row.id, "divisional")}
+                          />
                         </>
                       ) : (
                         <span style={{ fontSize: "13px", color: "#0d0d0d", whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{row.major_task || "—"}</span>
                       )}
                     </td>
-                    <td style={tdStyle}>
+                    <td style={tdStyle} data-label="Key output">
                       {canEditPlanningFields ? (
-                        <textarea rows={2} style={textareaStyle} value={row.key_output} onChange={(e) => updateRow(row.id, "key_output", e.target.value)} placeholder="Required" aria-label="Key output (required)" aria-required="true" onFocus={(e) => { e.target.style.borderColor = "#0d0e10"; e.target.style.boxShadow = "0 0 0 1px var(--ds-focus)"; }} onBlur={(e) => { e.target.style.borderColor = "#8b949e"; e.target.style.boxShadow = "none"; }} />
+                        <GrowingTextarea value={row.key_output} onChange={(value) => updateRow(row.id, "key_output", value)} placeholder="Required" ariaLabel="Key output (required)" required />
                       ) : (
                         <span style={{ fontSize: "13px", color: "#0d0d0d", whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{row.key_output || "—"}</span>
                       )}
                     </td>
-                    <td style={tdStyle}>
+                    <td style={tdStyle} data-label="Performance standard">
                       {canEditPlanningFields ? (
-                        <textarea rows={2} style={{ ...textareaStyle, minWidth: "140px" }} value={row.performance_standard} onChange={(e) => updateRow(row.id, "performance_standard", e.target.value)} placeholder="Required" aria-label="Performance standard (required)" aria-required="true" onFocus={(e) => { e.target.style.borderColor = "#0d0e10"; e.target.style.boxShadow = "0 0 0 1px var(--ds-focus)"; }} onBlur={(e) => { e.target.style.borderColor = "#8b949e"; e.target.style.boxShadow = "none"; }} />
+                        <GrowingTextarea value={row.performance_standard} onChange={(value) => updateRow(row.id, "performance_standard", value)} placeholder="Required" ariaLabel="Performance standard (required)" required />
                       ) : (
                         <span style={{ fontSize: "13px", color: "#0d0d0d", whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{row.performance_standard || "—"}</span>
                       )}
                     </td>
+                    </>
+                    )}
+                    {status === "MANAGER_REVIEW" ? (
+                      <>
+                        <td style={{ ...tdStyle, textAlign: "right" }} data-label="Weight">
+                          <span className="text-[13px] tabular-nums text-ds-text-primary">{row.weight}%</span>
+                        </td>
+                        {showTargetColumn && (
+                          <td style={tdStyle} data-label="Target">
+                            <span className="text-[13px] text-ds-text-primary">
+                              {(row.metric_type ?? "PERCENT") === "NUMBER" && row.metric_target != null
+                                ? String(row.metric_target)
+                                : (row.metric_type ?? "PERCENT") === "DATE" && row.metric_deadline
+                                  ? formatDeadline(row.metric_deadline)
+                                  : row.metric_target != null
+                                    ? `${row.metric_target}%`
+                                    : "—"}
+                            </span>
+                          </td>
+                        )}
+                        <td style={tdStyle} data-label="Employee's result">
+                          <div className="text-[13px] font-medium text-ds-text-primary">{empDisplayValue(row)}</div>
+                          {showMidyearColumn && (
+                            <div className="mt-1 text-[12px] text-ds-text-secondary" data-midyear-cell>
+                              Mid-Year: <MidyearResultValue value={midyearContext.results[row.id]} />
+                            </div>
+                          )}
+                        </td>
+                        <td style={tdStyle} data-label="Your result">
+                          {canEditManagerWorkplanRatings ? (
+                            (() => {
+                              const type = row.metric_type ?? "PERCENT";
+                              const mgrValue = type === "DATE" ? row.mgr_completion_date : row.mgr_actual_raw;
+                              const mgrChanged = type === "DATE"
+                                ? row.mgr_completion_date != null && row.mgr_completion_date !== row.metric_completion_date
+                                : row.mgr_actual_raw != null && row.mgr_actual_raw !== row.metric_actual_raw;
+                              const mgrConfirmed = row.mgr_result != null;
+                              const employeeValue = type === "DATE" ? row.metric_completion_date : row.metric_actual_raw;
+                              const canAccept = !mgrConfirmed && employeeValue != null && employeeValue !== "";
+                              return (
+                                <div className="flex min-w-0 flex-col gap-1.5">
+                                  <div className="flex min-w-0 items-center gap-2">
+                                    <div className="min-w-0 flex-1">
+                                      <MgrActualInput
+                                        item={row}
+                                        value={mgrValue ?? null}
+                                        onChange={(v) => {
+                                          setMgrAccepted((prev) => {
+                                            if (!prev.has(row.id)) return prev;
+                                            const next = new Set(prev);
+                                            next.delete(row.id);
+                                            return next;
+                                          });
+                                          updateRow(row.id, type === "DATE" ? "mgr_completion_date" : "mgr_actual_raw", v);
+                                        }}
+                                        isChanged={mgrChanged}
+                                        isConfirmed={mgrConfirmed}
+                                        isDate={type === "DATE"}
+                                      />
+                                    </div>
+                                    {canAccept && (
+                                      <button
+                                        type="button"
+                                        data-mgr-accept
+                                        disabled={acceptingIds.has(row.id)}
+                                        onClick={() => void acceptEmployeeResult(row.id)}
+                                        className="inline-flex h-9 shrink-0 items-center rounded-md border border-ds-border bg-white px-2.5 text-[12px] font-medium text-ds-text-primary hover:bg-ds-surface disabled:opacity-50"
+                                        title="Save the employee's figure as your verified result"
+                                        aria-label={`Accept the employee's result for ${objectiveLabel(row)}`}
+                                      >
+                                        {acceptingIds.has(row.id) ? "Saving…" : "Accept"}
+                                      </button>
+                                    )}
+                                  </div>
+                                  {acceptErrors[row.id] && (
+                                    <span role="alert" className="text-[12px] font-medium text-ds-error">
+                                      {acceptErrors[row.id]}
+                                    </span>
+                                  )}
+                                  {!mgrConfirmed && (
+                                    <span data-mgr-unverified className="text-[12px] font-medium text-ds-warning">
+                                      Not verified yet
+                                    </span>
+                                  )}
+                                  {mgrConfirmed && !mgrTouched.has(row.id) && row.mgr_assessment && (
+                                    <span data-mgr-assessment={row.mgr_assessment} className="text-[12px] font-medium text-ds-text-secondary">
+                                      {row.mgr_assessment === "ACCEPTED" ? "Accepted employee's result" : "Adjusted by supervisor"}
+                                    </span>
+                                  )}
+                                </div>
+                              );
+                            })()
+                          ) : (
+                            <span className="text-[13px] text-ds-text-primary">
+                              {(row.metric_type ?? "PERCENT") === "DATE"
+                                ? (row.mgr_completion_date ? formatDeadline(row.mgr_completion_date) : "—")
+                                : row.mgr_result != null
+                                  ? String(row.mgr_result)
+                                  : "—"}
+                            </span>
+                          )}
+                        </td>
+                        <td style={{ ...tdStyle, textAlign: "right" }} data-label="Result">
+                          <div className="text-[13px] font-semibold tabular-nums text-ds-text-primary">
+                            {(row.mgr_result ?? calcMgrResult(row)) ?? "—"}
+                          </div>
+                          <div className="mt-0.5 text-[12px] tabular-nums text-ds-text-secondary">
+                            {formatScore(calculatePoints(row.weight, row.mgr_result ?? calcMgrResult(row) ?? row.actual_result))} pts
+                          </div>
+                        </td>
+                      </>
+                    ) : (
+                    <>
                     {/* Target column: DRAFT = type-specific input; after DRAFT = read-only. When DRAFT, "change type" opens type picker. */}
                     {showTargetColumn && (
-                      <td style={tdStyle}>
+                      <td style={tdStyle} data-label="Target">
                         {canEditPlanningFields ? (
                           <>
                             {(row.metric_type ?? "PERCENT") === "NUMBER" ? (
@@ -1838,54 +1782,20 @@ export function WorkplanSection({
                         )}
                       </td>
                     )}
-                    <td style={{ ...tdStyle, textAlign: "center", paddingRight: "16px" }}>
+                    <td style={{ ...tdStyle, textAlign: "center", paddingRight: "16px" }} data-label="Weight">
                       {canEditPlanningFields ? (
-                        <input type="number" min={0} max={100} style={{ ...inputStyle, width: "22px" }} value={row.weight === 0 ? "" : row.weight} onChange={(e) => updateRow(row.id, "weight", e.target.value === "" ? 0 : Number(e.target.value))} onFocus={(e) => { e.target.style.borderColor = "#0d0e10"; e.target.style.boxShadow = "0 0 0 1px var(--ds-focus)"; }} onBlur={(e) => { e.target.style.borderColor = "#8b949e"; e.target.style.boxShadow = "none"; }} />
+                        <input type="number" min={0} max={100} aria-label="Weight" style={{ ...inputStyle, width: "64px", minWidth: 0, textAlign: "right" }} value={row.weight === 0 ? "" : row.weight} onChange={(e) => updateRow(row.id, "weight", e.target.value === "" ? 0 : Number(e.target.value))} onFocus={(e) => { e.target.style.borderColor = "#0d0e10"; e.target.style.boxShadow = "0 0 0 1px var(--ds-focus)"; }} onBlur={(e) => { e.target.style.borderColor = "var(--ds-border-control)"; e.target.style.boxShadow = "none"; }} />
                       ) : (
-                        <div className="flex justify-center">
-                          {showActualResults ? (
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <span className="inline-flex items-center justify-center px-2.5 py-1 rounded-ds-badge bg-ds-text-primary text-white text-[11px] font-semibold cursor-default">
-                                  {row.weight}%
-                                </span>
-                              </TooltipTrigger>
-                              <TooltipContent side="top" sideOffset={8} className="border-0 bg-ds-text-primary px-3 py-2.5 text-white shadow-ds-popover">
-                                <div className="font-semibold text-[11px] mb-1.5 text-white/70 uppercase tracking-wide">
-                                  Grade Thresholds
-                                </div>
-                                {[
-                                  { g: "A", mult: 1.0, color: "#2e7d4f" },
-                                  { g: "B", mult: 0.8, color: "#8b949e" },
-                                  { g: "C", mult: 0.6, color: "#3d5a78" },
-                                  { g: "D", mult: 0.4, color: "#8a5a00" },
-                                  { g: "E", mult: 0.2, color: "#b42318" },
-                                ].map(({ g, mult, color }) => (
-                                  <div key={g} className="flex items-center gap-2 py-0.5 text-[10px] whitespace-nowrap">
-                                    <span className="font-semibold w-3" style={{ color }}>{g}</span>
-                                    <span className="text-white/60">×{mult}</span>
-                                    <span className="text-white font-semibold ml-auto">
-                                      {(row.weight * mult).toFixed(1)} pts
-                                    </span>
-                                  </div>
-                                ))}
-                              </TooltipContent>
-                            </Tooltip>
-                          ) : (
-                            <span className="inline-flex items-center justify-center px-2.5 py-1 rounded-ds-badge bg-ds-text-primary text-white text-[11px] font-semibold cursor-default">
-                              {row.weight}%
-                            </span>
-                          )}
-                        </div>
+                        <span className="text-[13px] tabular-nums text-ds-text-primary">{row.weight}%</span>
                       )}
                     </td>
                     {showMidyearColumn && (
-                      <td style={tdStyle} data-midyear-cell>
+                      <td style={tdStyle} data-midyear-cell data-label="Mid-Year result">
                         <MidyearResultValue value={midyearContext.results[row.id]} />
                       </td>
                     )}
                     {showActualResults && (
-                      <td style={tdStyle}>
+                      <td style={tdStyle} data-label="Actual YTD">
                         {status === "MANAGER_REVIEW" && canEditManagerWorkplanRatings ? (
                           (() => {
                             const type = row.metric_type ?? "PERCENT";
@@ -2070,7 +1980,7 @@ export function WorkplanSection({
                       </td>
                     )}
                     {showActualResults && (
-                      <td style={tdStyle}>
+                      <td style={tdStyle} data-label="Evidence">
                         <EvidenceBadge
                           workplanItemId={row.id}
                           appraisalId={appraisalId}
@@ -2081,7 +1991,7 @@ export function WorkplanSection({
                       </td>
                     )}
                     {showActualResults && (
-                      <td style={tdStyle}>
+                      <td style={tdStyle} data-label="Points">
                         {status === "MANAGER_REVIEW" && (row.mgr_result != null || calcMgrResult(row) != null) ? (() => {
                           const mgrRes = row.mgr_result ?? calcMgrResult(row);
                           const empPts = calculatePoints(row.weight, row.actual_result) ?? 0;
@@ -2105,64 +2015,29 @@ export function WorkplanSection({
                     )}
                     
                     {canEditPlanningFields && (
-                      <td style={tdStyle}>
-                        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <button
-                                type="button"
-                                onClick={() => duplicateRow(row.id)}
-                                style={{
-                                  width: "30px",
-                                  height: "30px",
-                                  padding: 0,
-                                  borderRadius: "8px",
-                                  background: "#f3f3f3",
-                                  border: "1px solid #d0d4d8",
-                                  display: "flex",
-                                  alignItems: "center",
-                                  justifyContent: "center",
-                                  color: "#2b2d31",
-                                  cursor: "pointer",
-                                  transition: "all 0.15s",
-                                }}
-                                onMouseEnter={(e) => { e.currentTarget.style.background = "#2b2d31"; e.currentTarget.style.color = "white"; e.currentTarget.style.borderColor = "#2b2d31"; }}
-                                onMouseLeave={(e) => { e.currentTarget.style.background = "#f3f3f3"; e.currentTarget.style.color = "#2b2d31"; e.currentTarget.style.borderColor = "#d0d4d8"; }}
-                                aria-label="Duplicate objective"
-                              >
-                                <Copy size={14} />
-                              </button>
-                            </TooltipTrigger>
-                            <TooltipContent side="top" sideOffset={8} className="border-0 bg-ds-text-primary px-3 py-2.5 text-white shadow-ds-popover">
-                              Duplicate objective
-                            </TooltipContent>
-                          </Tooltip>
+                      <td style={tdStyle} data-label="Actions">
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => duplicateRow(row.id)}
+                            className="inline-flex h-9 w-9 items-center justify-center rounded-md text-ds-text-secondary hover:bg-ds-surface hover:text-ds-text-primary"
+                            aria-label="Duplicate objective"
+                          >
+                            <Copy size={14} />
+                          </button>
                           <button
                             type="button"
                             aria-label="Delete objective"
                             title="Delete objective"
                             onClick={() => deleteRow(row.id)}
-                            style={{
-                              width: "30px",
-                              height: "30px",
-                              padding: 0,
-                              borderRadius: "8px",
-                              background: "#fef2f2",
-                              border: "1px solid #fbd5d5",
-                              display: "flex",
-                              alignItems: "center",
-                              justifyContent: "center",
-                              color: "#b42318",
-                              cursor: "pointer",
-                              transition: "all 0.15s",
-                            }}
-                            onMouseEnter={(e) => { e.currentTarget.style.background = "#b42318"; e.currentTarget.style.color = "white"; e.currentTarget.style.borderColor = "#b42318"; }}
-                            onMouseLeave={(e) => { e.currentTarget.style.background = "#fef2f2"; e.currentTarget.style.color = "#b42318"; e.currentTarget.style.borderColor = "#fbd5d5"; }}
+                            className="inline-flex h-9 w-9 items-center justify-center rounded-md text-ds-text-secondary hover:bg-ds-surface hover:text-ds-error"
                           >
                             <TrashIcon />
                           </button>
                         </div>
                       </td>
+                    )}
+                    </>
                     )}
                   </tr>
                     ))}
@@ -2171,18 +2046,20 @@ export function WorkplanSection({
               </tbody>
               <tfoot>
                 <tr style={{ background: "#f3f3f3" }}>
-                  <td colSpan={canEditPlanningFields ? 6 : !showTargetColumn ? 4 : 5} style={{ ...tdStyle, textAlign: "right", border: "none" }}>
-                    <span style={{ fontSize: "11.5px", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.05em", color: "#646f79" }}>TOTAL</span>
+                  <td colSpan={status === "MANAGER_REVIEW" ? 1 : !showTargetColumn ? 3 : 4} style={{ ...tdStyle, textAlign: "right", border: "none" }}>
+                    <span className="text-[13px] font-medium text-ds-text-secondary">Total</span>
                   </td>
-                  <td style={{ ...tdStyle, border: "none", textAlign: "center" }}>
+                  <td style={{ ...tdStyle, border: "none", textAlign: "right" }}>
                     <span style={{ fontFamily: "var(--ds-font-sans)", fontSize: "15px", fontWeight: 600, color: totalWeight === 100 ? "#2e7d4f" : "#b42318" }}>{totalWeight.toFixed(1)}%</span>
                   </td>
-                  {showMidyearColumn && <td style={{ ...tdStyle, border: "none" }} />}
+                  {status === "MANAGER_REVIEW" && showTargetColumn && <td style={{ ...tdStyle, border: "none" }} />}
+                  {status !== "MANAGER_REVIEW" && showMidyearColumn && <td style={{ ...tdStyle, border: "none" }} />}
                   {showActualResults && (
                     <>
-                      <td style={{ ...tdStyle, border: "none" }} />
+                      {status !== "MANAGER_REVIEW" && <td style={{ ...tdStyle, border: "none" }} />}
+                      {status !== "MANAGER_REVIEW" && <td style={{ ...tdStyle, border: "none" }} />}
                       {status === "MANAGER_REVIEW" && <td style={{ ...tdStyle, border: "none" }} />}
-                      <td style={{ ...tdStyle, border: "none" }} />
+                      {status === "MANAGER_REVIEW" && <td style={{ ...tdStyle, border: "none" }} />}
                       <td style={{ ...tdStyle, border: "none", textAlign: "right" }}>
                         {(() => {
                           const supervisor = status === "DRAFT" || status === "IN_PROGRESS" || status === "SELF_ASSESSMENT" ? null : getSupervisorTotalPoints(items);
@@ -2214,27 +2091,6 @@ export function WorkplanSection({
                 </tr>
               </tfoot>
             </table>
-            {canEditPlanningFields && items.length > 1 && (
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "flex-start",
-                  alignItems: "center",
-                  padding: "12px 16px",
-                  borderTop: "1px solid #e7e7e7",
-                  background: "white",
-                }}
-              >
-                <button
-                  type="button"
-                  onClick={addRow}
-                  disabled={!workplan?.id}
-                  className="inline-flex items-center gap-2 rounded-[8px] border border-ds-border-strong bg-white px-4 py-2 text-[13px] font-medium text-ds-text-primary disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <PlusIcon /> Add Objective
-                </button>
-              </div>
-            )}
           </div>
         )}
       </div>

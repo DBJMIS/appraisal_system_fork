@@ -65,7 +65,7 @@ afterEach(() => {
 });
 
 describe("draft workplan actions", () => {
-  it("keeps Add Objective outlined and leaves saving to the bottom bar", async () => {
+  it("keeps Add objective outlined and leaves saving to the bottom bar", async () => {
     await act(async () => {
       root.render(
         createElement(
@@ -85,14 +85,16 @@ describe("draft workplan actions", () => {
     await flush();
     const labels = [...container.querySelectorAll("button")].map((button) => button.textContent?.trim() ?? "");
     expect(labels.some((label) => label.includes("Save Workplan"))).toBe(false);
-    const add = [...container.querySelectorAll("button")].find((button) => button.textContent?.includes("Add Objective"));
+    const add = [...container.querySelectorAll("button")].find((button) => button.textContent?.includes("Add objective"));
     expect(add).toBeTruthy();
     expect(add!.className).toContain("border");
     expect(add!.className).toContain("bg-white");
     expect(add!.getAttribute("style") ?? "").not.toContain("#0d0d0d");
+    expect([...container.querySelectorAll("button")].filter((button) => button.textContent?.includes("Add objective"))).toHaveLength(1);
+    const headers = [...container.querySelectorAll("thead th")].map((th) => th.textContent?.replace("*", "").trim());
+    expect(headers).toEqual(["Major task", "Key output", "Performance standard", "Target", "Weight", "Actions"]);
     const table = container.querySelector("table");
     expect(table).toBeTruthy();
-    expect(table!.style.minWidth).toBe("1100px");
-    expect(table!.parentElement?.className).toContain("overflow-x-auto");
+    expect(table!.parentElement?.className).not.toContain("overflow-x-auto");
   });
 });

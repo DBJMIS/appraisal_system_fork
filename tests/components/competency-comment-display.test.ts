@@ -19,6 +19,7 @@ type Access = { status: string; canEditSelfRatings: boolean; canEditManagerRatin
 let container: HTMLDivElement;
 let root: Root;
 let fetchMock: ReturnType<typeof vi.fn>;
+let registeredSave: (() => Promise<void>) | null = null;
 
 async function flush() {
   for (let i = 0; i < 20; i++) await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
@@ -59,6 +60,7 @@ type FactorSectionProps = {
   canEditSelfRatings: boolean;
   canEditManagerRatings: boolean;
   canEditWeights?: boolean;
+  registerSave?: (save: (() => Promise<void>) | null) => void;
 };
 const FACTOR_SECTIONS: Record<CategoryType, ComponentType<FactorSectionProps>> = {
   core: CoreCompetenciesSection,
@@ -94,6 +96,7 @@ const harnesses: Harness[] = [
           };
         });
         vi.stubGlobal("fetch", fetchMock);
+        registeredSave = null;
         await act(async () => {
           root.render(
             createElement(FACTOR_SECTIONS[type], {
@@ -102,6 +105,9 @@ const harnesses: Harness[] = [
               canEditSelfRatings: access.canEditSelfRatings,
               canEditManagerRatings: access.canEditManagerRatings,
               canEditWeights: access.status === "DRAFT",
+              registerSave: (save: (() => Promise<void>) | null) => {
+                registeredSave = save;
+              },
             })
           );
         });
@@ -128,6 +134,7 @@ const harnesses: Harness[] = [
         return { ok: true, status: 200, json: async () => ({ competencies }) };
       });
       vi.stubGlobal("fetch", fetchMock);
+      registeredSave = null;
       await act(async () => {
         root.render(
           createElement(TechnicalCompetenciesSection, {
@@ -137,6 +144,9 @@ const harnesses: Harness[] = [
             canDeleteCompetencies: false,
             canEditSelfRatings: access.canEditSelfRatings,
             canEditManagerRatings: access.canEditManagerRatings,
+            registerSave: (save: (() => Promise<void>) | null) => {
+              registeredSave = save;
+            },
           })
         );
       });
@@ -151,8 +161,7 @@ const harnesses: Harness[] = [
 ];
 
 const row = (name: string) => [...container.querySelectorAll("tbody tr")].find((tr) => tr.textContent?.includes(name))!;
-const buttonNamed = (label: string) => [...container.querySelectorAll("button")].find((b) => b.textContent === label);
-const save = () => buttonNamed("Save Ratings");
+const save = () => registeredSave;
 
 describe.each(harnesses)("$name comment visibility by stage", (h) => {
   // Rating flags are forced on to prove the grid itself refuses rating editing in DRAFT.
@@ -169,11 +178,11 @@ describe.each(harnesses)("$name comment visibility by stage", (h) => {
     expect(container.querySelector(`input[name="${h.rowName} supervisor rating"]`)).toBeNull();
     expect(container.querySelector('[role="group"]')).toBeNull();
 
-    expect(save()).toBeUndefined();
-    const button = buttonNamed(h.draftSaveLabel);
-    expect(button).toBeDefined();
-    if (!button!.disabled) {
-      await act(async () => button!.click());
+    expect(container.textContent).not.toContain("Save Ratings");
+    if (registeredSave) {
+      await act(async () => {
+        await registeredSave?.();
+      });
       await flush();
       const posted = h.postedRow();
       expect(posted).toBeDefined();
@@ -182,14 +191,15 @@ describe.each(harnesses)("$name comment visibility by stage", (h) => {
     }
   });
 
-  it("SELF_ASSESSMENT and MANAGER_REVIEW keep the Save Ratings label and editable rating controls", async () => {
+  it("SELF_ASSESSMENT and MANAGER_REVIEW keep editable rating controls and no section Save button", async () => {
     await h.render({ status: "SELF_ASSESSMENT", canEditSelfRatings: true, canEditManagerRatings: false }, { self: null, manager: null });
-    expect(save()).toBeDefined();
+    expect(save()).toBeTypeOf("function");
+    expect(container.textContent).not.toContain("Save Ratings");
     expect(container.querySelector(`input[name="${h.rowName} employee rating"]`)).not.toBeNull();
     expect(container.querySelector(`input[name="${h.rowName} supervisor rating"]`)).toBeNull();
 
     await h.render({ status: "MANAGER_REVIEW", canEditSelfRatings: false, canEditManagerRatings: true }, { self: null, manager: null });
-    expect(save()).toBeDefined();
+    expect(save()).toBeTypeOf("function");
     expect(container.querySelector(`input[name="${h.rowName} supervisor rating"]`)).not.toBeNull();
     expect(container.querySelector(`input[name="${h.rowName} employee rating"]`)).toBeNull();
   });

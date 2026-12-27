@@ -370,3 +370,42 @@
 .back-link:hover {
   color: var(--ds-text-primary) !important;
 }
+
+/* Workplan, results and summary become labelled cards below 768px. */
+@media (max-width: 767px) {
+  [data-stack-table] {
+    display: block;
+    width: 100%;
+    min-width: 0 !important;
+  }
+  [data-stack-table] thead {
+    display: none;
+  }
+  [data-stack-table] tbody,
+  [data-stack-table] tfoot,
+  [data-stack-table] colgroup {
+    display: block;
+  }
+  [data-stack-table] tr {
+    display: block;
+    border-bottom: 1px solid var(--ds-border);
+    padding: 12px 12px 8px;
+  }
+  [data-stack-table] td,
+  [data-stack-table] th {
+    display: block;
+    width: 100% !important;
+    max-width: none !important;
+    padding: 6px 0;
+    border: 0;
+    text-align: left !important;
+  }
+  [data-stack-table] td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 2px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--ds-text-secondary);
+  }
+}

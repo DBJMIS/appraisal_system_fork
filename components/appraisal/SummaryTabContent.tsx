@@ -161,8 +161,8 @@ export default function SummaryTabContent({
           </p>
         </div>
         <div className="overflow-hidden rounded-ds-panel border border-ds-border bg-ds-background">
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse">
+          <div className="max-md:overflow-visible md:overflow-x-auto">
+            <table data-stack-table data-summary-table className="w-full border-collapse">
               <thead>
                 <tr>
                   <th rowSpan={2} className={cn(thClass, "min-w-[200px] text-left align-bottom")}>Component</th>
@@ -183,12 +183,12 @@ export default function SummaryTabContent({
               <tbody>
                 {summaryResult.components.map((c) => (
                   <tr key={c.key}>
-                    <td className={tdClass}>
+                    <td className={tdClass} data-label="Component">
                       <div className="text-[14px] font-medium leading-[1.4] text-ds-text-primary">{c.name}</div>
                       <div className="mt-0.5 text-xs text-ds-text-secondary">{c.sub}</div>
                     </td>
-                    <td className={cn(tdClass, "text-right tabular-nums text-ds-text-primary")}>{c.weight}</td>
-                    <td className={cn(tdClass, "border-l text-right tabular-nums text-ds-text-primary")}>
+                    <td className={cn(tdClass, "text-right tabular-nums text-ds-text-primary")} data-label="Weight">{c.weight}</td>
+                    <td className={cn(tdClass, "border-l text-right tabular-nums text-ds-text-primary")} data-label="Actual %">
                       {c.actual == null ? (
                         <span data-section-incomplete={c.key} className="text-xs text-ds-text-secondary">
                           {c.required > 0 ? `${c.assessed} of ${c.required} assessed` : "—"}
@@ -197,10 +197,10 @@ export default function SummaryTabContent({
                         `${c.actual}%`
                       )}
                     </td>
-                    <td className={cn(tdClass, "text-right font-semibold tabular-nums text-ds-text-primary")}>
+                    <td className={cn(tdClass, "text-right font-semibold tabular-nums text-ds-text-primary")} data-label="Points">
                       {c.points == null ? <span className="font-normal text-ds-text-secondary">—</span> : formatScore(c.points)}
                     </td>
-                    <td className={tdClass}>
+                    <td className={tdClass} data-label="Grade">
                       {c.grade == null ? (
                         <span className="text-ds-text-secondary">—</span>
                       ) : (
@@ -211,7 +211,7 @@ export default function SummaryTabContent({
                       )}
                     </td>
                     {GRADE_LETTERS.map((letter, i) => (
-                      <td key={letter} className={cn(tdClass, "text-right text-xs tabular-nums text-ds-text-secondary", i === 0 && "border-l")}>
+                      <td key={letter} className={cn(tdClass, "text-right text-xs tabular-nums text-ds-text-secondary", i === 0 && "border-l")} data-label={`${letter} points`}>
                         {c.gradeThresholds[letter].toFixed(1)}
                       </td>
                     ))}

@@ -1128,7 +1128,7 @@ export function AppraisalTabs({
       {/* Tab content with animation */}
       <div
         key={activeTab}
-        className="w-full"
+        className={`w-full ${showBottomBar ? "pb-28" : ""}`}
         style={{ animation: "fadeUp 0.3s ease both" }}
       >
         {isInProgress && ["core", "technical", "productivity", "leadership"].includes(activeTab) && (
@@ -1202,8 +1202,8 @@ export function AppraisalTabs({
       )}
 
       {showBottomBar ? (
-      <div data-appraisal-bottom-bar className="sticky bottom-0 z-20 mt-6 flex min-w-0 max-w-full flex-wrap items-center justify-between gap-3 border-t border-ds-border bg-white px-4 py-3">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-4 text-[13px]">
+      <div data-appraisal-bottom-bar className="sticky bottom-0 z-20 mt-6 flex min-w-0 max-w-full flex-wrap items-center justify-between gap-3 border-t border-ds-border bg-white px-4 py-3 max-md:flex-col max-md:items-stretch">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-4 text-[13px] max-md:w-full">
           {planMeta && activeTab === "workplan" ? (
             <span className="tabular-nums text-ds-text-primary">
               Total weight {planMeta.totalWeight.toFixed(1)}% of 100%
@@ -1245,7 +1245,7 @@ export function AppraisalTabs({
             </span>
           ) : null}
         </div>
-        <div className="flex flex-wrap items-center justify-end gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2 max-md:w-full max-md:justify-start">
           {saveReady ? (
             <button
               type="button"

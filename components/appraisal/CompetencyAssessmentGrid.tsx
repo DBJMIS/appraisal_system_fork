@@ -5,7 +5,7 @@ import { RATING_LABELS, RATING_LEGEND } from "@/lib/rating-scale";
 import { RatingControl } from "@/components/ui/rating-control";
 import { VarianceChip, isGrade } from "./RatingPillGroup";
 import { competencyCommentDisplay } from "@/lib/competency-comment-display";
-import { MIDYEAR_BUTTON, MidyearLastSaved } from "@/components/appraisal/checkins/MidyearReviewWorkspace";
+import { MidyearLastSaved } from "@/components/appraisal/checkins/MidyearReviewWorkspace";
 import { DRAFT_SAVED_MS } from "@/hooks/useDraftSaveFeedback";
 import type { MidyearCarryForward } from "@/lib/midyear-final-review-context";
 import { MidyearCarryForwardAction } from "@/components/appraisal/workplan/MidyearCarryForward";
@@ -196,9 +196,6 @@ export function CompetencyAssessmentGrid({
   canEditManagerRatings,
   canEditWeights,
   onChange,
-  onSave,
-  saveDisabled,
-  saving = false,
   error,
   saveSuccess,
   totalWeight,
@@ -207,7 +204,6 @@ export function CompetencyAssessmentGrid({
   showRowActions = false,
   headerActions,
   workflowStatus,
-  draftSaveLabel = "Save Weights",
   midyearRatings,
 }: CompetencyAssessmentGridProps) {
   // DRAFT configures weights only; assessment ratings belong to SELF_ASSESSMENT / MANAGER_REVIEW.
@@ -217,9 +213,7 @@ export function CompetencyAssessmentGrid({
   const showCommentColumn = !isDraft;
   const owner = selfRatingEditable ? "Your" : "Employee";
   const selfRatingHeader = `${owner} Rating`;
-  const selfCommentHeader = `${owner} ${selfCommentLabel}`;
-  const { justSaved, lastSavedAt } = useSaveFeedback(saveSuccess);
-  const saveLabel = saving ? "Saving…" : justSaved ? "Saved ✓" : isDraft ? draftSaveLabel : "Save Ratings";
+  const { lastSavedAt } = useSaveFeedback(saveSuccess);
   const carry =
     selfRatingEditable && midyearRatings
       ? {
@@ -237,7 +231,7 @@ export function CompetencyAssessmentGrid({
       <MidyearCarryForwardAction
         carryForward={midyearRatings}
         noun="ratings"
-        saveLabel="Save Ratings"
+        saveLabel="Save"
         candidates={carry.candidates}
         kept={carry.kept}
         onApply={(ids) => ids.forEach((id) => onChange(id, "self_rating_code", midyearRatings.ratings[id]))}
@@ -267,11 +261,6 @@ export function CompetencyAssessmentGrid({
             )}
             {carryAction}
             {headerActions}
-            {canEdit && (
-              <button type="button" data-save-ratings onClick={onSave} disabled={saveDisabled} className={MIDYEAR_BUTTON.secondary}>
-                {saveLabel}
-              </button>
-            )}
           </div>
         )}
       </div>
@@ -285,9 +274,8 @@ export function CompetencyAssessmentGrid({
               <col className={showCommentColumn ? (managerRatingEditable || selfRatingEditable ? "w-[20%]" : "w-[26%]") : "w-[40%]"} />
               {showRequiredLevel && <col className="w-[8%]" />}
               <col className="w-[6%]" />
-              <col className={selfRatingEditable ? "w-[34%]" : "w-[12%]"} />
-              {showCommentColumn && <col className="w-[12%]" />}
-              <col className={managerRatingEditable ? "w-[38%]" : "w-[12%]"} />
+              <col className={selfRatingEditable ? "w-[28%]" : "w-[18%]"} />
+              <col className={managerRatingEditable ? "w-[32%]" : "w-[16%]"} />
               <col className="w-[6%]" />
               {showRowActions && <col className="w-[7%]" />}
             </colgroup>
@@ -297,8 +285,7 @@ export function CompetencyAssessmentGrid({
                 {showRequiredLevel && <th className={thClass}>Required</th>}
                 <th className={`${thClass} text-right`}>Weight</th>
                 <th className={thClass}>{selfRatingHeader}</th>
-                {showCommentColumn && <th className={thClass}>{selfCommentHeader}</th>}
-                <th className={thClass}>Supervisor Rating</th>
+                <th className={thClass}>Supervisor rating</th>
                 <th className={`${thClass} text-right`}>Score</th>
                 {showRowActions && (
                   <th className={thClass}>
@@ -366,28 +353,23 @@ export function CompetencyAssessmentGrid({
                       ) : (
                         <RatingValue value={row.selfRating} />
                       )}
+                      {showCommentColumn && selfCommentDisplay !== "hidden" && (
+                        <div className="mt-2" data-comment="self">
+                          {selfCommentDisplay === "edit" ? (
+                            <CommentInput
+                              label={`${row.name} employee ${selfCommentLabel.toLowerCase()}`}
+                              value={row.selfComments}
+                              onChange={(v) => onChange(row.id, "self_comments", v)}
+                              placeholder={selfCommentPlaceholder}
+                            />
+                          ) : (
+                            <CommentValue value={row.selfComments} />
+                          )}
+                        </div>
+                      )}
                     </td>
-                    {showCommentColumn && (
-                      <td className={`${tdClass} ${wideCell} ${selfCommentDisplay === "hidden" ? "max-lg:hidden" : ""}`}>
-                        {selfCommentDisplay !== "hidden" && (
-                          <div data-comment="self">
-                            <MobileLabel>{selfCommentHeader}</MobileLabel>
-                            {selfCommentDisplay === "edit" ? (
-                              <CommentInput
-                                label={`${row.name} employee ${selfCommentLabel.toLowerCase()}`}
-                                value={row.selfComments}
-                                onChange={(v) => onChange(row.id, "self_comments", v)}
-                                placeholder={selfCommentPlaceholder}
-                              />
-                            ) : (
-                              <CommentValue value={row.selfComments} />
-                            )}
-                          </div>
-                        )}
-                      </td>
-                    )}
                     <td className={`${tdClass} ${wideCell}`} data-manager-rating>
-                      <MobileLabel>Supervisor Rating</MobileLabel>
+                      <MobileLabel>Supervisor rating</MobileLabel>
                       <div className="flex min-w-0 items-center gap-2">
                         <div className="min-w-0 flex-1">
                           {managerRatingEditable ? (
@@ -441,7 +423,6 @@ export function CompetencyAssessmentGrid({
                   {totalWeight}%
                 </td>
                 <td className="px-2.5 py-1.5 max-lg:hidden" />
-                {showCommentColumn && <td className="px-2.5 py-1.5 max-lg:hidden" />}
                 <td className="px-2.5 py-1.5 max-lg:hidden" />
                 <td className="px-2.5 py-1.5 text-right max-lg:p-0" data-total-score>
                   <MobileLabel>Score</MobileLabel>

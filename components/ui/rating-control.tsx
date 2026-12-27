@@ -58,7 +58,7 @@ export function RatingControl({
       }}
     >
       <legend className={legendHidden ? "sr-only" : "mb-2 text-[13px] font-medium text-ds-text-primary"}>{legend}</legend>
-      <div className="flex flex-wrap gap-1.5">
+      <div className={cn("flex flex-wrap gap-1.5", compact && "max-md:grid max-md:grid-cols-5")}>
         {scale.map((option) => {
           const checked = option.value === value;
           return (

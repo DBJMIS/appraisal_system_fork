@@ -15,7 +15,8 @@ import { LeadershipSection } from "@/components/appraisal/LeadershipSection";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-type SectionProps = { appraisalId: string; canEditSelfRatings: boolean; canEditManagerRatings: boolean; canEditWeights?: boolean };
+type SectionProps = { appraisalId: string; canEditSelfRatings: boolean; canEditManagerRatings: boolean; canEditWeights?: boolean; registerSave?: (save: (() => Promise<void>) | null) => void };
+let registeredSave: (() => Promise<void>) | null = null;
 
 const SECTIONS: Record<CategoryType, { component: ComponentType<SectionProps>; title: string; factorLabel: string; commentHeader: string; file: string }> = {
   core: { component: CoreCompetenciesSection, title: "Core Competencies", factorLabel: "Competency", commentHeader: "Your Comment", file: "CoreCompetenciesSection" },
@@ -45,6 +46,7 @@ function stubFetch(getBody: unknown) {
 }
 
 async function render(element: ReturnType<typeof createElement>) {
+  registeredSave = null;
   await act(async () => {
     root.render(element);
   });
@@ -89,7 +91,8 @@ describe.each(CATEGORY_TYPES)("%s assessment grid", (type) => {
     expect(container.querySelector("h2")?.textContent).toBe(title);
     expect(container.querySelector("h2")?.parentElement?.querySelector("svg")).toBeNull();
     const headers = [...container.querySelectorAll("thead th")].map((th) => th.textContent);
-    expect(headers).toEqual([factorLabel, "Weight", "Your Rating", commentHeader, "Supervisor Rating", "Score"]);
+    expect(headers).toEqual([factorLabel, "Weight", "Your Rating", "Supervisor rating", "Score"]);
+    expect(commentHeader).toBeTruthy();
     expect(container.querySelectorAll("tbody tr")).toHaveLength(own.length);
     expect(container.querySelector("tfoot td")?.textContent).toBe("Total");
     expect(read(`components/appraisal/${file}.tsx`)).not.toMatch(/linear-gradient|#3b82f6|boxShadow/);
@@ -97,7 +100,14 @@ describe.each(CATEGORY_TYPES)("%s assessment grid", (type) => {
 
   it("employee rating click, comment and save send the same payload shape as before", async () => {
     stubFetch(factorRatingsResponse());
-    await render(createElement(component, { appraisalId: "a-1", canEditSelfRatings: true, canEditManagerRatings: false }));
+    await render(createElement(component, {
+      appraisalId: "a-1",
+      canEditSelfRatings: true,
+      canEditManagerRatings: false,
+      registerSave: (save) => {
+        registeredSave = save;
+      },
+    }));
     const target = own[0];
 
     const rating = container.querySelector(`input[name="${target.name} employee rating"][value="7"]`) as HTMLInputElement;
@@ -107,8 +117,9 @@ describe.each(CATEGORY_TYPES)("%s assessment grid", (type) => {
     const comment = container.querySelector(`textarea[aria-label^="${target.name} employee"]`) as HTMLTextAreaElement;
     await act(async () => setNativeValue(comment, "strong delivery"));
 
-    const save = [...container.querySelectorAll("button")].find((b) => b.textContent === "Save Ratings")!;
-    await act(async () => save.click());
+    await act(async () => {
+      await registeredSave?.();
+    });
     for (let i = 0; i < 5; i++) await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
 
     const posted = postedRatings();
@@ -173,7 +184,7 @@ describe("Technical competencies grid", () => {
   it("separates competency, required level, weight, employee, manager and score columns", async () => {
     await renderTech({});
     const headers = [...container.querySelectorAll("thead th")].map((th) => th.textContent);
-    expect(headers).toEqual(["Competency", "Required", "Weight", "Employee Rating", "Employee Comment", "Supervisor Rating", "Score"]);
+    expect(headers).toEqual(["Competency", "Required", "Weight", "Employee Rating", "Supervisor rating", "Score"]);
     const [first] = container.querySelectorAll("tbody tr");
     expect(first.textContent).toContain("Budgeting");
     expect(first.textContent).toContain("own view");
@@ -186,7 +197,16 @@ describe("Technical competencies grid", () => {
   });
 
   it("setup edits and save send the same PUT payload as before", async () => {
-    await renderTech({ canEditSetup: true });
+    let techSave: (() => Promise<void>) | null = null;
+    stubTech();
+    const { TechnicalCompetenciesSection } = await import("@/components/appraisal/TechnicalCompetenciesSection");
+    await render(createElement(TechnicalCompetenciesSection, {
+      ...base,
+      canEditSetup: true,
+      registerSave: (save) => {
+        techSave = save;
+      },
+    }));
     const name = container.querySelector('input[aria-label="Competency 1 name"]') as HTMLInputElement;
     await act(async () => setNativeValue(name, "Budget control"));
     const level = container.querySelector('select[aria-label="Competency 1 required level"]') as HTMLSelectElement;
@@ -198,12 +218,13 @@ describe("Technical competencies grid", () => {
     await act(async () => setNativeValue(weight, "55"));
     expect(container.textContent).toContain("Must equal 100%");
 
-    const save = [...container.querySelectorAll("button")].find((b) => b.textContent === "Save Ratings")!;
-    expect(save.disabled).toBe(true);
+    expect(container.textContent).not.toContain("Save Ratings");
     const weight2 = container.querySelector('input[aria-label="Reporting weight"]') as HTMLInputElement;
     await act(async () => setNativeValue(weight2, "45"));
-    expect(save.disabled).toBe(false);
-    await act(async () => save.click());
+    expect(container.textContent).toContain("Total weight: 100%");
+    await act(async () => {
+      await techSave?.();
+    });
     await flush();
 
     const put = techFetch.mock.calls.find(([, init]) => (init as RequestInit | undefined)?.method === "PUT")!;

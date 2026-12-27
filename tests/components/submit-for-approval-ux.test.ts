@@ -270,7 +270,7 @@ describe("Workplan editor required-field indicators", () => {
 
   const header = (label: string) => [...container.querySelectorAll("th")].find((th) => th.textContent?.startsWith(label))!;
 
-  it.each(["Major Tasks", "Key Outputs", "Performance Standard"])("marks %s as required in the DRAFT editor", async (label) => {
+  it.each(["Major task", "Key output", "Performance standard"])("marks %s as required in the DRAFT editor", async (label) => {
     stubWorkplanFetch();
     await renderWorkplan("DRAFT");
     const mark = header(label).querySelector("[data-required-mark]");

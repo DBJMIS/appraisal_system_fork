@@ -136,3 +136,54 @@ At 390 the workplan table scrolls sideways so the weight and action columns can 
 ## Earlier Phase 3 notes
 
 The screens, Supervisor wording, and the first empty-UAT comparison are unchanged from the `a43e86d` report, except where this proof replaced them. PDFs still say Manager. Email and API text still say manager where they did before. `lib/appraisal-access.ts` was not changed in this proof.
+
+## Part A layout rebuild
+
+The workplan, supervisor results, competencies, summary and bottom bar were rebuilt to the layout requested for this run. Fields, actions, handlers, validation and saved values stayed the same. The prepared backup with 6 objectives was restored first. `inet_server_addr()` was `127.0.0.1/32`.
+
+### Process comparison
+
+The full comparison from this report was run again after the layout change. The prepared backup was restored before the HEAD run and before the `64aad0a` run. Every step matched, including saved records, summary 68.8 and grade E, Excel cell contents, and PDF preview bytes.
+
+### Scores before the supervisor rates
+
+On supervisor review, before any supervisor rating, each competency row shows a score and the section total shows 70.0. The row score uses the supervisor rating when one exists, and otherwise the employee rating: `manager_rating_code ?? self_rating_code`, then the rating-scale value times the weight. `64aad0a` uses the same fallback in `CoreCompetenciesSection`, `ProductivitySection` and `LeadershipSection`.
+
+The workplan Result column shows points before the supervisor has verified a result. The displayed result stays blank until a supervisor result exists. The points use `row.mgr_result ?? calcMgrResult(row) ?? row.actual_result`. `calcMgrResult` uses only the supervisor's entered figure. When that is empty, the points fall back to the employee's `actual_result`. `64aad0a` also showed the employee's points in the Points column when no supervisor result existed. The official Summary does not use that fallback: before supervisor ratings it says scores will appear once ratings are entered, and the component rows say 0 assessed.
+
+### Mockup differences
+
+| Screen | Remaining difference | Reason |
+| --- | --- | --- |
+| Workplan | Group titles are the synthetic divisional objectives, and each task still has link, change and remove controls under the major task | The mockup sample plan is grouped by named objectives. The live plan is grouped by the saved links. The controls stay because linking is an existing action, and the repeated Corporate and Divisional columns were removed. |
+| Workplan | Target still has the unit and "change type" | Those are existing fields, not part of the mockup sample. |
+| Workplan | Import from Excel and Download Excel are plain outline buttons, and Add objective appears once | Matches the requested layout. The mockup also shows a filled Add objective; the app keeps one outline Add objective so Submit for Approval stays the only black button. |
+| Workplan | Bottom bar says Save and Submit for Approval, and shows total weight | The bottom Save replaced the section save. The mockup label "Save workplan" was not copied. |
+| Workplan | Progress bar, tabs and page header follow the Phase 3 shell, not the mockup header | The shell was already built. This run changed the table layout. |
+| Supervisor results | Status says Supervisor Review, and the result column also shows points | On-screen wording for this run is Supervisor. Points were kept because they are an existing value. |
+| Supervisor results | "Your result" starts empty, with Accept beside it and "Not verified yet" beneath | The saved supervisor figure stays empty until Accept or an entered value. The mockup sample shows a filled 80%. |
+| Supervisor results | Show more, evidence, Mid-Year, Go to next outstanding, and Accept all stay | Those actions were already on the screen and were kept. |
+| Supervisor results | Progress reads 0 / 17 fields | That count comes from the existing completion check, not the mockup's 1 of 3. |
+| Competencies | Supervisor rating uses the 1-10 control, and the comment field stays visible under it | The comment must stay visible. The mockup uses a compact "Add comment" and a selected black rating. The employee comment now sits under the employee rating, so the two no longer share one line. |
+| Competencies | Score shows 14.0 before the supervisor rates | Same fallback as `64aad0a`. See Scores before the supervisor rates. |
+| All tabs | Only the bottom Save remains. Summary has no Save | Summary is read-only. |
+| Below 768px | Workplan, results and Summary stack as labelled cards. Ratings use two rows of five. The bottom bar puts the message on its own line | Matches the requested small-screen layout. Tabs still scroll sideways, with the existing cue, so every tab can be reached. |
+
+### Screenshots
+
+`draft-workplan-1440.png`, `draft-workplan-390.png`, `draft-core-competencies-1440.png`, `draft-core-competencies-390.png`, `review-workplan-1440.png`, `review-workplan-390.png`, `review-core-competencies-1440.png`, `review-core-competencies-390.png`, `review-summary-1440.png`, `review-summary-390.png`.
+
+At 1440 and 390 the measured page overflow was 0. After scrolling, Your result stayed above the bottom bar. The result input and Accept sit side by side, with the status beneath.
+
+### Checks
+
+- Type check: passed
+- Lint: 0 errors, 13 warnings
+- Tests: 154 files, 2,791 passed
+- Build: passed, with UAT settings. The build output contains `http://127.0.0.1:54321`
+- Keyboard: Tab reached the bottom Save on supervisor review. Focus used the browser outline.
+- Contrast: header text 4.63:1, "Not verified yet" 5.93:1, Save text 19.44:1. The supervisor result input border measured 1.32:1 and the Save border measured 1.49:1, both below 3:1. Those borders were already on the screen.
+
+### Tests changed
+
+Visible layout changed, so these tests now look for the new headers, one Add objective, the bottom Save, and no section Save button: `workplan-draft-actions`, `submit-for-approval-ux`, `appraisal-page-shell`, `final-review-workplan`, `actual-ytd-input`, `competency-grid`, `competency-compact-ui`, `competency-comment-display`. Permission, workflow and scoring assertions were not weakened.

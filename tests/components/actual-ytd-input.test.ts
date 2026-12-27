@@ -76,8 +76,11 @@ function stubFetch(items: unknown[]) {
   mocks.browserCreateClient.mockReturnValue({ from: () => query });
 }
 
+let registeredSave: (() => Promise<void>) | null = null;
+
 async function renderWorkplan(items: unknown[], appraisalStatus = "SELF_ASSESSMENT", role: "employee" | "manager" = "employee") {
   stubFetch(items);
+  registeredSave = null;
   await act(async () => {
     root.render(
       createElement(
@@ -90,6 +93,9 @@ async function renderWorkplan(items: unknown[], appraisalStatus = "SELF_ASSESSME
           isEmployee: role === "employee",
           isManager: role === "manager",
           isHR: false,
+          registerSave: (save: (() => Promise<void>) | null) => {
+            registeredSave = save;
+          },
         })
       )
     );
@@ -127,8 +133,9 @@ async function blur(input: HTMLInputElement) {
 }
 
 async function save() {
-  const btn = container.querySelector<HTMLButtonElement>("[data-save-assessment]")!;
-  await act(async () => btn.click());
+  await act(async () => {
+    await registeredSave?.();
+  });
   await flush();
 }
 
