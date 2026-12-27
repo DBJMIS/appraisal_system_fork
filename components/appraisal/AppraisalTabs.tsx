@@ -275,6 +275,8 @@ export function AppraisalTabs({
   const [unsavedModalSaving, setUnsavedModalSaving] = useState(false);
   const [unsavedModalError, setUnsavedModalError] = useState<string | null>(null);
   const saveCurrentTabRef = useRef<(() => Promise<void>) | null>(null);
+  const saveInFlightRef = useRef(false);
+  const submitInFlightRef = useRef(false);
   // Sections swallow their own save errors and only report clean on success, so this is read straight after a save.
   const dirtyRef = useRef<Set<string>>(new Set());
   const router = useRouter();
@@ -344,6 +346,8 @@ export function AppraisalTabs({
       setUnsavedModalError("This section cannot be saved from here. Cancel and use its Save button, or discard the changes.");
       return;
     }
+    if (saveInFlightRef.current) return;
+    saveInFlightRef.current = true;
     setUnsavedModalSaving(true);
     setUnsavedModalError(null);
     try {
@@ -351,6 +355,7 @@ export function AppraisalTabs({
     } catch {
       // reported below: the section stays dirty
     } finally {
+      saveInFlightRef.current = false;
       setUnsavedModalSaving(false);
     }
     if (dirtyRef.current.has(activeTab)) {
@@ -381,6 +386,8 @@ export function AppraisalTabs({
 
   /** Submits the plan; resolves to an error message, or reloads on success. */
   const submitPlan = async (agree: boolean): Promise<string | null> => {
+    if (submitInFlightRef.current) return null;
+    submitInFlightRef.current = true;
     setSubmitForApprovalSubmitting(true);
     try {
       const res = await fetch(`/api/appraisals/${appraisal.id}/submit-for-approval`, {
@@ -400,7 +407,20 @@ export function AppraisalTabs({
     } catch {
       return "Failed to submit for approval";
     } finally {
+      submitInFlightRef.current = false;
       setSubmitForApprovalSubmitting(false);
+    }
+  };
+
+  const saveCurrentTab = async () => {
+    if (saveInFlightRef.current) return;
+    const save = saveCurrentTabRef.current;
+    if (!save) return;
+    saveInFlightRef.current = true;
+    try {
+      await save();
+    } finally {
+      saveInFlightRef.current = false;
     }
   };
   const [summaryTotalPoints, setSummaryTotalPoints] = useState<number>(0);
@@ -737,6 +757,14 @@ export function AppraisalTabs({
       : null;
   const currentUserHasNotApproved = currentUserRoleForApproval && !approvals.some((a) => a.role === currentUserRoleForApproval);
   const currentUserHasNotSigned = false;
+  const showBottomBar =
+    saveReady ||
+    Boolean(planMeta && activeTab === "workplan") ||
+    showSubmitForApproval ||
+    (isInProgress && can("start_self_assessment", isEmployee)) ||
+    (status === "SELF_ASSESSMENT" && can("submit_self_assessment", isEmployee)) ||
+    (status === "MANAGER_REVIEW" && can("recall_self_assessment", isEmployee)) ||
+    (status === "MANAGER_REVIEW" && showManagerReviewActions && activeTab !== "signoffs");
 
   return (
     <div>
@@ -1173,7 +1201,8 @@ export function AppraisalTabs({
         document.body
       )}
 
-      <div data-appraisal-bottom-bar className="sticky bottom-0 z-20 mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-ds-border bg-white px-4 py-3">
+      {showBottomBar ? (
+      <div data-appraisal-bottom-bar className="sticky bottom-0 z-20 mt-6 flex min-w-0 max-w-full flex-wrap items-center justify-between gap-3 border-t border-ds-border bg-white px-4 py-3">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-4 text-[13px]">
           {planMeta && activeTab === "workplan" ? (
             <span className="tabular-nums text-ds-text-primary">
@@ -1222,7 +1251,7 @@ export function AppraisalTabs({
               type="button"
               data-bottom-save
               className="inline-flex h-10 items-center rounded-ds-button border border-ds-border-strong bg-white px-4 text-[13px] font-medium text-ds-text-primary"
-              onClick={() => { void saveCurrentTabRef.current?.(); }}
+              onClick={() => { void saveCurrentTab(); }}
             >
               Save
             </button>
@@ -1307,6 +1336,7 @@ export function AppraisalTabs({
           ) : null}
         </div>
       </div>
+      ) : null}
     </div>
   );
 }

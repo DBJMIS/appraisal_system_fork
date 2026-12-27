@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import { CompetencyAssessmentGrid, type CompetencyGridRow } from "./CompetencyAssessmentGrid";
 import { useMidyearCarryForward } from "./workplan/MidyearCarryForward";
@@ -61,6 +61,7 @@ export function LeadershipSection({
   const [ratingScale, setRatingScale] = useState<RatingScale[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -132,6 +133,8 @@ export function LeadershipSection({
   );
 
   const saveRatings = useCallback(async () => {
+    if (savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
     setError(null);
     setSaveSuccess(false);
@@ -163,6 +166,7 @@ export function LeadershipSection({
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to save ratings");
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   }, [appraisalId, ratings, factors]);

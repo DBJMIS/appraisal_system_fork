@@ -264,7 +264,7 @@ export default async function AppraisalDetailPage({
   ];
 
   return (
-    <div className="w-full">
+    <div className="w-full min-w-0 max-w-full">
       <Link
         href="/appraisals"
         className="mb-3 inline-flex items-center gap-1.5 rounded-[4px] text-[13px] font-medium text-ds-text-secondary no-underline transition-colors duration-100 hover:text-ds-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ds-focus focus-visible:ring-offset-2"

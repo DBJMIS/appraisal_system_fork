@@ -452,7 +452,7 @@ export function SignoffsTab({
   const documentItems = signedDocumentItems(showLeadership);
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex min-w-0 max-w-full flex-col gap-5">
       {/* State A — Ready to submit */}
       {uiState === "READY_TO_SUBMIT" && (
         <>

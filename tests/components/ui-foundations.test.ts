@@ -246,4 +246,13 @@ describe("AppraisalProgress", () => {
     expect(bars[0].className).toContain("bg-ds-accent");
     expect(bars[1].className).toContain("bg-ds-border-strong");
   });
+
+  it("marks all eight steps complete on a completed appraisal", async () => {
+    await render(createElement(AppraisalProgress, { currentStepIndex: 7 }));
+    expect(container.textContent).toContain("Step 8 of 8: Complete");
+    const bars = [...container.querySelectorAll("[data-progress-bar]")];
+    expect(bars).toHaveLength(8);
+    for (const bar of bars) expect(bar.className).toContain("bg-ds-success");
+    expect(container.textContent).toContain("Complete, completed");
+  });
 });

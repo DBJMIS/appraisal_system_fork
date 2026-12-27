@@ -1,68 +1,138 @@
 # Phase 3 report: appraisal details
 
-Phase 2 is committed as `108c62b`. This phase stayed on `production-readiness`. Nothing was pushed. The approved Phase 2 visibility change is treated as expected.
+Phase 3 stayed on `production-readiness`. The Phase 3 screen commit is `a43e86d`. This proof did not start Phase 4, did not push, and did not amend `64aad0a`.
 
-Isolated UAT only: app `http://localhost:3000`, database `127.0.0.1:54329` / `dbj_uat`, API `http://127.0.0.1:54321`. Before the browser session, `inet_server_addr()` was `127.0.0.1/32`. Accounts and people shown are synthetic.
+Isolated UAT only: app `http://localhost:3000`, database `127.0.0.1:54329` / `dbj_uat`, API `http://127.0.0.1:54321`. Before restore and before the server work, `inet_server_addr()` was `127.0.0.1/32` and `current_database()` was `dbj_uat`. Adobe Sign, Azure mail, and `CRON_SECRET` stayed unset. No email and no signature request was sent.
 
-## Screens
+## Backup
 
-Appraisal details now use the page header, `AppraisalProgress`, and scrolling tabs. At 1440 the eight labels fit. At 768 and 390 the page shows “Step N of 8” and the next step. At 390 the tabs scroll and the right-edge cue is visible.
+A full JSON copy of the local UAT database was saved outside the repo at `C:\Users\dwalters\AppData\Local\Temp\uat-backups\original`. `pg_dump` is not in the portable Postgres bin, so the copy is a table dump. The copy was restored onto `dbj_uat_restore_check`, counts matched, and that scratch database was dropped. The live database still had 13 appraisals and 0 `workplan_items`.
 
-The draft bottom bar shows total weight, why Submit for Approval is disabled, Save, and the stage action. The blocker list opens from “Show 4 incomplete items” and includes “Add at least one objective”. Supervisor review keeps Accept all in the workplan code, rating controls, and supervisor comments without an extra click. At 1440 the 1–10 control stays on one row. At 768 and 390 the competency rows stack so the ratings are not clipped.
+The prepared state was saved at `C:\Users\dwalters\AppData\Local\Temp\uat-backups\prepared` and restored before each process run, with 0 count mismatches.
 
-The historical summary shows 65.4 once as the official score, then the component table, then the grade definitions. The official note is unchanged: “The Final Score is the official appraisal result. The Mid-Year Score is a checkpoint and is not averaged into it.” The total row still shows 65.4% as the weighted actual. Pending Sign-off with no agreement shows “No sign-off agreement has been created for this appraisal.” A completed appraisal hides Generate PDF and shows supervisor comments read-only. HR Review keeps Record a correction and a disabled Mark as Complete.
+When this proof finished, the original copy was restored onto `dbj_uat`. `inet_server_addr()` was `127.0.0.1/32`, all 64 table counts matched the original copy, `workplan_items` was 0, and SYN-EMP-01 was DRAFT again.
 
-On these screens the display word is Supervisor, including Supervisor Review. Roles, stored values, and code names were not renamed.
+## Prepared content
 
-Images are in `docs/ui-build/phase-3/`.
+Signed in as synthetic users, the app created the test content. Nothing was written to the database directly, and no seed script was added to the repo.
 
-## Tests changed because the design was meant to change
+HR uploaded a synthetic operational plan through `/api/operational-plan/upload`. That created 1 corporate objective and 2 divisional objectives. The employee then saved 6 objectives on the draft appraisal: 3 linked to a divisional objective and 3 not linked. Each objective used long text. Weights were 20, 20, 15, 15, 15 and 15, total 100%. Core and productivity weights were saved so each category totalled 100%. One technical competency was added with weight 100%. Completion then returned `canSubmit: true`.
 
-- `appraisal-page-shell`, `midyear-substatus`, `ui-foundations`, `ui-primitives`, `workplan-approval-panel`: Supervisor Review wording and the progress bar.
-- `submit-for-approval-ux`: blockers stay closed until opened from the bar; empty draft says “Add at least one objective”.
-- `summary-tab`: the official score is not repeated in the table footer.
-- `signoffs-tab`: signer role Supervisor; completed sign-off is read-only.
-- `competency-comment-display`, `competency-grid`, `competency-sections`, `competency-compact-ui`: Supervisor Rating, visible comments, compact 1–10 control, and stacked rows below 1024px. The weight column is 6% so the rating row fits.
-- `team-hierarchy-rows`: nested status text is “supervisor review”.
-- `tests/lib/workplan-groups.test.ts`: linked, unlinked, and mixed rows. Display grouping only.
+These items could not be created through the app:
 
-Permissions, workflow, and scoring tests were not weakened.
+- A manager with exactly 4 direct reports. Reporting lines come from the synthetic HRMIS fixture. The app has no screen that adds a reporting line. SYN-HOD-01 has 1 report, SYN-MGR-01 has 10, and SYN-EMP-02 has 1.
+- A draft Leadership tab. SYN-EMP-01 is not on the management track. SYN-EMP-02 is already IN_PROGRESS and has 0 leadership rating rows.
+- A sign-off agreement. Isolated UAT has 0 `appraisal_signoffs` and 0 `appraisal_agreements`. Creating one would send a signature request, which stayed off.
+
+## Process comparison
+
+`64aad0a` was exported to `C:\Users\dwalters\AppData\Local\Temp\ams-64aad0a`. This branch was not switched. The prepared backup was restored before the `64aad0a` run and before the HEAD run. IDs and times were ignored. Every recorded step matched.
+
+| Step | Data sent | Response | Records saved | Same or different |
+| --- | --- | --- | --- | --- |
+| Refuse weights not 100%: save | Weights 10, 20, 15, 15, 15, 15 | 200 | Still DRAFT. Six items saved with those weights. 3 linked, 3 not linked | Same |
+| Refuse weights not 100%: submit | Empty submit | 422. Cannot submit for approval — not all sections are complete. Workplan weights total 90% | Still DRAFT. Weights unchanged | Same |
+| Save workplan | 6 items, weights 20, 20, 15, 15, 15, 15 | 200 | Still DRAFT. Weights saved as sent | Same |
+| Submit | Empty submit | 200 | PENDING_APPROVAL | Same |
+| Refuse submitting twice | Empty submit | 409. Cannot submit while Pending Approval | Still PENDING_APPROVAL | Same |
+| Refuse wrong role | Employee approve as MANAGER | 403. Not allowed to approve as the supervisor | Still PENDING_APPROVAL. No new approval | Same |
+| Return with a reason | Please clarify the second objective before approval. | 200 | DRAFT | Same |
+| Amend | Second objective major task changed | 200 | DRAFT. Amended text saved | Same |
+| Resubmit | Empty submit | 200 | PENDING_APPROVAL | Same |
+| Approve employee | Role EMPLOYEE | 200 | Still PENDING_APPROVAL. 1 approval | Same |
+| Approve supervisor | Role MANAGER | 200 | IN_PROGRESS. 2 approvals | Same |
+| Check-in create | SYNTHETIC quarterly check-in, QUARTERLY | 200 | IN_PROGRESS. 1 check-in | Same |
+| Check-in save | 6 responses | 200 | IN_PROGRESS. 1 check-in | Same |
+| Mid-Year start | MIDYEAR | 200 | IN_PROGRESS. 2 check-ins | Same |
+| Mid-Year employee submit | 6 results and 11 ratings | 200 | IN_PROGRESS | Same |
+| Mid-Year supervisor review | 11 ratings | 200 | IN_PROGRESS | Same |
+| Mid-Year complete | COMPLETE | 200 | IN_PROGRESS | Same |
+| Start self-assessment | Empty | 200 | SELF_ASSESSMENT | Same |
+| Save results with one missing | First objective left blank; the other five set to 80 | 200 | SELF_ASSESSMENT. First actual still empty | Same |
+| Refuse missing result | Empty submit | 422. Workplan: 1 objective incomplete, plus the competency ratings still missing at that point | Still SELF_ASSESSMENT | Same |
+| Save self-assessment results | Actual 80 on all 6 | 200 | SELF_ASSESSMENT | Same |
+| Save employee competency ratings | Rating 7 on 10 factors | 200 | SELF_ASSESSMENT | Same |
+| Save employee technical rating | Rating 7 | 200 | SELF_ASSESSMENT | Same |
+| Self-assessment submit | Empty | 200 | MANAGER_REVIEW | Same |
+| Accept one result | Accept task 1 | 200 | Task 1 ACCEPTED, manager result 80 | Same |
+| Adjust one result | Manager actual 60 on task 2 | 200 | Task 2 OVERRIDDEN, manager result 60 | Same |
+| Enter a zero | Manager actual 0 on task 3 | 200 | Task 3 OVERRIDDEN, manager result 0 | Same |
+| Accept remaining results | Accept tasks 4, 5 and 6 | 200 | Those three ACCEPTED at 80 | Same |
+| Rate competencies and add comments | Rating 8 on 10 factors, with comments | 200 | MANAGER_REVIEW | Same |
+| Rate technical competency | Rating 8 | 200 | MANAGER_REVIEW | Same |
+| Summary | Read | 200. Final score 68.8, grade E, complete | Still MANAGER_REVIEW. Sign-off was not sent | Same |
+| Excel export | Read | 200. 27,388 bytes | No further status change | Same |
+| PDF preview | Read | 200. 31,769 bytes | No further status change | Same |
+
+Final scores matched: `totalPoints` 68.8, `overallGrade` E, `overallPct` 68.8, `complete` true. The employee self-assessment view on the same summary was 77 and grade D on both runs. Excel cell contents matched. PDF preview matched after IDs and ISO times were ignored: SHA-256 `26cec41cd9af620d03105e9d7150406d70968caa3b14aa6f31a13a22edc76628`.
+
+No difference needed approval.
+
+## Bottom bar
+
+Live checks used the prepared draft, signed in as the synthetic employee.
+
+- Workplan: the first major task was changed and the bottom Save was double-clicked. One POST to `/workplan` was sent. After reload, only that marker remained.
+- Core: Professionalism 21 and Communication 19 were saved once. Reload kept those weights and left the other tabs unchanged.
+- Technical: the competency name was changed and saved once. Other tabs were unchanged.
+- Productivity: Planning 22 and Effective Time Management 18 were saved once. Other tabs were unchanged.
+- Leadership live save was not checked. See Not checked.
+- Changing the workplan and opening Core opened the existing Unsaved changes dialog. The typed text stayed in the field. `64aad0a` already has that dialog, so this is not worse.
+- A forced workplan save failure showed the error. The typed text stayed, and it was not written.
+- Draft Summary and Audit trail hid Save. Historical Complete tabs hid Save. Manager-review HR Actions, Summary and Sign-offs hid Save.
+
+Automated tests cover each editable tab, including Leadership, the unsaved-tab warning, double Save, double Submit, a failed save, and a read-only tab with no Save.
+
+After the display fixes, the prepared backup was restored and save plus a concurrent double submit were repeated on HEAD. Save returned 200. The two submits returned 200 and 409. One audit row said Submitted for approval. Weights stayed 20, 20, 15, 15, 15 and 15.
+
+## Display fixes
+
+- Sign-offs and the other appraisal tabs stay inside the page at 1440. The pending Sign-offs page has no sideways scroll and no empty strip under the tab.
+- An expanded team stays under its own manager. Nested cards keep the 260px width when the chart is in the row layout, and the connector stops at the card edge.
+- The draft workplan has no Save at the top. Both Add Objective buttons are outlined. The bottom Save is outlined. Submit for Approval is the black button.
+- On a completed appraisal, all 8 progress bars are green.
+
+## Screenshots
+
+Full-page images with the prepared content are in `docs/ui-build/phase-3/`. The 390px files are 390px wide.
+
+| File | Size |
+| --- | --- |
+| `employee-workplan-1440.png` | 1440×1531 |
+| `employee-workplan-390.png` | 390×1750 |
+| `supervisor-result-review-1440.png` | 1440×4184 |
+| `supervisor-result-review-390.png` | 390×4683 |
+| `supervisor-competencies-1440.png` | 1440×1290 |
+| `supervisor-competencies-390.png` | 390×3105 |
+| `summary-1440.png` | 1440×1535 |
+| `summary-390.png` | 390×1909 |
+| `signoffs-1440.png` | 1440×900 |
+| `signoffs-390.png` | 390×844 |
+| `expanded-team-1440.png` | 1440×2591 |
+| `expanded-team-390.png` | 390×2892 |
+
+The competency images were taken in Supervisor Review before the supervisor ratings were saved, so the employee ratings and comments are visible and the supervisor ratings are still unselected. Summary shows 68.8 and grade E. Sign-offs shows the pending appraisal with no agreement, because no agreement exists and a signature request was not sent.
+
+The expanded-team images show the department head chart. That manager has 1 direct report. Expanding that report shows 10 people, and expanding SYNTHETIC Manager Track shows 1 report. A 4-person team was not available.
+
+At 390 the workplan table scrolls sideways so the weight and action columns can be reached. The page itself does not scroll sideways.
 
 ## Checks
 
 - Type check: passed
 - Lint: 0 errors, 13 warnings, same as baseline
-- Tests: 152 files, 2,779 passed
-- Build: passed
-- `lib/appraisal-access.ts`: unchanged
-
-## Functionality compared with `64aad0a`
-
-`64aad0a` was exported to a temporary folder outside the repo. This branch was not switched. The same isolated UAT calls were run on the current app and on that export.
-
-Changed since `64aad0a` under `app/api/`, `lib/`, `middleware`, and `supabase/`:
-
-- `app/api/admin/cycles/route.ts`, `app/api/cycles/route.ts`, `app/api/me/route.ts`, `app/api/reporting/direct-reports/route.ts` — earlier approved fixes, not Phase 3
-- `lib/appraisal-completion.ts` — empty draft blocker text only
-- `lib/appraisal-status-display.ts` — Supervisor Review label
-- `lib/workplan-groups.ts` — new display helper
-- `lib/auth.ts`, `lib/breadcrumb.ts`, `lib/department-head.ts`, `lib/design-tokens.ts`, `lib/display-date.ts`, `lib/midyear-config.ts`, `lib/midyear-display.ts`, `lib/nav-active.ts`, `lib/org-chart-access.ts`, `lib/org-chart-data.ts`, `lib/org-chart.ts`, `lib/role-display.ts` — earlier phases
-- `middleware.ts`: unchanged
-- `supabase/`: no migration or schema change. `supabase/.temp/` is untracked and was left uncommitted
-
-23 recorded calls matched except the approved empty-workplan wording. Completion stayed 200. Submit stayed 422 with “Cannot submit for approval — not all sections are complete.” The employee draft save returned 200; afterwards the appraisal was still DRAFT and `workplan_items` was still 0. Historical summary `totalPoints` was 65.4 and the grade was E on both. PDF preview matched: 17,830 bytes, SHA-256 `db07e51489cc3a9274bf8ab413f605f6c19dc5a3c42f17877e105371a6ec1ede`. Excel export returned 404 “No workplan objectives to export” on both, because the UAT workplans are empty.
-
-Access checks that were run: the employee opening the supervisor-review appraisal returned 403 on both; the administrator without the HR role opening the historical summary returned 403 on both; the employee PDF preview of the historical appraisal returned 403 on both. The department head GET of the employee draft summary returned 200 on both. That employee is in Finance, so this was not an outside-department denial.
+- Tests: 154 files, 2,792 passed
+- Build: passed, with UAT settings. The build output contains `http://127.0.0.1:54321`
+- Build warnings already present: React 18 deprecation, and `middleware` should become `proxy`
 
 ## Not checked
 
-- Successful submit, return, approve, self-assessment, accept or adjust, competency save, comment save, and sign-off send. Those would change workflow state or send a signature request.
-- Live workplan grouping and Accept all. Isolated UAT has 0 `workplan_items` and 0 `department_objectives`, and no existing UAT script seeds them. Grouping is covered by the unit test. Accept all is covered by `tests/components/final-review-workplan.test.ts`.
-- An existing competency comment shown without a click. The manager-review comments in UAT were empty. The comment fields themselves render without an extra click.
-- Excel file bytes with objectives.
-- Keyboard use of Save, and contrast remeasurement.
-- Department-head denial for an appraisal outside the department. The compared draft belongs to Finance.
+- Leadership live save, reload, and “only that tab” on a real Leadership form. No management-track draft exists, and one cannot be created through the app.
+- An expanded team of exactly 4 reports, in the 260px row layout, on a live chart. No synthetic manager has 4 reports, and a reporting line cannot be added through the app. The row-layout case is covered by `tests/components/org-chart.test.ts`.
+- A populated Sign-offs agreement, signature, or Adobe send.
+- Keyboard use of the bottom Save, and contrast remeasurement.
+- Browser Cancel on the unsaved dialog. Cancel changed the dialog text from switching tabs to leaving. Escape closed it and kept the typed text.
 
-## Manager wording left unchanged
+## Earlier Phase 3 notes
 
-PDFs still say Manager, Mgr, and Manager Comments in `lib/pdf/appraisal-template.html`. Emails still say Manager review pending or overdue, Open Manager Review, and returned to Manager Review in `lib/email-templates.ts`. API and notification text still includes “manager rating(s) missing”, sign-off return messages, `lib/signoff-agreements.ts`, and `lib/signoff-reconciliation.ts`. Later-phase screens still say Manager, including check-ins, dashboard, performance history, and the profile “Line Manager”.
+The screens, Supervisor wording, and the first empty-UAT comparison are unchanged from the `a43e86d` report, except where this proof replaced them. PDFs still say Manager. Email and API text still say manager where they did before. `lib/appraisal-access.ts` was not changed in this proof.

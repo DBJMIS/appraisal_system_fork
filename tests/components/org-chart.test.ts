@@ -133,4 +133,35 @@ describe("OrgChart", () => {
     expect(container.querySelector("[data-org-depth='4']")).not.toBeNull();
     expect(container.querySelector("[data-view-only]")!.textContent).toMatch(/^View/);
   });
+
+  it("keeps an expanded team under its own manager in the row layout", async () => {
+    await act(async () => {
+      root.render(
+        createElement(OrgChart, {
+          layoutWidth: 1200,
+          reports: [
+            person("mgr-a", {
+              name: "Manager A",
+              reports: [person("child-a", { name: "Child A", reports: [], reportCount: 0 })],
+              reportCount: 1,
+            }),
+            person("mgr-b", { name: "Manager B", reports: [], reportCount: 0 }),
+          ],
+        })
+      );
+    });
+    const managerCard = container.querySelector('[data-org-card="mgr-a"]')!;
+    const toggle = managerCard.querySelector<HTMLButtonElement>("[data-org-toggle]")!;
+    await act(async () => toggle.click());
+    const managerItem = managerCard.closest("li")!;
+    const childCard = container.querySelector('[data-org-card="child-a"]')!;
+    expect(managerItem.contains(childCard)).toBe(true);
+    expect(managerItem.className).toContain("org-expanded");
+    expect(managerItem.parentElement?.contains(container.querySelector('[data-org-card="mgr-b"]'))).toBe(true);
+    expect(childCard.closest('[data-org-card="mgr-a"]')).toBeNull();
+    const css = container.querySelector("style")?.textContent ?? "";
+    expect(css).not.toContain("grid-column: 1 / -1");
+    expect(css).toContain("width: 28px");
+    expect(css).toContain("padding-left: 28px");
+  });
 });

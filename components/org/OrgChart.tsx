@@ -210,7 +210,7 @@ function OrgBranch({
               loadChildren={loadChildren}
               pageCycleName={pageCycleName}
               compact={compact}
-              fixedWidth={false}
+              fixedWidth={fixedWidth}
             />
           ))}
         </ul>
@@ -283,19 +283,20 @@ export function OrgChart({ reports, viewerName, viewerReportCount, pageCycleName
   return (
       <div ref={frame} role="region" aria-label="Team org chart" className="overflow-x-auto rounded-ds-panel border border-ds-border bg-ds-background p-4 md:p-6">
       <style>{`
-        .org-kids > li { padding-top: 12px; }
+        .org-kids > li { padding-top: 12px; padding-left: 28px; }
         .org-kids > li + li { margin-top: 0; }
         .org-kids > li::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: #d0d4d8; }
         .org-kids > li:last-child::before { bottom: auto; height: 28px; }
-        .org-kids > li::after { content: ""; position: absolute; left: 0; top: 28px; width: 16px; height: 2px; background: #d0d4d8; }
-        .org-row > li { position: relative; padding-top: 24px; }
-        .org-row > li::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: #d0d4d8; }
+        .org-kids > li::after { content: ""; position: absolute; left: 0; top: 28px; width: 28px; height: 2px; background: #d0d4d8; }
+        .org-row { align-items: start; }
+        .org-row > li { position: relative; padding-top: 24px; width: max-content; min-width: 260px; }
+        .org-row > li::before { content: ""; position: absolute; top: 0; left: -6px; right: -6px; height: 2px; background: #d0d4d8; }
         .org-row > li:first-child::before { left: 50%; }
         .org-row > li:last-child::before { right: 50%; }
         .org-row > li::after { content: ""; position: absolute; top: 0; left: calc(50% - 1px); width: 2px; height: 24px; background: #d0d4d8; }
-        .org-row > li.org-expanded { grid-column: 1 / -1; width: 100%; justify-self: stretch; }
-        .org-row > li.org-expanded > [data-org-card] { width: 260px; max-width: 100%; margin-left: auto; margin-right: auto; }
-        .org-row > li.org-expanded > .org-kids { width: 100%; }
+        .org-row > li.org-expanded { justify-self: center; }
+        .org-row > li.org-expanded > [data-org-card] { width: 260px; margin-left: auto; margin-right: auto; }
+        .org-row > li.org-expanded > .org-kids { width: max-content; margin-left: auto; margin-right: auto; }
         .org-side > li { position: relative; padding-top: 12px; }
         .org-side-left > li::before, .org-side-right > li::before { content: ""; position: absolute; top: 0; bottom: 0; width: 2px; background: #d0d4d8; }
         .org-side-left > li::before { right: -33px; }
@@ -333,7 +334,7 @@ export function OrgChart({ reports, viewerName, viewerReportCount, pageCycleName
           compact={false}
           fixedWidth
           className="org-row grid w-full justify-center justify-items-center gap-x-3 gap-y-3"
-          style={{ gridTemplateColumns: "repeat(auto-fit, 260px)" }}
+          style={{ gridTemplateColumns: `repeat(${reports.length}, minmax(260px, max-content))` }}
         />
       ) : null}
 

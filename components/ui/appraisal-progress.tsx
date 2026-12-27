@@ -45,8 +45,9 @@ export function AppraisalProgress({ currentStepIndex, className, inProgressMiles
       </p>
       <ol className="flex w-full gap-1" aria-label="Appraisal progress">
         {WORKFLOW_STEPS.map((step, i) => {
-          const completed = i < index;
-          const isCurrent = i === index;
+          const finished = index === WORKFLOW_STEPS.length - 1;
+          const completed = finished || i < index;
+          const isCurrent = !finished && i === index;
           return (
             <li key={step.status} className="min-w-0 flex-1 overflow-hidden">
               <span

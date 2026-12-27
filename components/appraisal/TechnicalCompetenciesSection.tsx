@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import {
   Select,
@@ -92,6 +92,7 @@ export function TechnicalCompetenciesSection({
   const [ratingScale, setRatingScale] = useState<RatingScaleRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showAddModal, setShowAddModal] = useState(false);
@@ -190,6 +191,8 @@ export function TechnicalCompetenciesSection({
   );
 
   const saveRatings = useCallback(async () => {
+    if (savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
     setError(null);
     setSaveSuccess(false);
@@ -225,6 +228,7 @@ export function TechnicalCompetenciesSection({
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to save ratings");
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   }, [appraisalId, competencies, onDirtyChange]);

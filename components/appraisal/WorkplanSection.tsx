@@ -166,6 +166,44 @@ const SaveIcon = () => (
   </svg>
 );
 
+function workplanColumnWidths(opts: {
+  canEditPlanningFields: boolean;
+  showTargetColumn: boolean;
+  showMidyearColumn: boolean;
+  showActualResults: boolean;
+  managerReview: boolean;
+}): string[] {
+  const weights: number[] = [];
+  if (!opts.showTargetColumn) {
+    weights.push(22, 22, 22, 24, 10);
+  } else if (opts.canEditPlanningFields) {
+    weights.push(12, 12, 14, 14, 16, 8, 8, 6);
+  } else {
+    weights.push(14, 11, 11, 12);
+    if (opts.showTargetColumn) weights.push(8);
+    weights.push(6);
+    if (opts.showMidyearColumn) weights.push(8);
+    if (opts.showActualResults) {
+      weights.push(8);
+      if (opts.managerReview) weights.push(7);
+      weights.push(8, 7);
+    }
+  }
+  const total = weights.reduce((sum, value) => sum + value, 0);
+  return weights.map((value) => `${((value / total) * 100).toFixed(2)}%`);
+}
+
+function workplanTableMinWidth(opts: {
+  canEditPlanningFields: boolean;
+  showTargetColumn: boolean;
+  showMidyearColumn: boolean;
+  showActualResults: boolean;
+  managerReview: boolean;
+}): number {
+  if (opts.canEditPlanningFields) return 1100;
+  return 1130;
+}
+
 const SendIcon = () => (
   <svg style={{ width: 14, height: 14 }} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
     <line x1="22" y1="2" x2="11" y2="13" />
@@ -454,6 +492,7 @@ export function WorkplanSection({
   const [mgrAccepted, setMgrAccepted] = useState<Set<string>>(() => new Set());
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const [submitting, setSubmitting] = useState(false);
   const [disputeOpen, setDisputeOpen] = useState(false);
   const [disputeComment, setDisputeComment] = useState("");
@@ -842,7 +881,8 @@ export function WorkplanSection({
   const canSaveManager = canEditManagerWorkplanRatings && workplan?.id && items.length > 0 && !saving;
 
   const saveWorkplan = useCallback(async () => {
-    if (!canSave || !workplan?.id) return;
+    if (!canSave || !workplan?.id || savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
     setError(null);
     setSaveSuccess(false);
@@ -881,12 +921,14 @@ export function WorkplanSection({
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to save workplan");
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   }, [canSave, workplan?.id, appraisalId, items, idsToDelete, loadWorkplan, onDirtyChange]);
 
   const saveManagerWorkplan = useCallback(async () => {
-    if (!canEditManagerWorkplanRatings || !workplan?.id || items.length === 0) return;
+    if (!canEditManagerWorkplanRatings || !workplan?.id || items.length === 0 || savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
     setError(null);
     setSaveSuccess(false);
@@ -920,6 +962,7 @@ export function WorkplanSection({
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to save manager assessment");
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   }, [canEditManagerWorkplanRatings, workplan?.id, items, mgrTouched, mgrAccepted, loadWorkplan, onDirtyChange]);
@@ -1144,7 +1187,7 @@ export function WorkplanSection({
       {/* Action buttons */}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: "10px", marginBottom: "16px", flexWrap: "wrap" }}>
         {/* Planning phase buttons */}
-        {/* Add Objective moved to card header beside Save Workplan */}
+        {/* Add Objective is in the card header. Save stays in the bottom bar. */}
         {/* Submit for Approval moved to AppraisalTabs so visible on all tabs */}
 
 
@@ -1266,62 +1309,12 @@ export function WorkplanSection({
                 Import from Excel
               </button>
               <button
+                type="button"
                 onClick={addRow}
                 disabled={!workplan?.id}
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: "7px",
-                  padding: "10px 20px",
-                  borderRadius: "8px",
-                  background: "#0d0d0d",
-                  border: "none",
-                  fontSize: "13px",
-                  fontWeight: 500,
-                  color: "white",
-                  cursor: workplan?.id ? "pointer" : "not-allowed",
-                  opacity: workplan?.id ? 1 : 0.5,
-                  transition: "background-color 0.15s ease, transform 0.1s ease",
-                }}
-                onMouseEnter={(e) => {
-                  if (!workplan?.id) return;
-                  e.currentTarget.style.background = "#0d0d0d";
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.background = "#0d0d0d";
-                  e.currentTarget.style.transform = "scale(1)";
-                }}
-                onMouseDown={(e) => {
-                  if (!workplan?.id) return;
-                  e.currentTarget.style.transform = "scale(0.98)";
-                }}
-                onMouseUp={(e) => {
-                  if (!workplan?.id) return;
-                  e.currentTarget.style.transform = "scale(1)";
-                }}
+                className="inline-flex items-center gap-2 rounded-[8px] border border-ds-border-strong bg-white px-4 py-2 text-[13px] font-medium text-ds-text-primary disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <PlusIcon /> Add Objective
-              </button>
-              <button
-                onClick={saveWorkplan}
-                disabled={!canSave}
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: "7px",
-                  padding: "9px 20px",
-                  borderRadius: "8px",
-                  background: canSave ? "#0d0e10" : "#e7e7e7",
-                  border: "none",
-                  fontSize: "13px",
-                  fontWeight: 600,
-                  color: canSave ? "white" : "#646f79",
-                  cursor: canSave ? "pointer" : "not-allowed",
-                  boxShadow: canSave ? "none" : "none",
-                  transition: "all 0.16s",
-                }}
-              >
-                <SaveIcon /> Save Workplan
               </button>
             </div>
           )}
@@ -1542,46 +1535,36 @@ export function WorkplanSection({
           <div className="w-full overflow-x-auto" style={{ width: "100%" }}>
             <table
               className="w-full table-fixed"
-              style={{ width: "100%", minWidth: "720px", tableLayout: "fixed", borderCollapse: "collapse" }}
+              style={{
+                width: "100%",
+                minWidth: workplanTableMinWidth({
+                  canEditPlanningFields,
+                  showTargetColumn,
+                  showMidyearColumn,
+                  showActualResults,
+                  managerReview: status === "MANAGER_REVIEW",
+                }),
+                tableLayout: "fixed",
+                borderCollapse: "collapse",
+              }}
             >
               <colgroup>
-                {!showTargetColumn ? (
-                  <>
-                    <col style={{ width: "22%" }} />
-                    <col style={{ width: "22%" }} />
-                    <col style={{ width: "22%" }} />
-                    <col style={{ width: "24%" }} />
-                    <col style={{ width: "10%" }} />
-                  </>
-                ) : (
-                  <>
-                    {canEditPlanningFields ? (
-                      <>
-                        <col style={{ width: "11.4%" }} />
-                        <col style={{ width: "11.4%" }} />
-                        <col style={{ width: "14.4%" }} />
-                        <col style={{ width: "14.4%" }} />
-                        <col style={{ width: "19.4%" }} />
-                        <col style={{ width: "7%" }} />
-                        <col style={{ width: "7%" }} />
-                      </>
-                    ) : (
-                      <>
-                        <col className="w-[16%]" />
-                        <col className="w-[13%]" />
-                        <col className="w-[13%]" />
-                        <col className="w-[18%]" />
-                        <col className="w-[14%]" />
-                        <col className="w-[7%]" />
-                      </>
-                    )}
-                    {showMidyearColumn && <col className="w-[8%]" />}
-                    {showActualResults && <col className="w-[12%]" />}
-                    {status === "MANAGER_REVIEW" && <col className="w-[10%]" />}
-                    {showActualResults && <col className="w-[7%]" />}
-                    {canEditPlanningFields && <col className="w-[4%]" />}
-                  </>
-                )}
+                {workplanColumnWidths({
+                  canEditPlanningFields,
+                  showTargetColumn,
+                  showMidyearColumn,
+                  showActualResults,
+                  managerReview: status === "MANAGER_REVIEW",
+                }).map((width, index) => {
+                  let midyearIndex = -1;
+                  if (showMidyearColumn) {
+                    midyearIndex = canEditPlanningFields ? 2 : 1;
+                    midyearIndex += 3;
+                    if (showTargetColumn) midyearIndex += 1;
+                    midyearIndex += 1;
+                  }
+                  return <col key={index} className={index === midyearIndex ? "w-[8%]" : undefined} style={{ width }} />;
+                })}
               </colgroup>
               <thead>
                 <tr>
@@ -2188,7 +2171,7 @@ export function WorkplanSection({
               </tbody>
               <tfoot>
                 <tr style={{ background: "#f3f3f3" }}>
-                  <td colSpan={canEditPlanningFields ? 6 : !showTargetColumn ? 4 : showActualResults ? 6 : 5} style={{ ...tdStyle, textAlign: "right", border: "none" }}>
+                  <td colSpan={canEditPlanningFields ? 6 : !showTargetColumn ? 4 : 5} style={{ ...tdStyle, textAlign: "right", border: "none" }}>
                     <span style={{ fontSize: "11.5px", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.05em", color: "#646f79" }}>TOTAL</span>
                   </td>
                   <td style={{ ...tdStyle, border: "none", textAlign: "center" }}>
@@ -2246,37 +2229,7 @@ export function WorkplanSection({
                   type="button"
                   onClick={addRow}
                   disabled={!workplan?.id}
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: "7px",
-                    padding: "10px 20px",
-                    borderRadius: "8px",
-                    background: "#0d0d0d",
-                    border: "none",
-                    fontSize: "13px",
-                    fontWeight: 500,
-                    color: "white",
-                    cursor: workplan?.id ? "pointer" : "not-allowed",
-                    opacity: workplan?.id ? 1 : 0.5,
-                    transition: "background-color 0.15s ease, transform 0.1s ease",
-                  }}
-                  onMouseEnter={(e) => {
-                    if (!workplan?.id) return;
-                    e.currentTarget.style.background = "#0d0d0d";
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.background = "#0d0d0d";
-                    e.currentTarget.style.transform = "scale(1)";
-                  }}
-                  onMouseDown={(e) => {
-                    if (!workplan?.id) return;
-                    e.currentTarget.style.transform = "scale(0.98)";
-                  }}
-                  onMouseUp={(e) => {
-                    if (!workplan?.id) return;
-                    e.currentTarget.style.transform = "scale(1)";
-                  }}
+                  className="inline-flex items-center gap-2 rounded-[8px] border border-ds-border-strong bg-white px-4 py-2 text-[13px] font-medium text-ds-text-primary disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <PlusIcon /> Add Objective
                 </button>
