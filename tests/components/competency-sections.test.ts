@@ -140,7 +140,7 @@ describe("Mid-Year ratings carry-forward in the employee's Final Review (Batch 6
     "/api/appraisals/a-1/midyear-carry-forward": { body: carry },
   });
   const rowSelect = (name: string) =>
-    [...container.querySelectorAll("tbody tr")].find((tr) => tr.textContent?.includes(name))!.querySelector<HTMLSelectElement>("[data-rating-select]")!;
+    [...container.querySelectorAll("tbody tr")].find((tr) => tr.textContent?.includes(name))!.querySelector<HTMLInputElement>("[data-rating-select] input:checked")!;
   const dialog = () => document.body.querySelector<HTMLElement>('[data-confirm-dialog="carry-forward"]');
 
   it("copies the employee's own Mid-Year rating into blank ratings only; nothing is saved until Save Ratings", async () => {

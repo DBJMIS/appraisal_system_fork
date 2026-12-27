@@ -63,11 +63,12 @@ async function renderCore(access: Access, opts: { managerRating?: string | null;
 const rowOf = (name: string) => [...container.querySelectorAll("tbody tr")].find((tr) => tr.textContent?.includes(name))!;
 const headers = () => [...container.querySelectorAll("thead th")].map((th) => th.textContent);
 const saveButton = () => container.querySelector<HTMLButtonElement>("[data-save-ratings]");
-const select = (label: string) => container.querySelector<HTMLSelectElement>(`select[aria-label="${label}"]`);
-async function choose(el: HTMLSelectElement, value: string) {
+const select = (label: string) => container.querySelector<HTMLInputElement>(`input[type="radio"][name="${label}"]:checked`)
+  ?? container.querySelector<HTMLInputElement>(`input[type="radio"][name="${label}"]`);
+async function choose(el: HTMLInputElement, value: string) {
+  const input = container.querySelector<HTMLInputElement>(`input[type="radio"][name="${el.name}"][value="${value}"]`)!;
   await act(async () => {
-    el.value = value;
-    el.dispatchEvent(new Event("change", { bubbles: true }));
+    input.click();
   });
 }
 
@@ -87,16 +88,10 @@ afterEach(() => {
 describe("compact rating control", () => {
   it("is one dropdown per rating with the existing 1–10 labels and stored codes", async () => {
     await renderCore(EMPLOYEE);
-    const el = select(`${unrated.name} employee rating`)!;
-    expect(el.tagName).toBe("SELECT");
-    const options = [...el.options];
-    expect(options[0]).toMatchObject({ value: "", disabled: true, textContent: "Select rating" });
-    expect(options.slice(1).map((o) => o.value)).toEqual(["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]);
-    expect(options.slice(1).map((o) => o.textContent)).toEqual(
-      [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => `${n} – ${RATING_LABELS[n]}`)
-    );
-    expect(el.value).toBe("");
-    expect(select(`${rated.name} employee rating`)!.value).toBe("6");
+    const radios = [...container.querySelectorAll<HTMLInputElement>(`input[type="radio"][name="${unrated.name} employee rating"]`)];
+    expect(radios.map((o) => o.value)).toEqual(["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]);
+    expect(radios.some((o) => o.checked)).toBe(false);
+    expect(container.querySelector<HTMLInputElement>(`input[type="radio"][name="${rated.name} employee rating"]:checked`)!.value).toBe("6");
   });
 
   it("replaces the ten-button strip and the per-row 'Select a rating' helper", async () => {
@@ -128,10 +123,10 @@ describe("compact rating control", () => {
 describe("employee editable state (SELF_ASSESSMENT)", () => {
   it("rates and comments only their own fields; the manager side is a compact 'Not rated'", async () => {
     await renderCore(EMPLOYEE);
-    expect(headers()).toEqual(["Competency", "Weight", "Your Rating", "Your Comment", "Manager Rating", "Score"]);
+    expect(headers()).toEqual(["Competency", "Weight", "Your Rating", "Your Comment", "Supervisor Rating", "Score"]);
     const r = rowOf(rated.name);
-    expect(r.querySelector(`select[aria-label="${rated.name} employee rating"]`)).not.toBeNull();
-    expect(r.querySelector(`select[aria-label="${rated.name} manager rating"]`)).toBeNull();
+    expect(r.querySelector(`input[name="${rated.name} employee rating"]`)).not.toBeNull();
+    expect(r.querySelector(`input[name="${rated.name} supervisor rating"]`)).toBeNull();
     const comment = r.querySelector<HTMLTextAreaElement>('[data-comment="self"] textarea')!;
     expect(comment.value).toBe("self note");
     expect(comment.getAttribute("rows")).toBe("1");
@@ -156,14 +151,14 @@ describe("employee editable state (SELF_ASSESSMENT)", () => {
 describe("manager editable state (MANAGER_REVIEW)", () => {
   it("shows the employee rating and comment read-only and makes the manager rating and comment editable", async () => {
     await renderCore(MANAGER, { managerRating: "9" });
-    expect(headers()).toEqual(["Competency", "Weight", "Employee Rating", "Employee Comment", "Manager Rating", "Score"]);
+    expect(headers()).toEqual(["Competency", "Weight", "Employee Rating", "Employee Comment", "Supervisor Rating", "Score"]);
     const r = rowOf(rated.name);
-    expect(r.querySelector(`select[aria-label="${rated.name} employee rating"]`)).toBeNull();
+    expect(r.querySelector(`input[name="${rated.name} employee rating"]`)).toBeNull();
     expect(r.querySelector("[data-self-rating]")!.textContent).toContain("6");
     expect(r.querySelector("[data-self-rating]")!.textContent).toContain(RATING_LABELS[6]);
     expect(r.querySelector('[data-comment="self"]')!.textContent).toContain("self note");
     expect(r.querySelector('[data-comment="self"] textarea')).toBeNull();
-    expect(select(`${rated.name} manager rating`)!.value).toBe("9");
+    expect(container.querySelector<HTMLInputElement>(`input[name="${rated.name} supervisor rating"]:checked`)!.value).toBe("9");
     expect(r.querySelector('[data-comment="manager"] textarea')).not.toBeNull();
     expect(r.textContent).toContain("↑3");
   });
@@ -195,7 +190,7 @@ describe("Score and weight columns", () => {
     const weight = rowOf(rated.name).querySelector("[data-weight]")!;
     expect(weight.textContent).toBe("20%");
     expect(weight.className).toContain("text-ds-text-secondary");
-    expect(container.querySelector("col.w-\\[7\\%\\]")).not.toBeNull();
+    expect(container.querySelector("col.w-\\[6\\%\\]")).not.toBeNull();
   });
 });
 
@@ -223,7 +218,7 @@ describe("Technical required level", () => {
       );
     });
     await flush();
-    expect(headers()).toEqual(["Competency", "Required", "Weight", "Your Rating", "Your Comment", "Manager Rating", "Score"]);
+    expect(headers()).toEqual(["Competency", "Required", "Weight", "Your Rating", "Your Comment", "Supervisor Rating", "Score"]);
     const cell = rowOf("Budgeting").querySelector("[data-required-cell]")!;
     expect(cell.querySelector("[data-mobile-label]")!.textContent).toBe("Required");
     const level = cell.querySelector("[data-required-level]")!;
@@ -301,20 +296,20 @@ describe("Save Ratings feedback", () => {
 });
 
 describe("responsive stacking", () => {
-  it("desktop is a fixed compact table; below md each row stacks with field labels and no horizontal scroll", async () => {
+  it("desktop is a fixed compact table; below lg each row stacks with field labels and no horizontal scroll", async () => {
     await renderCore(EMPLOYEE);
     const table = container.querySelector("[data-competency-table]")!;
-    expect(table.className).toContain("md:table-fixed");
-    expect(table.className).toContain("max-md:block");
+    expect(table.className).toContain("lg:table-fixed");
+    expect(table.className).toContain("max-lg:block");
     expect(table.closest(".overflow-x-auto")).toBeNull();
-    expect(container.querySelector("thead")!.className).toContain("max-md:hidden");
+    expect(container.querySelector("thead")!.className).toContain("max-lg:hidden");
     const row = rowOf(rated.name);
-    expect(row.className).toContain("max-md:grid");
-    expect(row.className).toContain("max-md:grid-cols-2");
+    expect(row.className).toContain("max-lg:grid");
+    expect(row.className).toContain("max-lg:grid-cols-2");
     const labels = [...row.querySelectorAll("[data-mobile-label]")].map((l) => l.textContent);
-    expect(labels).toEqual(["Weight", "Your Rating", "Your Comment", "Manager Rating", "Score"]);
-    for (const l of row.querySelectorAll("[data-mobile-label]")) expect(l.className).toContain("md:hidden");
-    expect(row.querySelector("[data-self-rating]")!.className).toContain("max-md:col-span-2");
+    expect(labels).toEqual(["Weight", "Your Rating", "Your Comment", "Supervisor Rating", "Score"]);
+    for (const l of row.querySelectorAll("[data-mobile-label]")) expect(l.className).toContain("lg:hidden");
+    expect(row.querySelector("[data-self-rating]")!.className).toContain("max-lg:col-span-2");
   });
 
   it("the header and save action stack on narrow screens", async () => {

@@ -61,15 +61,17 @@ describe("SubmitForApprovalAction", () => {
 
   it("DRAFT with blockers shows the blocker text next to the disabled button", async () => {
     await render(createElement(SubmitForApprovalAction, props));
+    expect(button().disabled).toBe(true);
+    expect(button().getAttribute("aria-describedby")).toBe("submit-for-approval-open");
+    await act(async () => container.querySelector<HTMLButtonElement>("[data-open-blockers]")!.click());
     expect(container.textContent).toContain("Appraisal incomplete");
     expect(container.textContent).toContain(BLOCKER);
-    expect(button().disabled).toBe(true);
-    expect(button().getAttribute("aria-describedby")).toBe("submit-for-approval-blockers");
   });
 
   it("shows every blocker verbatim, in the order returned", async () => {
     const blockers = ["Core Competencies: complete all factors and set weights to total 100%", BLOCKER];
     await render(createElement(SubmitForApprovalAction, { ...props, blockers }));
+    await act(async () => container.querySelector<HTMLButtonElement>("[data-open-blockers]")!.click());
     expect([...container.querySelectorAll("li")].map((li) => li.textContent)).toEqual(blockers);
   });
 
@@ -119,6 +121,7 @@ describe("completion-driven readiness (same wiring as AppraisalTabs)", () => {
     await render(createElement(Harness));
     // the server derives the management track from the appraisee; the client no longer sends it
     expect(fetchMock).toHaveBeenCalledWith("/api/appraisals/a-1/completion", { cache: "no-store" });
+    await act(async () => container.querySelector<HTMLButtonElement>("[data-open-blockers]")!.click());
     expect(container.textContent).toContain(BLOCKER);
     expect(button().disabled).toBe(true);
 
@@ -136,6 +139,7 @@ describe("completion-driven readiness (same wiring as AppraisalTabs)", () => {
   it("shows whatever blocker text the server returns, without local rules", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ canSubmit: false, blockers: ["Server says: something else"] })));
     await render(createElement(Harness));
+    await act(async () => container.querySelector<HTMLButtonElement>("[data-open-blockers]")!.click());
     expect(container.textContent).toContain("Server says: something else");
   });
 
@@ -199,6 +203,22 @@ describe("no duplicated completion logic", () => {
     });
     expect(report.sections.find((s) => s.key === "workplan")).toMatchObject({ completed: 1, total: 3 });
     expect(report.blockers).toEqual(["Workplan: 2 objective(s) incomplete"]);
+  });
+
+  it("an empty draft workplan asks for at least one objective and still blocks submit", () => {
+    const report = calcCompletion({
+      workplanItems: [],
+      appraisalStatus: "DRAFT",
+      factorRatings: [],
+      coreFactorIds: [],
+      productivityFactorIds: [],
+      leadershipFactorIds: [],
+      technicalCompetencies: [],
+      showLeadership: false,
+    });
+    expect(report.canSubmit).toBe(false);
+    expect(report.blockers).toContain("Add at least one objective");
+    expect(report.blockers.join(" ")).not.toContain("objective(s) incomplete");
   });
 });
 

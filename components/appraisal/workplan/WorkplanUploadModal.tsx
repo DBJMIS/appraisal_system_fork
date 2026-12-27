@@ -172,6 +172,7 @@ export function WorkplanUploadModal({
   /** Step 4: hierarchy-enriched rows (AI + carry-forward fallback). */
   const [enrichedRows, setEnrichedRows] = useState<Record<string, unknown>[] | null>(null);
   const [enriching, setEnriching] = useState(false);
+  const [readError, setReadError] = useState<string | null>(null);
 
   const sheetPreview = useMemo(() => {
     if (step !== "sheet" || !workbookState?.workbook || !selectedSheet) return null;
@@ -198,7 +199,7 @@ export function WorkplanUploadModal({
         setSelectedSheet(wb.SheetNames[0] ?? "");
         setStep("sheet");
       } catch (err) {
-        window.alert(err instanceof SpreadsheetRejected ? err.message : "The spreadsheet could not be read.");
+        setReadError(err instanceof SpreadsheetRejected ? err.message : "The spreadsheet could not be read.");
       }
     };
     reader.readAsArrayBuffer(file);
@@ -781,6 +782,21 @@ export function WorkplanUploadModal({
   );
 
   return typeof document !== "undefined"
-    ? createPortal(modalContent, document.body)
+    ? createPortal(
+        <>
+          {modalContent}
+          {readError ? (
+            <div role="alertdialog" aria-modal="true" aria-labelledby="workplan-read-error" className="fixed inset-0 z-[10001] flex items-center justify-center bg-black/50 p-4">
+              <div className="w-full max-w-md rounded-ds-panel border border-ds-border bg-white p-5">
+                <p id="workplan-read-error" className="m-0 text-[14px] text-ds-text-primary">{readError}</p>
+                <div className="mt-4 flex justify-end">
+                  <Button type="button" onClick={() => setReadError(null)}>Close</Button>
+                </div>
+              </div>
+            </div>
+          ) : null}
+        </>,
+        document.body
+      )
     : null;
 }

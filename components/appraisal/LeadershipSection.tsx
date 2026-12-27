@@ -167,13 +167,13 @@ export function LeadershipSection({
     }
   }, [appraisalId, ratings, factors]);
 
+  const canEdit = canEditSelfRatings || canEditManagerRatings || canEditWeights;
+
   useEffect(() => {
     if (!registerSave) return;
-    registerSave(saveRatings);
+    registerSave(canEdit ? saveRatings : null);
     return () => registerSave(null);
-  }, [registerSave, saveRatings]);
-
-  const canEdit = canEditSelfRatings || canEditManagerRatings || canEditWeights;
+  }, [registerSave, canEdit, saveRatings]);
   const totalWeight = factors.reduce(
     (sum, factor) => sum + (ratings.get(factor.id)?.weight != null ? Number(ratings.get(factor.id)!.weight) : factor.weight ?? 0),
     0

@@ -141,7 +141,7 @@ describe("Sign-off page structure", () => {
     expect(sections.map((s) => s.querySelector("h3")!.textContent?.trim())).toEqual([
       "Final result",
       "Sign-off via Adobe Sign",
-      "Manager comments",
+      "Supervisor comments",
     ]);
     for (const s of sections) {
       expect(s.getAttribute("aria-labelledby")).toBe(s.querySelector("h3")!.id);
@@ -203,7 +203,7 @@ describe("Sign-off section and signer order", () => {
     await renderTab();
     const steps = qa("[data-signer-flow] [data-signer-step]");
     expect(steps.map((s) => s.getAttribute("data-signer-step"))).toEqual(["1", "2", "3"]);
-    expect(steps.map((s) => s.querySelector("[data-signer-role]")!.textContent)).toEqual(["Employee", "Manager", "HOD"]);
+    expect(steps.map((s) => s.querySelector("[data-signer-role]")!.textContent)).toEqual(["Employee", "Supervisor", "HOD"]);
     expect(steps[0].textContent).toContain("Jane Employee");
     expect(steps[0].querySelector("[title]")!.getAttribute("title")).toBe("jane@example.com");
     expect(q("[data-signer-flow]")!.tagName).toBe("OL");
@@ -222,7 +222,7 @@ describe("Sign-off section and signer order", () => {
     });
     const steps = qa("[data-signer-step]");
     expect(steps).toHaveLength(2);
-    expect(steps.map((s) => s.querySelector("[data-signer-role]")!.textContent)).toEqual(["Employee", "Manager"]);
+    expect(steps.map((s) => s.querySelector("[data-signer-role]")!.textContent)).toEqual(["Employee", "Supervisor"]);
   });
 
   it("shows no invented signer chain when the status request fails", async () => {
@@ -279,7 +279,7 @@ describe("Adobe Sign CTA placement", () => {
     const preview = dialog.querySelector("[data-send-preview]")!.textContent!;
     expect(preview).toContain("Jane Employee");
     expect(preview).toContain("53.7 · Far Below Expectations");
-    expect(preview).toContain("Employee (Jane Employee) → Manager (Mark Manager) → HOD (Helen Head)");
+    expect(preview).toContain("Employee (Jane Employee) → Supervisor (Mark Manager) → HOD (Helen Head)");
     expect(preview).toContain("Included");
 
     await act(async () => dialog.querySelector<HTMLButtonElement>("[data-confirm-dialog-confirm]")!.click());
@@ -376,7 +376,7 @@ describe("Manager comments", () => {
     await renderTab();
     const section = q("[data-manager-comments]")!;
     expect(section.className).not.toMatch(/\bborder\b|bg-ds-surface/);
-    expect(section.querySelector("h3")!.textContent).toBe("Manager comments");
+    expect(section.querySelector("h3")!.textContent).toBe("Supervisor comments");
     expect(section.textContent).toContain("Optional · Saved with the appraisal");
     const textarea = section.querySelector("textarea")!;
     expect(textarea.getAttribute("rows")).toBe("3");

@@ -102,7 +102,7 @@ describe("Workplan Approval panel", () => {
     await renderPending({ employee: true });
     expect(buttonNamed("Approve Workplan")).toBeDefined();
     expect(buttonNamed("Approve as Employee")).toBeUndefined();
-    expect(buttonNamed("Approve as Manager")).toBeUndefined();
+    expect(buttonNamed("Approve as Supervisor")).toBeUndefined();
     const approve = buttonNamed("Approve Workplan")!;
     expect(approve.className).toContain("bg-ds-accent");
     expect(approve.className).toContain("rounded-ds-button");
@@ -131,7 +131,7 @@ describe("Workplan Approval panel", () => {
     vi.stubEnv("NEXT_PUBLIC_ALLOW_APPRAISAL_TEST_BYPASS", "true");
     await renderPending({ employee: true });
     const asEmployee = buttonNamed("Approve as Employee")!;
-    const asManager = buttonNamed("Approve as Manager")!;
+    const asManager = buttonNamed("Approve as Supervisor")!;
     expect(asEmployee).toBeDefined();
     expect(asManager).toBeDefined();
     expect(buttonNamed("Approve Workplan")).toBeUndefined();
@@ -144,13 +144,13 @@ describe("Workplan Approval panel", () => {
   it("approved pills use the success tone and pending pills the warning tone", async () => {
     await renderPending({ employee: true, approvals: [{ role: "EMPLOYEE" }] });
     const employee = badge("Employee");
-    const manager = badge("Manager");
+    const manager = badge("Supervisor");
     expect(employee.dataset.tone).toBe("success");
     expect(employee.className).toContain("bg-ds-success-subtle");
     expect(employee.textContent).toBe("✓ Employee");
     expect(manager.dataset.tone).toBe("warning");
     expect(manager.className).toContain("bg-ds-warning-subtle");
-    expect(manager.textContent).toBe("○ Manager");
+    expect(manager.textContent).toBe("○ Supervisor");
     expect(manager.className).not.toMatch(/error|coral/);
   });
 
@@ -175,7 +175,7 @@ describe("Workplan Approval panel", () => {
     await renderPending({ employee: true });
     const status = actions().querySelector<HTMLElement>("[data-approval-status-group]")!;
     const buttonsGroup = actions().querySelector<HTMLElement>("[data-approval-button-group]")!;
-    expect([...status.querySelectorAll<HTMLElement>("[data-approval-badge]")].map((b) => b.dataset.approvalBadge)).toEqual(["Employee", "Manager"]);
+    expect([...status.querySelectorAll<HTMLElement>("[data-approval-badge]")].map((b) => b.dataset.approvalBadge)).toEqual(["Employee", "Supervisor"]);
     expect([...buttonsGroup.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Approve Workplan", "Request Changes"]);
     expect(status.className).toContain("gap-2");
     expect(buttonsGroup.className).toContain("gap-2");

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import { createPortal } from "react-dom";
 import { calcMetricPercentage, calcMgrResult, getDateVariance, kpiInputError, type MetricType, type WorkplanMetricItem } from "@/lib/metric-calc";
@@ -25,6 +25,17 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { missingWorkplanItemFields } from "@/lib/appraisal-completion";
+import { groupWorkplanRows } from "@/lib/workplan-groups";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
 import { Search, ChevronRight, Building2, Layers, Briefcase, Copy } from "lucide-react";
 
 export interface PickerObjective {
@@ -136,6 +147,8 @@ interface WorkplanSectionProps {
   registerSave?: (save: (() => Promise<void>) | null) => void;
   /** Read-only oversight by a manager higher in the reporting line: no editing, no exports. */
   oversight?: boolean;
+  /** Display-only totals for the appraisal bottom bar. */
+  onBarMeta?: (meta: { totalWeight: number; incomplete: number } | null) => void;
 }
 
 const PlusIcon = () => (
@@ -299,7 +312,7 @@ function MgrActualInput({
           min={0}
           max={100}
           showRangeHint={false}
-          aria-label="Manager Actual YTD"
+          aria-label="Supervisor Actual YTD"
           data-mgr-actual
           className={cn(
             "w-16 text-center pr-5 pl-2",
@@ -321,7 +334,7 @@ function MgrActualInput({
         min={0}
         max={item.metric_target ?? undefined}
         showRangeHint={false}
-        aria-label="Manager Actual YTD"
+        aria-label="Supervisor Actual YTD"
         data-mgr-actual
         className={cn(
           "w-10 text-center px-1.5",
@@ -423,6 +436,7 @@ export function WorkplanSection({
   onDirtyChange,
   registerSave,
   oversight = false,
+  onBarMeta,
 }: WorkplanSectionProps) {
   const [isDirty, setIsDirty] = useState(false);
   useUnsavedChanges(isDirty);
@@ -441,6 +455,8 @@ export function WorkplanSection({
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [disputeOpen, setDisputeOpen] = useState(false);
+  const [disputeComment, setDisputeComment] = useState("");
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [typePickerItemId, setTypePickerItemId] = useState<string | null>(null);
@@ -805,6 +821,12 @@ export function WorkplanSection({
   }, [canEditPlanningFields, onDirtyChange]);
 
   const totalWeight = items.reduce((sum, r) => sum + (Number(r.weight) || 0), 0);
+  const incompleteCount = items.filter((row) => missingWorkplanItemFields(row).length > 0).length;
+  const displayGroups = groupWorkplanRows(items);
+  useEffect(() => {
+    onBarMeta?.({ totalWeight, incomplete: incompleteCount });
+    return () => onBarMeta?.(null);
+  }, [onBarMeta, totalWeight, incompleteCount]);
   const weightValid = Math.abs(totalWeight - 100) < 0.01 || items.length === 0;
   const hasEmptyTask = items.some((r) => !String(r.major_task).trim());
 
@@ -1070,10 +1092,14 @@ export function WorkplanSection({
 
   useEffect(() => {
     if (!registerSave) return;
+    if (readOnly) {
+      registerSave(null);
+      return;
+    }
     const save = () => (canEditManagerWorkplanRatings ? saveManagerWorkplan() : saveWorkplan());
     registerSave(save);
     return () => registerSave(null);
-  }, [registerSave, canEditManagerWorkplanRatings, saveManagerWorkplan, saveWorkplan]);
+  }, [registerSave, readOnly, canEditManagerWorkplanRatings, saveManagerWorkplan, saveWorkplan]);
 
   const submitForApproval = useCallback(async () => {
     if (!canSubmitForApproval) return;
@@ -1124,25 +1150,9 @@ export function WorkplanSection({
 
         {canRaiseDispute && (
           <button
-            onClick={async () => {
-              const comment = window.prompt("Reason for dispute (optional):");
-              if (comment === null) return;
-              setSubmitting(true);
-              setError(null);
-              try {
-                const res = await fetch(`/api/appraisals/${appraisalId}/dispute`, {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ comment: comment ?? "" }),
-                });
-                const data = await res.json();
-                if (!res.ok) throw new Error(data.error || "Failed");
-                window.location.reload();
-              } catch (e) {
-                setError(e instanceof Error ? e.message : "Failed");
-              } finally {
-                setSubmitting(false);
-              }
+            onClick={() => {
+              setDisputeComment("");
+              setDisputeOpen(true);
             }}
             disabled={submitting}
             style={{
@@ -1599,7 +1609,15 @@ export function WorkplanSection({
                 </tr>
               </thead>
               <tbody>
-                {items.map((row) => (
+                {displayGroups.map((group) => (
+                  <Fragment key={group.key}>
+                    <tr data-workplan-group={group.key}>
+                      <td colSpan={20} className="border-b border-ds-border bg-ds-surface px-4 py-3">
+                        <div className="text-[15px] font-semibold text-ds-text-primary">{group.title}</div>
+                        {group.supports ? <div className="mt-0.5 text-[13px] text-ds-text-secondary">Supports {group.supports}</div> : null}
+                      </td>
+                    </tr>
+                    {group.rows.map((row) => (
                   <tr key={row.id} data-workplan-row={row.id} style={{ transition: "background 0.13s" }} onMouseEnter={(e) => { e.currentTarget.style.background = "#f3f3f3"; }} onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}>
                     {/* Draft: Corporate and Divisional as separate columns; read-only: single Objective column with expand */}
                     {canEditPlanningFields ? (
@@ -2164,6 +2182,8 @@ export function WorkplanSection({
                       </td>
                     )}
                   </tr>
+                    ))}
+                  </Fragment>
                 ))}
               </tbody>
               <tfoot>
@@ -2425,6 +2445,50 @@ export function WorkplanSection({
         </>,
         document.body
       )}
+
+      <Dialog open={disputeOpen} onOpenChange={setDisputeOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Raise dispute</DialogTitle>
+            <DialogDescription>Reason for dispute (optional):</DialogDescription>
+          </DialogHeader>
+          <Textarea
+            aria-label="Reason for dispute (optional):"
+            value={disputeComment}
+            onChange={(event) => setDisputeComment(event.target.value)}
+          />
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setDisputeOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              disabled={submitting}
+              onClick={async () => {
+                setSubmitting(true);
+                setError(null);
+                try {
+                  const res = await fetch(`/api/appraisals/${appraisalId}/dispute`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ comment: disputeComment }),
+                  });
+                  const data = await res.json();
+                  if (!res.ok) throw new Error(data.error || "Failed");
+                  window.location.reload();
+                } catch (e) {
+                  setError(e instanceof Error ? e.message : "Failed");
+                  setDisputeOpen(false);
+                } finally {
+                  setSubmitting(false);
+                }
+              }}
+            >
+              Raise Dispute
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
     </div>
   );

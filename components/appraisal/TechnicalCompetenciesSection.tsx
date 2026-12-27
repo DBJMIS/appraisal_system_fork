@@ -229,14 +229,14 @@ export function TechnicalCompetenciesSection({
     }
   }, [appraisalId, competencies, onDirtyChange]);
 
-  useEffect(() => {
-    if (!registerSave) return;
-    registerSave(saveRatings);
-    return () => registerSave(null);
-  }, [registerSave, saveRatings]);
-
   const canEdit = canEditSelfRatings || canEditManagerRatings;
   const canEditOrSetup = canEdit || canEditSetup;
+
+  useEffect(() => {
+    if (!registerSave) return;
+    registerSave(canEditOrSetup ? saveRatings : null);
+    return () => registerSave(null);
+  }, [registerSave, canEditOrSetup, saveRatings]);
   const totalWeight = competencies.reduce((sum, c) => sum + (c.weight ?? 0), 0);
   const weightValid = !canEditSetup || competencies.length === 0 || Math.abs(totalWeight - 100) < 0.01;
   const saveDisabled = saving || (canEditSetup && competencies.length > 0 && !weightValid);

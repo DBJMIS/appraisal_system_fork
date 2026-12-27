@@ -44,7 +44,7 @@ const STORED_STATUSES: Record<string, { label: string; toneClass: string }> = {
   IN_PROGRESS: { label: "In progress", toneClass: "text-ds-lavender-text" },
   SELF_ASSESSMENT: { label: "Self Assessment", toneClass: "text-ds-lavender-text" },
   SUBMITTED: { label: "Submitted", toneClass: "text-ds-warning" },
-  MANAGER_REVIEW: { label: "Manager Review", toneClass: "text-ds-warning" },
+  MANAGER_REVIEW: { label: "Supervisor Review", toneClass: "text-ds-warning" },
   PENDING_SIGNOFF: { label: "Pending Sign-off", toneClass: "text-ds-warning" },
   HOD_REVIEW: { label: "HOD Review (legacy)", toneClass: "text-ds-warning" },
   HR_REVIEW: { label: "HR Review", toneClass: "text-ds-warning" },

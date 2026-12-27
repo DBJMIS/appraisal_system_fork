@@ -67,9 +67,9 @@ function WorkplanSkeleton({ rows }: { rows: number }) {
   );
 }
 
-/** Competency · Weight · Employee rating · Comment · Manager rating · Score (comment and employee rating hidden below md). */
+/** Competency · Weight · Employee rating · Comment · Supervisor rating · Score (comment and employee rating hidden below lg). */
 const COMPETENCY_COLS =
-  "grid grid-cols-[minmax(0,2.6fr)_minmax(0,0.7fr)_minmax(0,1.8fr)_minmax(0,0.7fr)] md:grid-cols-[minmax(0,2.6fr)_minmax(0,0.7fr)_minmax(0,1.8fr)_minmax(0,2fr)_minmax(0,1.8fr)_minmax(0,0.7fr)] items-start gap-5 px-2.5";
+  "grid grid-cols-[minmax(0,2.6fr)_minmax(0,0.7fr)_minmax(0,1.8fr)_minmax(0,0.7fr)] lg:grid-cols-[minmax(0,2.6fr)_minmax(0,0.7fr)_minmax(0,1.8fr)_minmax(0,2fr)_minmax(0,1.8fr)_minmax(0,0.7fr)] items-start gap-5 px-2.5";
 
 function CompetencySkeleton({ rows }: { rows: number }) {
   return (

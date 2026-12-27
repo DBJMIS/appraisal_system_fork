@@ -8,7 +8,8 @@ import type { AppraisalStatus } from "@/types/appraisal";
 import { AppraisalTabs, AppraisalData, type AppraisalAgreement } from "@/components/appraisal/AppraisalTabs";
 import { CompletionBarWrapperClient } from "@/components/appraisal/CompletionBarWrapperClient";
 import { statusConfig, statusToneClasses } from "@/lib/appraisal-status-display";
-import { AppraisalWorkflowSteps, WORKFLOW_STEPS } from "@/components/appraisal/AppraisalWorkflowSteps";
+import { WORKFLOW_STEPS } from "@/components/appraisal/AppraisalWorkflowSteps";
+import { AppraisalProgress } from "@/components/ui/appraisal-progress";
 import { MidyearSubStatus } from "@/components/appraisal/MidyearSubStatus";
 import { HrWorkflowActions } from "@/components/appraisal/HrWorkflowActions";
 import { formatCycleLabel, midyearConfigFromRow, type MidyearConfig, type MidyearCycleFields } from "@/lib/midyear-config";
@@ -136,6 +137,7 @@ async function getAppraisalDetail(
     hrOfficerName,
     hrOfficerEmail,
     cycleName: cycle?.name ?? "—",
+    managerComments: typeof appraisal.manager_comments === "string" ? appraisal.manager_comments : null,
     cycleStartDate: cycleData?.start_date != null ? String(cycleData.start_date) : undefined,
     cycleEndDate: cycleData?.end_date != null ? String(cycleData.end_date) : undefined,
     review_type: appraisal.review_type ?? undefined,
@@ -258,7 +260,7 @@ export default async function AppraisalDetailPage({
     { label: "Review", value: formatReviewType(appraisal.review_type) },
     { label: "Cycle", value: formatCycleLabel(appraisal.cycleName) },
     ...(periodStart && periodEnd ? [{ label: "Period", value: `${periodStart} – ${periodEnd}` }] : []),
-    ...(appraisal.managerName && appraisal.managerName !== "—" ? [{ label: "Manager", value: appraisal.managerName }] : []),
+    ...(appraisal.managerName && appraisal.managerName !== "—" ? [{ label: "Supervisor", value: appraisal.managerName }] : []),
   ];
 
   return (
@@ -319,8 +321,9 @@ export default async function AppraisalDetailPage({
       />
 
       <div className="w-full">
-        <AppraisalWorkflowSteps
+        <AppraisalProgress
           currentStepIndex={safeStepIndex}
+          className="mb-4"
           inProgressMilestone={
             appraisal.midyear.enabled ? (
               <MidyearSubStatus

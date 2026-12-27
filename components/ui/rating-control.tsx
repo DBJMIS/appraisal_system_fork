@@ -16,6 +16,10 @@ interface RatingControlProps {
   legend: string;
   disabled?: boolean;
   className?: string;
+  /** Keep the legend available to assistive tech without repeating it in a dense table. */
+  legendHidden?: boolean;
+  /** 36px buttons. Use only inside a dense table. They wrap instead of stretching. */
+  compact?: boolean;
 }
 
 export function RatingControl({
@@ -26,6 +30,8 @@ export function RatingControl({
   legend,
   disabled = false,
   className,
+  legendHidden = false,
+  compact = false,
 }: RatingControlProps) {
   const selected = scale.find((option) => option.value === value) ?? null;
 
@@ -51,7 +57,7 @@ export function RatingControl({
         }
       }}
     >
-      <legend className="mb-2 text-[13px] font-medium text-ds-text-primary">{legend}</legend>
+      <legend className={legendHidden ? "sr-only" : "mb-2 text-[13px] font-medium text-ds-text-primary"}>{legend}</legend>
       <div className="flex flex-wrap gap-1.5">
         {scale.map((option) => {
           const checked = option.value === value;
@@ -59,7 +65,8 @@ export function RatingControl({
             <label
               key={option.value}
               className={cn(
-                "relative grid h-11 min-w-11 flex-1 cursor-pointer place-items-center rounded-ds-control border text-sm font-medium tabular-nums transition-colors duration-100 md:h-10",
+                "relative grid cursor-pointer place-items-center rounded-ds-control border text-sm font-medium tabular-nums transition-colors duration-100",
+                compact ? "h-9 min-w-9 flex-none" : "h-11 min-w-11 flex-1 md:h-10",
                 checked
                   ? "border-ds-accent bg-ds-accent text-ds-on-primary"
                   : "border-ds-border-control bg-ds-background text-ds-text-primary hover:border-ds-text-secondary",

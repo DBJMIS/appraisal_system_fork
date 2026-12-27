@@ -87,7 +87,7 @@ export function HRActionsTab({ appraisalId, status, isHR, isManager = false }: H
   if (!canViewAndEdit) {
     return (
       <div className="flex items-center justify-center py-20 text-ds-text-secondary text-sm">
-        HR recommendations are available during Manager Review or HR Review phase.
+        HR recommendations are available during Supervisor Review or HR Review phase.
       </div>
     );
   }
@@ -157,7 +157,7 @@ export function HRActionsTab({ appraisalId, status, isHR, isManager = false }: H
                 HR Recommendations
               </div>
               <div style={{ fontSize: "12px", color: "#646f79", marginTop: "1px" }}>
-                For HR and manager use during Manager Review or HR Review.
+                For HR and supervisor use during Supervisor Review or HR Review.
               </div>
             </div>
           </div>

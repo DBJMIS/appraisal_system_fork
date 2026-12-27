@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { RATING_LABELS, RATING_LEGEND } from "@/lib/rating-scale";
+import { RatingControl } from "@/components/ui/rating-control";
 import { VarianceChip, isGrade } from "./RatingPillGroup";
 import { competencyCommentDisplay } from "@/lib/competency-comment-display";
 import { MIDYEAR_BUTTON, MidyearLastSaved } from "@/components/appraisal/checkins/MidyearReviewWorkspace";
@@ -70,41 +71,35 @@ const RATING_CODES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 // Desktop: one compact table row per competency. Below md each row stacks into a two-column card.
 const thClass =
   "border-b border-ds-border bg-ds-surface px-2.5 py-1.5 text-left align-bottom text-xs font-medium leading-tight text-ds-text-secondary";
-const tdClass = "border-b border-ds-border px-2.5 py-2 align-top max-md:block max-md:border-0 max-md:p-0";
-const wideCell = "max-md:col-span-2";
+const tdClass = "border-b border-ds-border px-2.5 py-2 align-top max-lg:block max-lg:border-0 max-lg:p-0";
+const wideCell = "max-lg:col-span-2";
 const controlFocus = "focus:border-ds-focus focus:outline-none focus:ring-1 focus:ring-ds-focus";
-const selectClass = `block h-8 w-full min-w-0 cursor-pointer truncate rounded-[6px] border border-ds-border-control bg-ds-background px-2 text-[13px] transition-colors duration-100 hover:border-ds-text-secondary ${controlFocus}`;
 const commentClass = `block w-full min-h-[32px] max-h-40 resize-none overflow-y-auto rounded-[6px] border border-ds-border-control bg-ds-background px-2 py-1.5 text-[13px] leading-[1.35] text-ds-text-primary placeholder:text-ds-text-muted transition-colors duration-100 hover:border-ds-text-secondary ${controlFocus}`;
 
 function MobileLabel({ children }: { children: React.ReactNode }) {
   return (
-    <span data-mobile-label className="mb-0.5 block text-[11px] font-medium text-ds-text-muted md:hidden">
+    <span data-mobile-label className="mb-0.5 block text-[11px] font-medium text-ds-text-secondary lg:hidden">
       {children}
     </span>
   );
 }
 
+const COMPETENCY_SCALE = RATING_CODES.map((n) => ({ value: n, label: RATING_LABELS[n] }));
+
 function RatingSelect({ value, onChange, label }: { value: string | null; onChange: (code: string) => void; label: string }) {
-  const selected = isGrade(value) ? value : "";
+  const selected = isGrade(value) ? Number(value) : null;
   return (
-    <select
-      data-rating-select
-      aria-label={label}
-      value={selected}
-      onChange={(e) => {
-        if (e.target.value) onChange(e.target.value);
-      }}
-      className={`${selectClass} ${selected ? "text-ds-text-primary" : "text-ds-text-muted"}`}
-    >
-      <option value="" disabled>
-        Select rating
-      </option>
-      {RATING_CODES.map((n) => (
-        <option key={n} value={String(n)}>
-          {n} – {RATING_LABELS[n]}
-        </option>
-      ))}
-    </select>
+    <div data-rating-select>
+      <RatingControl
+        name={label}
+        legend={label}
+        legendHidden
+        value={selected}
+        scale={COMPETENCY_SCALE}
+        onChange={(code) => onChange(String(code))}
+        compact
+      />
+    </div>
   );
 }
 
@@ -285,25 +280,25 @@ export function CompetencyAssessmentGrid({
         {rows.length === 0 ? (
           <p className="m-0 px-4 py-6 text-center text-[13px] text-ds-text-secondary">{emptyMessage}</p>
         ) : (
-          <table data-competency-table className="w-full border-collapse max-md:block md:table-fixed">
-            <colgroup className="max-md:hidden">
-              <col className={showCommentColumn ? "w-[26%]" : "w-[40%]"} />
+          <table data-competency-table className="w-full border-collapse max-lg:block lg:table-fixed">
+            <colgroup className="max-lg:hidden">
+              <col className={showCommentColumn ? (managerRatingEditable || selfRatingEditable ? "w-[20%]" : "w-[26%]") : "w-[40%]"} />
               {showRequiredLevel && <col className="w-[8%]" />}
-              <col className="w-[7%]" />
-              <col className="w-[18%]" />
-              {showCommentColumn && <col className="w-[20%]" />}
-              <col className="w-[18%]" />
-              <col className="w-[7%]" />
+              <col className="w-[6%]" />
+              <col className={selfRatingEditable ? "w-[34%]" : "w-[12%]"} />
+              {showCommentColumn && <col className="w-[12%]" />}
+              <col className={managerRatingEditable ? "w-[38%]" : "w-[12%]"} />
+              <col className="w-[6%]" />
               {showRowActions && <col className="w-[7%]" />}
             </colgroup>
-            <thead className="max-md:hidden">
+            <thead className="max-lg:hidden">
               <tr>
                 <th className={thClass}>{factorLabel}</th>
                 {showRequiredLevel && <th className={thClass}>Required</th>}
                 <th className={`${thClass} text-right`}>Weight</th>
                 <th className={thClass}>{selfRatingHeader}</th>
                 {showCommentColumn && <th className={thClass}>{selfCommentHeader}</th>}
-                <th className={thClass}>Manager Rating</th>
+                <th className={thClass}>Supervisor Rating</th>
                 <th className={`${thClass} text-right`}>Score</th>
                 {showRowActions && (
                   <th className={thClass}>
@@ -312,7 +307,7 @@ export function CompetencyAssessmentGrid({
                 )}
               </tr>
             </thead>
-            <tbody className="max-md:block">
+            <tbody className="max-lg:block">
               {rows.map((row) => {
                 const selfCommentDisplay = competencyCommentDisplay(workflowStatus, selfRatingEditable, row.selfComments);
                 const managerCommentDisplay = competencyCommentDisplay(workflowStatus, managerRatingEditable, row.managerComments);
@@ -320,7 +315,7 @@ export function CompetencyAssessmentGrid({
                   <tr
                     key={row.id}
                     data-competency-row
-                    className="max-md:grid max-md:grid-cols-2 max-md:gap-x-4 max-md:gap-y-2 max-md:border-b max-md:border-ds-border max-md:px-3 max-md:py-3"
+                    className="max-lg:grid max-lg:grid-cols-2 max-lg:gap-x-4 max-lg:gap-y-2 max-lg:border-b max-lg:border-ds-border max-lg:px-3 max-lg:py-3"
                   >
                     <td className={`${tdClass} ${wideCell}`}>
                       {row.nameCell ?? (
@@ -340,7 +335,7 @@ export function CompetencyAssessmentGrid({
                         {row.requiredLevelCell}
                       </td>
                     )}
-                    <td className={`${tdClass} text-right max-md:text-left`}>
+                    <td className={`${tdClass} text-right max-lg:text-left`}>
                       <MobileLabel>Weight</MobileLabel>
                       {canEditWeights ? (
                         <input
@@ -373,7 +368,7 @@ export function CompetencyAssessmentGrid({
                       )}
                     </td>
                     {showCommentColumn && (
-                      <td className={`${tdClass} ${wideCell} ${selfCommentDisplay === "hidden" ? "max-md:hidden" : ""}`}>
+                      <td className={`${tdClass} ${wideCell} ${selfCommentDisplay === "hidden" ? "max-lg:hidden" : ""}`}>
                         {selfCommentDisplay !== "hidden" && (
                           <div data-comment="self">
                             <MobileLabel>{selfCommentHeader}</MobileLabel>
@@ -392,12 +387,12 @@ export function CompetencyAssessmentGrid({
                       </td>
                     )}
                     <td className={`${tdClass} ${wideCell}`} data-manager-rating>
-                      <MobileLabel>Manager Rating</MobileLabel>
+                      <MobileLabel>Supervisor Rating</MobileLabel>
                       <div className="flex min-w-0 items-center gap-2">
                         <div className="min-w-0 flex-1">
                           {managerRatingEditable ? (
                             <RatingSelect
-                              label={`${row.name} manager rating`}
+                              label={`${row.name} supervisor rating`}
                               value={row.managerRating}
                               onChange={(code) => onChange(row.id, "manager_rating_code", code)}
                             />
@@ -415,7 +410,7 @@ export function CompetencyAssessmentGrid({
                         <div className="mt-1.5" data-comment="manager">
                           {managerCommentDisplay === "edit" ? (
                             <CommentInput
-                              label={`${row.name} manager comment`}
+                              label={`${row.name} supervisor comment`}
                               value={row.managerComments}
                               onChange={(v) => onChange(row.id, "manager_comments", v)}
                               placeholder="Optional comment"
@@ -426,35 +421,35 @@ export function CompetencyAssessmentGrid({
                         </div>
                       )}
                     </td>
-                    <td className={`${tdClass} text-right max-md:text-left`} data-score>
+                    <td className={`${tdClass} text-right max-lg:text-left`} data-score>
                       <MobileLabel>Score</MobileLabel>
                       <span className={`text-[13px] font-medium tabular-nums ${row.score != null ? "text-ds-text-primary" : "text-ds-text-secondary"}`}>
                         {row.score ?? "—"}
                       </span>
                     </td>
-                    {showRowActions && <td className={`${tdClass} text-right max-md:text-left`}>{row.actionsCell}</td>}
+                    {showRowActions && <td className={`${tdClass} text-right max-lg:text-left`}>{row.actionsCell}</td>}
                   </tr>
                 );
               })}
             </tbody>
-            <tfoot className="max-md:block">
-              <tr className="bg-ds-surface max-md:flex max-md:items-center max-md:gap-4 max-md:px-3 max-md:py-2">
-                <td className="px-2.5 py-1.5 text-[13px] font-semibold text-ds-text-primary max-md:flex-1 max-md:p-0">Total</td>
-                {showRequiredLevel && <td className="px-2.5 py-1.5 max-md:hidden" />}
-                <td className="px-2.5 py-1.5 text-right text-[13px] font-semibold tabular-nums text-ds-text-primary max-md:p-0">
+            <tfoot className="max-lg:block">
+              <tr className="bg-ds-surface max-lg:flex max-lg:items-center max-lg:gap-4 max-lg:px-3 max-lg:py-2">
+                <td className="px-2.5 py-1.5 text-[13px] font-semibold text-ds-text-primary max-lg:flex-1 max-lg:p-0">Total</td>
+                {showRequiredLevel && <td className="px-2.5 py-1.5 max-lg:hidden" />}
+                <td className="px-2.5 py-1.5 text-right text-[13px] font-semibold tabular-nums text-ds-text-primary max-lg:p-0">
                   <MobileLabel>Weight</MobileLabel>
                   {totalWeight}%
                 </td>
-                <td className="px-2.5 py-1.5 max-md:hidden" />
-                {showCommentColumn && <td className="px-2.5 py-1.5 max-md:hidden" />}
-                <td className="px-2.5 py-1.5 max-md:hidden" />
-                <td className="px-2.5 py-1.5 text-right max-md:p-0" data-total-score>
+                <td className="px-2.5 py-1.5 max-lg:hidden" />
+                {showCommentColumn && <td className="px-2.5 py-1.5 max-lg:hidden" />}
+                <td className="px-2.5 py-1.5 max-lg:hidden" />
+                <td className="px-2.5 py-1.5 text-right max-lg:p-0" data-total-score>
                   <MobileLabel>Score</MobileLabel>
                   <span className={`text-[13px] font-semibold tabular-nums ${totalScore != null ? "text-ds-text-primary" : "text-ds-text-secondary"}`}>
                     {totalScore ?? "—"}
                   </span>
                 </td>
-                {showRowActions && <td className="px-2.5 py-1.5 max-md:hidden" />}
+                {showRowActions && <td className="px-2.5 py-1.5 max-lg:hidden" />}
               </tr>
             </tfoot>
           </table>

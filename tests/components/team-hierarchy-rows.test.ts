@@ -162,7 +162,7 @@ describe("team appraisal rows", () => {
     await act(async () => toggleIn(lee)!.click());
     const patel = rowFor("Patel, Sam");
     expect(patel.getAttribute("data-depth")).toBe("2");
-    expect(statusOf(patel)).toBe("manager review");
+    expect(statusOf(patel)).toBe("supervisor review");
     expect(action(patel).textContent).toMatch(/^View/);
     expect(bodyRows().indexOf(patel)).toBe(bodyRows().indexOf(lee) + 1);
   });

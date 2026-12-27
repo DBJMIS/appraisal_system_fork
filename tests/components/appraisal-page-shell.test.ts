@@ -185,6 +185,7 @@ describe("Submit for Approval area", () => {
     expect(btn.disabled).toBe(true);
     expect(btn.className).toContain("text-ds-text-secondary");
     expect(btn.className).not.toContain("bg-ds-accent");
+    await act(async () => container.querySelector<HTMLButtonElement>("[data-open-blockers]")!.click());
     expect(container.querySelector("#submit-for-approval-blockers")?.textContent).toContain(BLOCKER);
   });
 
@@ -329,7 +330,7 @@ describe("appraisal page header source", () => {
   it("keeps every status label and the workflow steps", () => {
     const statusDisplay = read("lib/appraisal-status-display.ts");
     for (const label of ["Draft", "Pending Approval", "In progress", "Self Assessment", "Submitted", "Manager Review", "Pending Sign-off", "HR Review", "Complete"]) {
-      expect(statusDisplay).toContain(`label: "${label}"`);
+      expect(statusDisplay).toContain(`label: "${label === "Manager Review" ? "Supervisor Review" : label}"`);
     }
     expect(page).toContain('from "@/lib/appraisal-status-display"');
     expect(page).toContain("statusConfig[appraisal.status] ?? statusConfig.DRAFT");

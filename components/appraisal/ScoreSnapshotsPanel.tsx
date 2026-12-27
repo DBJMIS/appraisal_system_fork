@@ -67,14 +67,18 @@ export function ScoreSnapshotsView({
   comparison,
   midyearRevision = null,
   midyearRevisions = [],
+  omitFinalScore = false,
 }: {
   comparison: ScoreComparison;
   midyearRevision?: number | null;
   midyearRevisions?: MidyearRevisionEntry[];
+  /** Summary already shows the official score. Keep Mid-Year figures and the official note. */
+  omitFinalScore?: boolean;
 }) {
   const { midyear, final, change } = comparison;
   const earlier = midyearRevisions.filter((r) => r.supersededAt != null);
   if (!midyear && !final && earlier.length === 0) return null;
+  const showFinal = Boolean(final) && !omitFinalScore;
   return (
     <section data-score-snapshots aria-label="Mid-Year and Final scores" className="rounded-ds-panel border border-ds-border bg-ds-background mb-4">
       <div className="grid grid-cols-1 divide-y divide-ds-border sm:grid-cols-3 sm:divide-x sm:divide-y-0">
@@ -86,7 +90,7 @@ export function ScoreSnapshotsView({
             <p className="mt-0.5 text-[11px] text-ds-text-secondary">A new score is recorded when the revised review is completed.</p>
           </div>
         )}
-        {final && <ScoreCell label="Final Score" score={final} kind="final" official />}
+        {showFinal && final && <ScoreCell label="Final Score" score={final} kind="final" official />}
         {change !== null && (
           <div className="px-5 py-4" data-score-cell="change">
             <span className="text-xs font-medium text-ds-text-secondary">Change from Mid-Year</span>
@@ -121,7 +125,15 @@ export function ScoreSnapshotsView({
   );
 }
 
-export function ScoreSnapshotsPanel({ appraisalId, refreshKey }: { appraisalId: string; refreshKey?: number }) {
+export function ScoreSnapshotsPanel({
+  appraisalId,
+  refreshKey,
+  omitFinalScore = false,
+}: {
+  appraisalId: string;
+  refreshKey?: number;
+  omitFinalScore?: boolean;
+}) {
   const [data, setData] = useState<ScorePanelData | null>(null);
 
   useEffect(() => {
@@ -140,6 +152,11 @@ export function ScoreSnapshotsPanel({ appraisalId, refreshKey }: { appraisalId: 
   }, [appraisalId, refreshKey]);
 
   return data ? (
-    <ScoreSnapshotsView comparison={data} midyearRevision={data.midyearRevision ?? null} midyearRevisions={data.midyearRevisions ?? []} />
+    <ScoreSnapshotsView
+      comparison={data}
+      midyearRevision={data.midyearRevision ?? null}
+      midyearRevisions={data.midyearRevisions ?? []}
+      omitFinalScore={omitFinalScore}
+    />
   ) : null;
 }

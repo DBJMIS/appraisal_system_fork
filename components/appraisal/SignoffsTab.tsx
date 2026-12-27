@@ -32,7 +32,7 @@ function formatDate(iso?: string | null): string {
 }
 
 function signerRoleLabel(role: "EMPLOYEE" | "MANAGER" | "HOD"): string {
-  return role === "HOD" ? "HOD" : role === "MANAGER" ? "Manager" : "Employee";
+  return role === "HOD" ? "HOD" : role === "MANAGER" ? "Supervisor" : "Employee";
 }
 
 function SignerFlow({ chain }: { chain: { role: "EMPLOYEE" | "MANAGER" | "HOD"; name: string; email: string | null }[] }) {
@@ -236,7 +236,7 @@ export function SignoffsTab({
   } | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [statusFailed, setStatusFailed] = useState(false);
-  const [managerComments, setManagerComments] = useState("");
+  const [managerComments, setManagerComments] = useState(appraisal.managerComments ?? "");
   const [submitting, setSubmitting] = useState(false);
   const [resending, setResending] = useState(false);
   const [showCancelModal, setShowCancelModal] = useState(false);
@@ -312,8 +312,10 @@ export function SignoffsTab({
       if (agreement?.status === "SIGNED") return "COMPLETE";
       if (agreement?.status === "DECLINED") return "DECLINED";
       if (agreement?.status === "CANCELLED" || agreement?.status === "EXPIRED") return "CANCELLED";
+      if (!agreement) return "NO_AGREEMENT";
       return "IN_PROGRESS";
     }
+    if (status === "COMPLETE") return agreement?.status === "SIGNED" ? "COMPLETE" : "COMPLETE_READ_ONLY";
     if (agreement?.status === "SIGNED") return "COMPLETE";
     return "READY_TO_SUBMIT";
   })();
@@ -529,7 +531,7 @@ export function SignoffsTab({
               </dd>
               <dt className="text-ds-text-secondary">Signers, in order</dt>
               <dd>{!signersLoaded ? "Confirmed when the request is sent" : signerChain.map((s) => `${signerRoleLabel(s.role)}${s.name && s.name !== "—" ? ` (${s.name})` : ""}`).join(" → ")}</dd>
-              <dt className="text-ds-text-secondary">Manager comments</dt>
+              <dt className="text-ds-text-secondary">Supervisor comments</dt>
               <dd>{managerComments.trim() ? "Included" : "None"}</dd>
             </dl>
             <p className="mt-3 text-[12px] text-ds-text-secondary">
@@ -583,7 +585,7 @@ export function SignoffsTab({
           <section data-manager-comments aria-labelledby="signoff-comments-heading" className="space-y-2">
             <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
               <h3 id="signoff-comments-heading" className="text-[13px] font-semibold text-ds-text-primary">
-                Manager comments
+                Supervisor comments
               </h3>
               <p className="text-[12px] text-ds-text-secondary">Optional · Saved with the appraisal</p>
             </div>
@@ -597,6 +599,28 @@ export function SignoffsTab({
             />
           </section>
         </>
+      )}
+
+      {uiState === "NO_AGREEMENT" && (
+        <p data-signoff-no-agreement className="m-0 rounded-ds-panel border border-ds-border bg-ds-background px-4 py-3 text-[13px] text-ds-text-secondary">
+          No sign-off agreement has been created for this appraisal.
+        </p>
+      )}
+
+      {uiState === "COMPLETE_READ_ONLY" && (
+        <div className="flex flex-col gap-4">
+          <p data-signoff-complete-readonly className="m-0 rounded-ds-panel border border-ds-border bg-ds-background px-4 py-3 text-[13px] text-ds-text-secondary">
+            This appraisal is complete. Sign-off actions are no longer available.
+          </p>
+          <section data-manager-comments aria-labelledby="signoff-comments-heading" className="space-y-2">
+            <h3 id="signoff-comments-heading" className="text-[13px] font-semibold text-ds-text-primary">
+              Supervisor comments
+            </h3>
+            <p className="m-0 whitespace-pre-wrap text-[13px] text-ds-text-primary">
+              {managerComments.trim() ? managerComments : "No supervisor comments were recorded."}
+            </p>
+          </section>
+        </div>
       )}
 
       {/* State B/C — In progress */}
@@ -651,7 +675,7 @@ export function SignoffsTab({
                 {idx > 0 && <div className="h-px bg-ds-border" />}
                 <SignerRow
                   order={idx + 1}
-                  role={s.role === "HOD" ? "HOD" : s.role === "MANAGER" ? "Manager" : "Employee"}
+                  role={s.role === "HOD" ? "HOD" : s.role === "MANAGER" ? "Supervisor" : "Employee"}
                   name={s.name}
                   email={s.email}
                   signedAt={s.signedAt}
@@ -768,7 +792,7 @@ export function SignoffsTab({
                 {idx > 0 && <div className="h-px bg-ds-border" />}
                 <SignerRow
                   order={idx + 1}
-                  role={s.role === "HOD" ? "HOD" : s.role === "MANAGER" ? "Manager" : "Employee"}
+                  role={s.role === "HOD" ? "HOD" : s.role === "MANAGER" ? "Supervisor" : "Employee"}
                   name={s.name}
                   email={s.email}
                   signedAt={s.signedAt}
@@ -827,7 +851,7 @@ export function SignoffsTab({
           </div>
           <div className="px-5 py-4 bg-ds-surface border border-ds-border rounded-ds-panel text-center">
             <p className="text-[12px] text-ds-text-secondary">
-              The appraisal has been returned to <strong className="text-ds-text-primary">Manager Review</strong>.
+              The appraisal has been returned to <strong className="text-ds-text-primary">Supervisor Review</strong>.
             </p>
             <p className="text-[11px] text-ds-text-secondary mt-1">
               Review the feedback above, make any necessary changes, and resubmit for sign-off.
@@ -847,8 +871,8 @@ export function SignoffsTab({
           </p>
           <p className="text-[12px] text-ds-text-secondary leading-relaxed">
             {agreement?.status === "EXPIRED"
-              ? "The 30-day signing window expired. The appraisal has been returned to Manager Review."
-              : `Cancelled on ${formatDate(agreement?.updated_at)}. The appraisal has been returned to Manager Review.`}
+              ? "The 30-day signing window expired. The appraisal has been returned to Supervisor Review."
+              : `Cancelled on ${formatDate(agreement?.updated_at)}. The appraisal has been returned to Supervisor Review.`}
           </p>
         </div>
       )}
@@ -863,7 +887,7 @@ export function SignoffsTab({
             </div>
             <div className="px-5 py-4">
               <p className="text-[12px] text-ds-text-secondary mb-3 leading-relaxed">
-                The agreement will be recalled and the appraisal returned to Manager Review. All signers will be notified by email.
+                The agreement will be recalled and the appraisal returned to Supervisor Review. All signers will be notified by email.
               </p>
               <label className="text-[10px] font-semibold uppercase tracking-[.07em] text-ds-text-secondary block mb-1.5">Reason (optional)</label>
               <textarea

@@ -5,7 +5,7 @@ export const WORKFLOW_STEPS = [
   { status: "PENDING_APPROVAL", label: "Approval", short: "2" },
   { status: "IN_PROGRESS", label: "In progress", short: "3" },
   { status: "SELF_ASSESSMENT", label: "Self Assessment", short: "4" },
-  { status: "MANAGER_REVIEW", label: "Manager Review", short: "5" },
+  { status: "MANAGER_REVIEW", label: "Supervisor Review", short: "5" },
   { status: "PENDING_SIGNOFF", label: "Sign-off", short: "6" },
   { status: "HR_REVIEW", label: "HR Review", short: "7" },
   { status: "COMPLETE", label: "Complete", short: "8" },

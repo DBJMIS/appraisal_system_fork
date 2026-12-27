@@ -225,16 +225,10 @@ export default function SummaryTabContent({
                   <td className="border-l border-ds-border px-3 py-2.5 text-right text-[13px] font-semibold tabular-nums text-ds-text-primary">
                     {total == null ? "—" : `${formatScore(total)}%`}
                   </td>
-                  <td className="px-3 py-2.5 text-right text-[15px] font-semibold tabular-nums text-ds-text-primary">
-                    {formatScore(total)}
+                  <td className="px-3 py-2.5 text-right text-[13px] text-ds-text-secondary">
+                    {/* The official score is shown once, above. The row total stays in the points column of each component. */}
                   </td>
-                  <td className="px-3 py-2.5 text-[13px]">
-                    {grade == null ? (
-                      <span className="text-ds-text-secondary">—</span>
-                    ) : (
-                      <span className={cn("font-semibold", GRADE_TEXT[grade])}>{grade}</span>
-                    )}
-                  </td>
+                  <td className="px-3 py-2.5 text-[13px]" />
                   <td colSpan={5} className="border-l border-ds-border px-3 py-2.5" />
                 </tr>
               </tfoot>

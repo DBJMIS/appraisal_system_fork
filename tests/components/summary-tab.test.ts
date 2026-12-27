@@ -73,7 +73,7 @@ describe("Summary tab", () => {
     expect(container.querySelector("[data-summary-grade]")?.textContent).toBe("C");
     const overall = container.querySelector('[aria-labelledby="summary-overall-heading"]')!;
     expect(overall.textContent).toContain("Meets Expectations");
-    expect(overall.textContent).toContain("Manager Review");
+    expect(overall.textContent).toContain("Supervisor Review");
     expect(overall.textContent).toContain("Pat Example");
     expect(overall.textContent).toContain("FY 2026");
     expect(overall.textContent).toContain("Non-Management Track");
@@ -86,7 +86,8 @@ describe("Summary tab", () => {
     const cells = [...rows[2].querySelectorAll("td")].map((td) => td.textContent);
     expect(cells).toEqual(["TechnicalFunctional", "15", "70%", "10.5", "DBelow", "15.0", "12.0", "9.0", "6.0", "3.0"]);
     const foot = [...container.querySelectorAll("tfoot td")].map((td) => td.textContent);
-    expect(foot.slice(0, 5)).toEqual(["Total", "100", "81.5%", "81.5", "C"]);
+    expect(foot.slice(0, 3)).toEqual(["Total", "100", "81.5%"]);
+    expect(container.querySelectorAll("[data-summary-total]")).toHaveLength(1);
     expect(container.querySelector('li[aria-current="true"]')?.textContent).toContain("Meets Expectations");
   });
 
@@ -95,7 +96,7 @@ describe("Summary tab", () => {
     expect(container.textContent).toContain("Scores will appear here once ratings are entered");
     expect(container.querySelector("[data-summary-total]")).toBeNull();
     const foot = [...container.querySelectorAll("tfoot td")].map((td) => td.textContent);
-    expect(foot.slice(0, 4)).toEqual(["Total", "100", "—", "—"]);
+    expect(foot.slice(0, 3)).toEqual(["Total", "100", "—"]);
   });
 
   it("an incomplete assessment shows no total or grade, which sections are unassessed, and what is missing", async () => {
@@ -108,7 +109,7 @@ describe("Summary tab", () => {
     expect([...rows[2].querySelectorAll("td")].slice(2, 5).map((td) => td.textContent)).toEqual(["1 of 2 assessed", "—", "—"]);
     expect([...rows[0].querySelectorAll("td")].slice(2, 4).map((td) => td.textContent)).toEqual(["92%", "46.0"]);
     const foot = [...container.querySelectorAll("tfoot td")].map((td) => td.textContent);
-    expect(foot.slice(0, 5)).toEqual(["Total", "100", "—", "—", "—"]);
+    expect(foot.slice(0, 3)).toEqual(["Total", "100", "—"]);
     expect(container.querySelector("[data-summary-missing]")?.textContent).toBe("Technical Competency: 1 of 2 supervisor rating(s) missing");
     expect(container.querySelector('li[aria-current="true"]')).toBeNull();
   });

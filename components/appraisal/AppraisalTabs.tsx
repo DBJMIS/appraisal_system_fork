@@ -73,6 +73,7 @@ export interface AppraisalData {
   cycleName: string;
   cycleStartDate?: string;
   cycleEndDate?: string;
+  managerComments?: string | null;
   approvals?: { role: string; approved_at?: string | null }[];
   signoffs?: { role: string; stage: string; signed_at?: string; comment?: string }[];
   agreement?: AppraisalAgreement | null;
@@ -375,6 +376,8 @@ export function AppraisalTabs({
   const [managerReviewCanSubmit, setManagerReviewCanSubmit] = useState<boolean | null>(null);
   const [confirmStep, setConfirmStep] = useState<"start-final" | "submit-self" | "submit-plan" | null>(null);
   const [agreeToPlan, setAgreeToPlan] = useState(false);
+  const [planMeta, setPlanMeta] = useState<{ totalWeight: number; incomplete: number } | null>(null);
+  const [saveReady, setSaveReady] = useState(false);
 
   /** Submits the plan; resolves to an error message, or reloads on success. */
   const submitPlan = async (agree: boolean): Promise<string | null> => {
@@ -591,7 +594,8 @@ export function AppraisalTabs({
               isHR={isHR}
               oversight={readOnly}
               onDirtyChange={(dirty) => (dirty ? markDirty("workplan") : markClean("workplan"))}
-              registerSave={(fn) => { saveCurrentTabRef.current = fn; }}
+              registerSave={(fn) => { saveCurrentTabRef.current = fn; setSaveReady(!!fn); }}
+              onBarMeta={setPlanMeta}
             />
           </>
         );
@@ -604,7 +608,7 @@ export function AppraisalTabs({
             canEditManagerRatings={effectiveCanEditManagerRatings}
             canEditWeights={canEditWeights}
             onDirtyChange={(dirty) => (dirty ? markDirty("core") : markClean("core"))}
-            registerSave={(fn) => { saveCurrentTabRef.current = fn; }}
+            registerSave={(fn) => { saveCurrentTabRef.current = fn; setSaveReady(!!fn); }}
           />
         );
       case "technical":
@@ -617,7 +621,7 @@ export function AppraisalTabs({
             canEditSelfRatings={canEditSelfRatings}
             canEditManagerRatings={effectiveCanEditManagerRatings}
             onDirtyChange={(dirty) => (dirty ? markDirty("technical") : markClean("technical"))}
-            registerSave={(fn) => { saveCurrentTabRef.current = fn; }}
+            registerSave={(fn) => { saveCurrentTabRef.current = fn; setSaveReady(!!fn); }}
           />
         );
       case "productivity":
@@ -629,7 +633,7 @@ export function AppraisalTabs({
             canEditManagerRatings={effectiveCanEditManagerRatings}
             canEditWeights={canEditWeights}
             onDirtyChange={(dirty) => (dirty ? markDirty("productivity") : markClean("productivity"))}
-            registerSave={(fn) => { saveCurrentTabRef.current = fn; }}
+            registerSave={(fn) => { saveCurrentTabRef.current = fn; setSaveReady(!!fn); }}
           />
         );
       case "leadership":
@@ -641,13 +645,13 @@ export function AppraisalTabs({
             canEditManagerRatings={effectiveCanEditManagerRatings}
             canEditWeights={canEditWeights}
             onDirtyChange={(dirty) => (dirty ? markDirty("leadership") : markClean("leadership"))}
-            registerSave={(fn) => { saveCurrentTabRef.current = fn; }}
+            registerSave={(fn) => { saveCurrentTabRef.current = fn; setSaveReady(!!fn); }}
           />
         ) : null;
       case "summary":
         return (
           <>
-          <ScoreSnapshotsPanel appraisalId={appraisal.id} refreshKey={summaryRefreshKey} />
+          <ScoreSnapshotsPanel appraisalId={appraisal.id} refreshKey={summaryRefreshKey} omitFinalScore />
           <SummaryTab
             appraisalId={appraisal.id}
             appraisal={appraisal}
@@ -777,10 +781,10 @@ export function AppraisalTabs({
           variant="approval"
           appraisalId={appraisal.id}
           statusLabel="Awaiting Workplan Approval"
-          subLabel={`${approvedEmployee ? "Employee ✓" : "Employee ○"} · ${approvedManager ? "Manager ✓" : "Manager ○"} — both must approve to proceed`}
+          subLabel={`${approvedEmployee ? "Employee ✓" : "Employee ○"} · ${approvedManager ? "Supervisor ✓" : "Supervisor ○"} — both must approve to proceed`}
           badges={[
             { label: "Employee", done: approvedEmployee },
-            { label: "Manager", done: approvedManager },
+            { label: "Supervisor", done: approvedManager },
           ]}
           actionButtonLabel="Approve Workplan"
           showActionButton={!testBypass && !!currentUserHasNotApproved}
@@ -810,7 +814,7 @@ export function AppraisalTabs({
             if (res.ok) window.location.reload();
             else alert(data.error || "Failed to approve");
           } : undefined}
-          secondaryActionLabel={testBypass ? "Approve as Manager" : undefined}
+          secondaryActionLabel={testBypass ? "Approve as Supervisor" : undefined}
           secondaryActionEnabled={testBypass ? !!approvedEmployee && !approvedManager : undefined}
           onSecondaryAction={testBypass ? async () => {
             const res = await fetch(`/api/appraisals/${appraisal.id}/approve`, {
@@ -935,7 +939,7 @@ export function AppraisalTabs({
           <p className="text-[11px] text-ds-warning">· Check the Sign-offs tab for status</p>
           <div className="flex items-center gap-1.5 ml-auto">
             {[signedEmployee, signedManager, signedHR].map((signed, i) => (
-              <div key={i} className="flex items-center gap-1.5" title={["Employee", "Manager", "HOD"][i] + (signed ? " — signed" : " — pending")}>
+                <div key={i} className="flex items-center gap-1.5" title={["Employee", "Supervisor", "HOD"][i] + (signed ? " — signed" : " — pending")}>
                 <span className={`w-2 h-2 rounded-full ${signed ? "bg-ds-success" : "bg-ds-border"}`} aria-hidden />
               </div>
             ))}
@@ -956,8 +960,8 @@ export function AppraisalTabs({
         )}
 
       {/* Tab bar — flat text tabs, active tab underlined */}
-      <div className="mb-4 flex w-full items-center gap-4 shadow-[inset_0_-1px_0_var(--ds-border)]">
-        <div className="flex min-w-0 flex-1 items-center gap-5 overflow-x-auto overflow-y-hidden" role="tablist">
+      <div className="relative mb-4 flex w-full items-center gap-4 shadow-[inset_0_-1px_0_var(--ds-border)]">
+        <div className="flex min-w-0 flex-1 items-center gap-5 overflow-x-auto overflow-y-hidden" role="tablist" data-appraisal-tabs>
           {tabs.map((tab) => {
             const isActive = activeTab === tab.id;
             return (
@@ -1000,6 +1004,7 @@ export function AppraisalTabs({
             );
           })}
         </div>
+        <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-ds-canvas to-transparent md:hidden" data-tab-scroll-cue />
         {hasAnyUnsaved && (
           <div className="flex shrink-0 items-center gap-1.5 rounded-ds-badge border border-ds-warning-border bg-ds-warning-subtle px-1.5 py-0.5" role="status">
             <span className="h-1.5 w-1.5 rounded-full bg-ds-amber" aria-hidden />
@@ -1008,23 +1013,6 @@ export function AppraisalTabs({
         )}
       </div>
 
-      {/* Submit for Approval — below tabs, visible on all tabs when DRAFT (employee or manager) */}
-      {showSubmitForApproval && (
-        <SubmitForApprovalAction
-          canSubmit={canSubmitForApproval}
-          blockers={submitForApprovalBlockers}
-          submitting={submitForApprovalSubmitting}
-          onSubmit={async () => {
-            if (submitApprovalEnabled) {
-              setAgreeToPlan(false);
-              setConfirmStep("submit-plan");
-              return;
-            }
-            const failure = await submitPlan(false);
-            if (failure) alert(failure);
-          }}
-        />
-      )}
       {showSubmitForApproval && submitApprovalEnabled && (
         <ConfirmActionDialog
           open={confirmStep === "submit-plan"}
@@ -1058,112 +1046,6 @@ export function AppraisalTabs({
             </span>
           </label>
         </ConfirmActionDialog>
-      )}
-
-      {/* Start Final Review — visible when in IN_PROGRESS (employee only); moves the appraisal to SELF_ASSESSMENT */}
-      {isInProgress && can("start_self_assessment", isEmployee) && (
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: "10px", marginBottom: "16px", flexWrap: "wrap" }}>
-          {startFinalReviewBlocker && (
-            <p data-start-final-blocker className="text-[12px] text-ds-text-secondary">
-              {startFinalReviewBlocker}
-            </p>
-          )}
-          <button
-            type="button"
-            data-start-final-review
-            disabled={!!startFinalReviewBlocker}
-            title={startFinalReviewBlocker ?? START_FINAL_REVIEW_HELP}
-            aria-describedby="start-final-review-help"
-            onClick={() => setConfirmStep("start-final")}
-            style={{
-              opacity: startFinalReviewBlocker ? 0.5 : 1,
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "7px",
-              padding: "9px 20px",
-              borderRadius: "8px",
-              background: "#0d0e10",
-              border: "none",
-              fontSize: "13px",
-              fontWeight: 600,
-              color: "white",
-              cursor: startFinalReviewBlocker ? "not-allowed" : "pointer",
-              boxShadow: "none",
-              transition: "all 0.16s",
-            }}
-          >
-            <SendIcon /> Start Final Review
-          </button>
-          <span id="start-final-review-help" className="sr-only">
-            {START_FINAL_REVIEW_HELP}
-          </span>
-        </div>
-      )}
-
-      {/* Submit Self-Assessment — below tabs, visible on all tabs when in SELF_ASSESSMENT */}
-      {status === "SELF_ASSESSMENT" && can("submit_self_assessment", isEmployee) && (
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: "10px", marginBottom: "16px", flexWrap: "wrap" }}>
-          <button
-            type="button"
-            data-submit-self-assessment
-            onClick={() => setConfirmStep("submit-self")}
-            disabled={submitSelfAssessmentSubmitting || selfAssessmentCanSubmit !== true}
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "7px",
-              padding: "9px 20px",
-              borderRadius: "8px",
-              background: !submitSelfAssessmentSubmitting && selfAssessmentCanSubmit === true ? "#0d0e10" : "#e7e7e7",
-              border: "none",
-              fontSize: "13px",
-              fontWeight: 600,
-              color: !submitSelfAssessmentSubmitting && selfAssessmentCanSubmit === true ? "white" : "#646f79",
-              cursor: !submitSelfAssessmentSubmitting && selfAssessmentCanSubmit === true ? "pointer" : "not-allowed",
-            }}
-          >
-            <SendIcon /> {submitSelfAssessmentSubmitting ? "Submitting…" : "Submit Self-Assessment"}
-          </button>
-        </div>
-      )}
-
-      {/* Recall Submission + Proceed to Sign-off (the Sign-offs tab carries its own Generate PDF action) */}
-      {status === "MANAGER_REVIEW" && (can("recall_self_assessment", isEmployee) || (showManagerReviewActions && activeTab !== "signoffs")) && (
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: "10px", marginBottom: "16px", flexWrap: "wrap" }}>
-          {status === "MANAGER_REVIEW" && can("recall_self_assessment", isEmployee) && (
-            <button
-              type="button"
-              onClick={() => setManagerReviewRecallModalOpen(true)}
-              disabled={managerReviewSubmitting}
-              style={{
-                display: "inline-flex", alignItems: "center", gap: "7px",
-                padding: "9px 18px", borderRadius: "8px",
-                background: "#fef2f2", border: "1px solid #fbd5d5",
-                fontSize: "13px", fontWeight: 600, color: "#b42318", cursor: "pointer",
-              }}
-            >
-              Recall Submission
-            </button>
-          )}
-          {showManagerReviewActions && activeTab !== "signoffs" && (
-              <button
-                type="button"
-                onClick={() => handleTabChange("signoffs")}
-                disabled={managerReviewCanSubmit !== true}
-                title={managerReviewCanSubmit !== true ? "Finish the outstanding results, ratings and comments shown in the progress bar first" : undefined}
-                style={{
-                  display: "inline-flex", alignItems: "center", gap: "7px",
-                  padding: "9px 20px", borderRadius: "8px",
-                  background: managerReviewCanSubmit === true ? "#0d0e10" : "#e7e7e7",
-                  border: "none", fontSize: "13px", fontWeight: 600,
-                  color: managerReviewCanSubmit === true ? "white" : "#646f79",
-                  cursor: managerReviewCanSubmit === true ? "pointer" : "not-allowed",
-                }}
-              >
-                <SendIcon /> Proceed to Sign-off →
-              </button>
-          )}
-        </div>
       )}
 
       <ConfirmActionDialog
@@ -1283,13 +1165,148 @@ export function AppraisalTabs({
                   cursor: "pointer",
                 }}
               >
-                OK
+                Recall submission
               </button>
             </div>
           </div>
         </div>,
         document.body
       )}
+
+      <div data-appraisal-bottom-bar className="sticky bottom-0 z-20 mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-ds-border bg-white px-4 py-3">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-4 text-[13px]">
+          {planMeta && activeTab === "workplan" ? (
+            <span className="tabular-nums text-ds-text-primary">
+              Total weight {planMeta.totalWeight.toFixed(1)}% of 100%
+            </span>
+          ) : null}
+          {planMeta && planMeta.incomplete > 0 && activeTab === "workplan" ? (
+            <button
+              type="button"
+              className="font-medium text-ds-warning underline-offset-2 hover:underline"
+              onClick={() => {
+                document.querySelector<HTMLElement>("[data-workplan-row-incomplete]")?.scrollIntoView({ block: "center" });
+              }}
+            >
+              {planMeta.incomplete === 1 ? "Show 1 incomplete objective" : `Show ${planMeta.incomplete} incomplete objectives`}
+            </button>
+          ) : null}
+          {showSubmitForApproval && canSubmitForApproval !== true ? (
+            <span className="text-ds-text-secondary">
+              {canSubmitForApproval === null
+                ? "Checking that the plan is complete…"
+                : "Submit for Approval stays unavailable until the incomplete items are resolved."}
+            </span>
+          ) : null}
+          {isInProgress && can("start_self_assessment", isEmployee) && startFinalReviewBlocker ? (
+            <p data-start-final-blocker className="m-0 text-ds-text-secondary">
+              {startFinalReviewBlocker}
+            </p>
+          ) : null}
+          {status === "SELF_ASSESSMENT" && can("submit_self_assessment", isEmployee) && selfAssessmentCanSubmit !== true ? (
+            <span className="text-ds-text-secondary">
+              {selfAssessmentCanSubmit === null
+                ? "Checking that the self-assessment is complete…"
+                : "Submit Self-Assessment stays unavailable until the incomplete items are resolved."}
+            </span>
+          ) : null}
+          {status === "MANAGER_REVIEW" && showManagerReviewActions && activeTab !== "signoffs" && managerReviewCanSubmit !== true ? (
+            <span className="text-ds-text-secondary">
+              Finish the outstanding results, ratings and comments shown in the progress bar first.
+            </span>
+          ) : null}
+        </div>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {saveReady ? (
+            <button
+              type="button"
+              data-bottom-save
+              className="inline-flex h-10 items-center rounded-ds-button border border-ds-border-strong bg-white px-4 text-[13px] font-medium text-ds-text-primary"
+              onClick={() => { void saveCurrentTabRef.current?.(); }}
+            >
+              Save
+            </button>
+          ) : null}
+          {showSubmitForApproval ? (
+            <SubmitForApprovalAction
+              canSubmit={canSubmitForApproval}
+              blockers={submitForApprovalBlockers}
+              submitting={submitForApprovalSubmitting}
+              onSubmit={async () => {
+                if (submitApprovalEnabled) {
+                  setAgreeToPlan(false);
+                  setConfirmStep("submit-plan");
+                  return;
+                }
+                const failure = await submitPlan(false);
+                if (failure) alert(failure);
+              }}
+            />
+          ) : null}
+          {isInProgress && can("start_self_assessment", isEmployee) ? (
+            <>
+              <button
+                type="button"
+                data-start-final-review
+                disabled={!!startFinalReviewBlocker}
+                title={startFinalReviewBlocker ?? START_FINAL_REVIEW_HELP}
+                aria-describedby="start-final-review-help"
+                className="inline-flex h-10 items-center gap-1.5 rounded-ds-button px-4 text-[13px] font-medium"
+                style={{
+                  background: startFinalReviewBlocker ? "#e7e7e7" : "#0d0e10",
+                  color: startFinalReviewBlocker ? "#646f79" : "white",
+                  border: "none",
+                  cursor: startFinalReviewBlocker ? "not-allowed" : "pointer",
+                }}
+                onClick={() => setConfirmStep("start-final")}
+              >
+                <SendIcon /> Start Final Review
+              </button>
+              <span id="start-final-review-help" className="sr-only">
+                {START_FINAL_REVIEW_HELP}
+              </span>
+            </>
+          ) : null}
+          {status === "SELF_ASSESSMENT" && can("submit_self_assessment", isEmployee) ? (
+            <button
+              type="button"
+              data-submit-self-assessment
+              onClick={() => setConfirmStep("submit-self")}
+              disabled={submitSelfAssessmentSubmitting || selfAssessmentCanSubmit !== true}
+              className="inline-flex h-10 items-center gap-1.5 rounded-ds-button px-4 text-[13px] font-medium"
+              style={{
+                background: !submitSelfAssessmentSubmitting && selfAssessmentCanSubmit === true ? "#0d0e10" : "#e7e7e7",
+                color: !submitSelfAssessmentSubmitting && selfAssessmentCanSubmit === true ? "white" : "#646f79",
+                border: "none",
+                cursor: !submitSelfAssessmentSubmitting && selfAssessmentCanSubmit === true ? "pointer" : "not-allowed",
+              }}
+            >
+              <SendIcon /> {submitSelfAssessmentSubmitting ? "Submitting…" : "Submit Self-Assessment"}
+            </button>
+          ) : null}
+          {status === "MANAGER_REVIEW" && can("recall_self_assessment", isEmployee) ? (
+            <button
+              type="button"
+              onClick={() => setManagerReviewRecallModalOpen(true)}
+              disabled={managerReviewSubmitting}
+              className="inline-flex h-10 items-center rounded-ds-button border border-ds-border-strong bg-white px-4 text-[13px] font-medium text-ds-text-primary"
+            >
+              Recall Submission
+            </button>
+          ) : null}
+          {status === "MANAGER_REVIEW" && showManagerReviewActions && activeTab !== "signoffs" ? (
+            <button
+              type="button"
+              onClick={() => handleTabChange("signoffs")}
+              disabled={managerReviewCanSubmit !== true}
+              title={managerReviewCanSubmit !== true ? "Finish the outstanding results, ratings and comments shown in the progress bar first" : undefined}
+              className="inline-flex h-10 items-center gap-1.5 rounded-ds-button bg-ds-accent px-4 text-[13px] font-medium text-ds-on-primary disabled:cursor-not-allowed disabled:bg-ds-surface disabled:text-ds-text-secondary"
+            >
+              <SendIcon /> Proceed to Sign-off →
+            </button>
+          ) : null}
+        </div>
+      </div>
     </div>
   );
 }

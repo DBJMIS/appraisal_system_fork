@@ -293,7 +293,11 @@ export function calcCompletion(params: {
   if (wpUnverified > 0) {
     blockers.push(`Workplan: ${wpUnverified} objective(s) not yet verified by the supervisor`);
   } else if (wpCompleted < wpTotal) {
-    blockers.push(`Workplan: ${wpTotal - wpCompleted} objective(s) incomplete`);
+    blockers.push(
+      isDraft && workplanItems.length === 0
+        ? "Add at least one objective"
+        : `Workplan: ${wpTotal - wpCompleted} objective(s) incomplete`
+    );
   }
   if (isDraft && workplanItems.length > 0 && Math.abs(wpWeightSum - 100) >= WEIGHT_TOLERANCE) {
     blockers.push(`Workplan: objective weights total ${Math.round(wpWeightSum * 100) / 100}%; they must total 100%`);

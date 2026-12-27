@@ -165,8 +165,8 @@ describe.each(harnesses)("$name comment visibility by stage", (h) => {
     expect(r.textContent).not.toContain("self note");
     expect(r.textContent).not.toContain("mgr note");
     expect([...r.querySelectorAll("p")].some((p) => p.textContent?.trim() === "—")).toBe(false);
-    expect(container.querySelector(`[aria-label="${h.rowName} employee rating"]`)).toBeNull();
-    expect(container.querySelector(`[aria-label="${h.rowName} manager rating"]`)).toBeNull();
+    expect(container.querySelector(`input[name="${h.rowName} employee rating"]`)).toBeNull();
+    expect(container.querySelector(`input[name="${h.rowName} supervisor rating"]`)).toBeNull();
     expect(container.querySelector('[role="group"]')).toBeNull();
 
     expect(save()).toBeUndefined();
@@ -185,13 +185,13 @@ describe.each(harnesses)("$name comment visibility by stage", (h) => {
   it("SELF_ASSESSMENT and MANAGER_REVIEW keep the Save Ratings label and editable rating controls", async () => {
     await h.render({ status: "SELF_ASSESSMENT", canEditSelfRatings: true, canEditManagerRatings: false }, { self: null, manager: null });
     expect(save()).toBeDefined();
-    expect(container.querySelector(`[aria-label="${h.rowName} employee rating"]`)).not.toBeNull();
-    expect(container.querySelector(`[aria-label="${h.rowName} manager rating"]`)).toBeNull();
+    expect(container.querySelector(`input[name="${h.rowName} employee rating"]`)).not.toBeNull();
+    expect(container.querySelector(`input[name="${h.rowName} supervisor rating"]`)).toBeNull();
 
     await h.render({ status: "MANAGER_REVIEW", canEditSelfRatings: false, canEditManagerRatings: true }, { self: null, manager: null });
     expect(save()).toBeDefined();
-    expect(container.querySelector(`[aria-label="${h.rowName} manager rating"]`)).not.toBeNull();
-    expect(container.querySelector(`[aria-label="${h.rowName} employee rating"]`)).toBeNull();
+    expect(container.querySelector(`input[name="${h.rowName} supervisor rating"]`)).not.toBeNull();
+    expect(container.querySelector(`input[name="${h.rowName} employee rating"]`)).toBeNull();
   });
 
   it("SELF_ASSESSMENT shows the employee comment editor and hides an empty manager comment", async () => {

@@ -185,7 +185,7 @@ export function HrReviewPanel({
               <p className="mt-0.5 text-[12px] text-ds-text-secondary">
                 Raised {dateOf(open.raised_at)}
                 {open.raisedByName ? ` by ${open.raisedByName}` : ""} · Next responsible: {nextResponsible(open, supervisorName)}
-                {open.returned_to_status ? " · Returned to Manager Review; it comes back here after it is signed again" : ""}
+                {open.returned_to_status ? " · Returned to Supervisor Review; it comes back here after it is signed again" : ""}
               </p>
             </div>
             {canRaise && (
@@ -313,7 +313,7 @@ export function HrReviewPanel({
                 />
                 <span className="text-[12px]">
                   <span className="block font-medium text-[13px]">Return to the supervisor ({supervisorName ?? "current supervisor"})</span>
-                  The appraisal goes back to Manager Review. The current final score record is superseded and the appraisal
+                  The appraisal goes back to Supervisor Review. The current final score record is superseded and the appraisal
                   must be signed again; the signed document stays on record. Completed Adobe Sign agreements are not cancelled.
                 </span>
               </label>

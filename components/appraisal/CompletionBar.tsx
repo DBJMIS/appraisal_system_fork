@@ -77,9 +77,9 @@ export function CompletionBar({
   };
 
   return (
-    <div className="bg-white border border-ds-border rounded-ds-panel overflow-hidden mb-2">
-      {/* Card header — progress bar row */}
-      <div className="flex items-center justify-between gap-4 px-5 py-3.5 border-b border-ds-border bg-ds-surface">
+    <div className="mb-2 border border-ds-border bg-white" data-completion-bar>
+      {/* Compact bar. The full blocker list opens from this bar. */}
+      <div className="flex items-center justify-between gap-4 px-5 py-3.5">
         <div className="flex items-center gap-3 flex-1">
           <span className="font-sans text-[13px] font-semibold text-ds-text-primary min-w-[80px]">
             {pct === 100 ? "Ready to submit" : `${pct}% complete`}

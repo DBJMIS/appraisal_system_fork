@@ -89,7 +89,7 @@ describe.each(CATEGORY_TYPES)("%s assessment grid", (type) => {
     expect(container.querySelector("h2")?.textContent).toBe(title);
     expect(container.querySelector("h2")?.parentElement?.querySelector("svg")).toBeNull();
     const headers = [...container.querySelectorAll("thead th")].map((th) => th.textContent);
-    expect(headers).toEqual([factorLabel, "Weight", "Your Rating", commentHeader, "Manager Rating", "Score"]);
+    expect(headers).toEqual([factorLabel, "Weight", "Your Rating", commentHeader, "Supervisor Rating", "Score"]);
     expect(container.querySelectorAll("tbody tr")).toHaveLength(own.length);
     expect(container.querySelector("tfoot td")?.textContent).toBe("Total");
     expect(read(`components/appraisal/${file}.tsx`)).not.toMatch(/linear-gradient|#3b82f6|boxShadow/);
@@ -100,9 +100,9 @@ describe.each(CATEGORY_TYPES)("%s assessment grid", (type) => {
     await render(createElement(component, { appraisalId: "a-1", canEditSelfRatings: true, canEditManagerRatings: false }));
     const target = own[0];
 
-    const select = container.querySelector(`select[aria-label="${target.name} employee rating"]`) as HTMLSelectElement;
-    await choose(select, "7");
-    expect(select.value).toBe("7");
+    const rating = container.querySelector(`input[name="${target.name} employee rating"][value="7"]`) as HTMLInputElement;
+    await act(async () => rating.click());
+    expect((container.querySelector(`input[name="${target.name} employee rating"]:checked`) as HTMLInputElement).value).toBe("7");
 
     const comment = container.querySelector(`textarea[aria-label^="${target.name} employee"]`) as HTMLTextAreaElement;
     await act(async () => setNativeValue(comment, "strong delivery"));
@@ -123,13 +123,13 @@ describe.each(CATEGORY_TYPES)("%s assessment grid", (type) => {
     stubFetch(factorRatingsResponse({ ratings: [{ factor_id: target.id, self_rating_code: "6", manager_rating_code: null, self_comments: "self text", manager_comments: null, weight: 20 }] }));
     await render(createElement(component, { appraisalId: "a-1", canEditSelfRatings: false, canEditManagerRatings: true }));
 
-    expect(container.querySelector(`[aria-label="${target.name} employee rating"]`)).toBeNull();
+    expect(container.querySelector(`input[name="${target.name} employee rating"]`)).toBeNull();
     const row = [...container.querySelectorAll("tbody tr")].find((tr) => tr.textContent?.includes(target.name))!;
     expect(row.textContent).toContain("6");
     expect(row.textContent).toContain("Meets expectations");
     expect(row.textContent).toContain("self text");
 
-    await choose(container.querySelector(`select[aria-label="${target.name} manager rating"]`) as HTMLSelectElement, "9");
+    await act(async () => (container.querySelector(`input[name="${target.name} supervisor rating"][value="9"]`) as HTMLInputElement).click());
     expect(row.textContent).toContain("↑3");
     // score = weight 20 × factor 0.9 from the manager rating
     expect(row.textContent).toContain("18.0");
@@ -173,7 +173,7 @@ describe("Technical competencies grid", () => {
   it("separates competency, required level, weight, employee, manager and score columns", async () => {
     await renderTech({});
     const headers = [...container.querySelectorAll("thead th")].map((th) => th.textContent);
-    expect(headers).toEqual(["Competency", "Required", "Weight", "Employee Rating", "Employee Comment", "Manager Rating", "Score"]);
+    expect(headers).toEqual(["Competency", "Required", "Weight", "Employee Rating", "Employee Comment", "Supervisor Rating", "Score"]);
     const [first] = container.querySelectorAll("tbody tr");
     expect(first.textContent).toContain("Budgeting");
     expect(first.textContent).toContain("own view");
@@ -230,8 +230,8 @@ describe("Technical competencies grid", () => {
 
   it("manager rating edits the manager field only", async () => {
     await renderTech({ canEditManagerRatings: true });
-    expect(container.querySelector('[aria-label="Reporting employee rating"]')).toBeNull();
-    await choose(container.querySelector('select[aria-label="Reporting manager rating"]') as HTMLSelectElement, "10");
+    expect(container.querySelector('input[name="Reporting employee rating"]')).toBeNull();
+    await act(async () => (container.querySelector('input[name="Reporting supervisor rating"][value="10"]') as HTMLInputElement).click());
     const row = container.querySelectorAll("tbody tr")[1];
     // 40 × 1.0
     expect(row.textContent).toContain("40.0");

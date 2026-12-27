@@ -13,7 +13,7 @@ const STATUS_OPTIONS = [
   { value: "PENDING_APPROVAL", label: "Pending Approval" },
   { value: "IN_PROGRESS", label: "In progress" },
   { value: "SELF_ASSESSMENT", label: "Self Assessment" },
-  { value: "MANAGER_REVIEW", label: "Manager Review" },
+  { value: "MANAGER_REVIEW", label: "Supervisor Review" },
   { value: "PENDING_SIGNOFF", label: "Pending Sign-off" },
   { value: "HR_REVIEW", label: "HR Review" },
   { value: "COMPLETE", label: "Complete" },

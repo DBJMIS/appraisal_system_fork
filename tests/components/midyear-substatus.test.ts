@@ -90,7 +90,7 @@ describe("workflow progress bar", () => {
       ["2", "Approval", "PENDING_APPROVAL"],
       ["3", "In progress", "IN_PROGRESS"],
       ["4", "Self Assessment", "SELF_ASSESSMENT"],
-      ["5", "Manager Review", "MANAGER_REVIEW"],
+      ["5", "Supervisor Review", "MANAGER_REVIEW"],
       ["6", "Sign-off", "PENDING_SIGNOFF"],
       ["7", "HR Review", "HR_REVIEW"],
       ["8", "Complete", "COMPLETE"],
@@ -102,7 +102,7 @@ describe("workflow progress bar", () => {
     const ol = container.querySelector("ol")!;
     expect(ol.className).toBe("mb-4 flex w-full items-center gap-2 overflow-x-auto");
     expect(ol.getAttribute("aria-label")).toBe("Appraisal workflow");
-    expect(labels()).toEqual(["✓Draft", "✓Approval", "3In progress", "4Self Assessment", "5Manager Review", "6Sign-off", "7HR Review", "8Complete"]);
+    expect(labels()).toEqual(["✓Draft", "✓Approval", "3In progress", "4Self Assessment", "5Supervisor Review", "6Sign-off", "7HR Review", "8Complete"]);
     expect(container.querySelector("[data-in-progress-milestone]")).toBeNull();
     expect(container.querySelector('[aria-current="step"]')!.className).toBe("flex shrink-0 items-center gap-1.5");
     expect(container.querySelector('[aria-current="step"]')!.textContent).toBe("3In progress");
@@ -329,7 +329,7 @@ describe("Check-ins tab label", () => {
 describe("wiring", () => {
   it("the page shows the milestone only when Mid-Year is enabled and reuses stored data", () => {
     const page = read("app/appraisals/[id]/page.tsx");
-    expect(page).toContain("<AppraisalWorkflowSteps");
+    expect(page).toContain("<AppraisalProgress");
     expect(page).toContain("currentStepIndex={safeStepIndex}");
     expect(page).toMatch(/appraisal\.midyear\.enabled \? \(\s*<MidyearSubStatus/);
     expect(page).toContain("midyearEnabled={appraisal.midyear.enabled}");

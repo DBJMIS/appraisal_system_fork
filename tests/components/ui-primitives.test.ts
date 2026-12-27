@@ -124,7 +124,7 @@ describe("status and label components", () => {
       PENDING_APPROVAL: "Pending Approval",
       SELF_ASSESSMENT: "Self Assessment",
       SUBMITTED: "Submitted",
-      MANAGER_REVIEW: "Manager Review",
+      MANAGER_REVIEW: "Supervisor Review",
       PENDING_SIGNOFF: "Pending Sign-off",
       HOD_REVIEW: "HOD Review (legacy)",
       HR_REVIEW: "HR Review",
