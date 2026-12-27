@@ -165,7 +165,7 @@ describe("cancel check-in confirmation dialog", () => {
     await act(async () => dialogButton(/^Cancel check-in$/).click());
     await flush();
 
-    expect(alertSpy).toHaveBeenCalledWith("Only the manager can cancel.");
+    expect(document.body.textContent).toContain("Only the manager can cancel.");
     expect(dialog()).not.toBeNull();
     expect(dialogButton(/^Cancel check-in$/).disabled).toBe(false);
     expect(dialogButton(/^Keep check-in$/).disabled).toBe(false);

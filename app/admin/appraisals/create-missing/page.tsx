@@ -37,7 +37,7 @@ export default async function CreateMissingAppraisalsPage() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-4">
-      <h1 className="text-ds-page-title text-ds-text-primary">Create Missing Appraisals</h1>
+      <h1 className="text-ds-page-title text-ds-text-primary">Create missing appraisals</h1>
       <p className="text-[13px] text-ds-text-secondary">
         Creates annual draft appraisals for employees flagged by the latest sync run.
       </p>

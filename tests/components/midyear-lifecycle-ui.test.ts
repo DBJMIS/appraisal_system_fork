@@ -144,7 +144,7 @@ describe("formal MANAGER_REVIEWED", () => {
     await render(checkIn({ status: "MANAGER_REVIEWED" }), "MANAGER");
     await act(async () => document.querySelector<HTMLButtonElement>("[data-midyear-complete]")!.click());
     expect(fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body).action)).toEqual(["MANAGER_RESPOND"]);
-    expect(alertSpy).toHaveBeenCalledWith("Save failed");
+    expect(document.body.textContent).toContain("Save failed");
   });
 
   it("the manager can keep revising after Submit manager review; completeness updates live", async () => {
@@ -247,7 +247,8 @@ describe("formal role alignment", () => {
     fetchMock.mockResolvedValueOnce({ ok: false, json: async () => ({ error: "The Mid-Year Review is incomplete.", blockers: ["Workplan: x"] }) });
     await render(checkIn({ status: "MANAGER_REVIEWED" }), "MANAGER");
     await act(async () => document.querySelector<HTMLButtonElement>("[data-midyear-complete]")!.click());
-    expect(alertMock).toHaveBeenCalledWith("The Mid-Year Review is incomplete.\n• Workplan: x");
+    expect(document.body.textContent).toContain("The Mid-Year Review is incomplete.");
+    expect(document.body.textContent).toContain("Workplan: x");
   });
 });
 

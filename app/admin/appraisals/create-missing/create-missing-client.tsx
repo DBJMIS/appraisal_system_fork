@@ -76,8 +76,7 @@ export function CreateMissingClient({ people, cycleName }: { people: MissingAppr
       <button
         onClick={run}
         disabled={running || people.length === 0}
-        className="rounded-[8px] px-4 py-2 text-[13px] font-semibold text-white disabled:opacity-60"
-        style={{ background: "#8a5a00" }}
+        className="inline-flex h-11 items-center rounded-ds-button bg-ds-accent px-4 text-sm font-medium text-ds-on-primary hover:bg-ds-accent-hover disabled:opacity-60 md:h-10"
       >
         {running ? "Creating…" : `Create missing appraisals (${people.length})`}
       </button>

@@ -13,6 +13,7 @@ import {
   type OperationsSummary,
 } from "@/lib/reporting/operations";
 import { CycleChoiceNote, CyclePicker, PopulationRules } from "@/components/reporting/CyclePicker";
+import { formatDisplayDate } from "@/lib/display-date";
 
 interface PageProps {
   searchParams: Promise<{ cycle?: string; drill?: string }>;
@@ -120,7 +121,7 @@ export default async function HrOperationsPage({ searchParams }: PageProps) {
             <h2 id="ops-stages" className="px-4 pt-3 text-[13px] font-semibold text-ds-text-primary">
               By stage · {summary.population.counted} appraisals
             </h2>
-            <table className="mt-2 w-full border-collapse" data-stage-table>
+            <table data-stack-table className="mt-2 w-full border-collapse" data-stage-table>
               <thead>
                 <tr>
                   <th className={th}>Stage</th>
@@ -130,12 +131,12 @@ export default async function HrOperationsPage({ searchParams }: PageProps) {
               <tbody>
                 {summary.stages.map((s) => (
                   <tr key={s.key}>
-                    <td className={td}>
+                    <td className={td} data-label="Stage">
                       <Link href={drillHref(cycleId, `stage:${s.key}`)} className="text-ds-accent underline">
                         {s.label}
                       </Link>
                     </td>
-                    <td className={`${td} text-right`}>{s.count}</td>
+                    <td className={`${td} text-right`} data-label="Appraisals">{s.count}</td>
                   </tr>
                 ))}
               </tbody>
@@ -149,7 +150,7 @@ export default async function HrOperationsPage({ searchParams }: PageProps) {
             {summary.deadlines.length === 0 ? (
               <p className="px-4 py-3 text-[13px] text-ds-text-secondary">This cycle has no configured due dates.</p>
             ) : (
-              <table className="mt-2 w-full border-collapse">
+              <table data-stack-table className="mt-2 w-full border-collapse">
                 <thead>
                   <tr>
                     <th className={th}>Deadline</th>
@@ -161,10 +162,10 @@ export default async function HrOperationsPage({ searchParams }: PageProps) {
                 <tbody>
                   {summary.deadlines.map((d) => (
                     <tr key={d.key}>
-                      <td className={td}>{d.label}</td>
-                      <td className={td}>{d.dueDate}</td>
-                      <td className={`${td} text-right`}>{d.daysRemaining < 0 ? `${-d.daysRemaining} overdue` : d.daysRemaining}</td>
-                      <td className={`${td} text-right`}>
+                      <td className={td} data-label="Deadline">{d.label}</td>
+                      <td className={td} data-label="Due">{formatDisplayDate(d.dueDate)}</td>
+                      <td className={`${td} text-right`} data-label="Days remaining">{d.daysRemaining < 0 ? `${-d.daysRemaining} overdue` : d.daysRemaining}</td>
+                      <td className={`${td} text-right`} data-label="Still outstanding">
                         <Link href={drillHref(cycleId, `deadline:${d.key}`)} className="text-ds-accent underline">
                           {d.outstanding}
                         </Link>
@@ -187,7 +188,7 @@ export default async function HrOperationsPage({ searchParams }: PageProps) {
               <p className="px-4 py-3 text-[13px] text-ds-text-secondary">No supervisor is recorded on any appraisal in this cycle.</p>
             ) : (
               <div className="overflow-x-auto">
-                <table className="mt-2 w-full min-w-[520px] border-collapse">
+                <table data-stack-table className="mt-2 w-full border-collapse">
                   <thead>
                     <tr>
                       <th className={th}>Supervisor</th>
@@ -199,14 +200,14 @@ export default async function HrOperationsPage({ searchParams }: PageProps) {
                   <tbody>
                     {summary.workload.slice(0, WORKLOAD_ROWS).map((w) => (
                       <tr key={w.managerId}>
-                        <td className={td}>
+                        <td className={td} data-label="Supervisor">
                           <Link href={drillHref(cycleId, `supervisor:${w.managerId}`)} className="text-ds-accent underline">
                             {employeeName(pop!, w.managerId)}
                           </Link>
                         </td>
-                        <td className={`${td} text-right`}>{w.total}</td>
-                        <td className={`${td} text-right`}>{w.awaitingAction}</td>
-                        <td className={`${td} text-right`}>{w.overdue}</td>
+                        <td className={`${td} text-right`} data-label="Appraisals">{w.total}</td>
+                        <td className={`${td} text-right`} data-label="Awaiting the supervisor">{w.awaitingAction}</td>
+                        <td className={`${td} text-right`} data-label="Overdue with the supervisor">{w.overdue}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -256,7 +257,7 @@ export default async function HrOperationsPage({ searchParams }: PageProps) {
                 <p className="px-4 py-3 text-[13px] text-ds-text-secondary">No records.</p>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="mt-2 w-full min-w-[560px] border-collapse">
+                  <table data-stack-table className="mt-2 w-full border-collapse">
                     <thead>
                       <tr>
                         <th className={th}>Employee</th>
@@ -269,11 +270,11 @@ export default async function HrOperationsPage({ searchParams }: PageProps) {
                     <tbody>
                       {records.map((r) => (
                         <tr key={`${r.appraisalId ?? "none"}-${r.employeeId}-${r.note ?? ""}`}>
-                          <td className={td}>{employeeName(pop!, r.employeeId)}</td>
-                          <td className={td}>{r.status ? statusLabel(r.status) : "—"}</td>
-                          <td className={td}>{employeeName(pop!, r.managerId)}</td>
-                          <td className={td}>{r.note ?? ""}</td>
-                          <td className={td}>
+                          <td className={td} data-label="Employee">{employeeName(pop!, r.employeeId)}</td>
+                          <td className={td} data-label="Status">{r.status ? statusLabel(r.status) : "—"}</td>
+                          <td className={td} data-label="Supervisor">{employeeName(pop!, r.managerId)}</td>
+                          <td className={td} data-label="Note">{r.note ?? ""}</td>
+                          <td className={td} data-label="Action">
                             {r.appraisalId ? (
                               <Link href={`/appraisals/${r.appraisalId}`} className="text-ds-accent underline">
                                 Open

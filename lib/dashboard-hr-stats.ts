@@ -83,12 +83,13 @@ function stdDev(values: number[]): number {
   return Math.sqrt(v);
 }
 
+/** One bar colour. Grade letters and the legend name each bar, so the chart does not rely on hue. */
 export const GRADE_BAR_COLORS: Record<GradeLetter, string> = {
-  A: "#10b981",
-  B: "#0d9488",
+  A: "#0d0e10",
+  B: "#0d0e10",
   C: "#0d0e10",
-  D: "#f59e0b",
-  E: "#ef4444",
+  D: "#0d0e10",
+  E: "#0d0e10",
 };
 
 const UNASSIGNED_DIV = "__unassigned__";

@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { useAdminPanel } from "../AdminPanelContext";
 import {
   CardWrapper,
-  Feedback360Icon,
   thStyle,
   tdStyle,
 } from "../admin-shared";
@@ -47,9 +46,6 @@ export function VisibilityTab() {
       <CardWrapper
         title="360 settings"
         subtitle="Control whether the person being reviewed can see peer and direct report feedback in their report"
-        icon={<Feedback360Icon />}
-        iconBg="#f1f4f7"
-        iconColor="#3d5a78"
         delay="0.32s"
       >
         {feedbackCycles.length === 0 ? (
@@ -57,7 +53,7 @@ export function VisibilityTab() {
             No 360 feedback cycles yet. Create an appraisal cycle to generate a linked 360 cycle.
           </p>
         ) : (
-          <table style={{ width: "100%", borderCollapse: "collapse" }}>
+          <table data-stack-table style={{ width: "100%", borderCollapse: "collapse" }}>
             <thead>
               <tr>
                 <th style={thStyle}>Cycle</th>
@@ -78,8 +74,8 @@ export function VisibilityTab() {
                     e.currentTarget.style.background = "transparent";
                   }}
                 >
-                  <td style={{ ...tdStyle, fontWeight: 600, color: "#0d0d0d" }}>{c.cycle_name}</td>
-                  <td style={tdStyle}>
+                  <td data-label="Cycle" style={{ ...tdStyle, fontWeight: 600, color: "#0d0d0d" }}>{c.cycle_name}</td>
+                  <td data-label="Status" style={tdStyle}>
                     <span
                       style={{
                         display: "inline-flex",
@@ -95,7 +91,7 @@ export function VisibilityTab() {
                       {c.status}
                     </span>
                   </td>
-                  <td style={tdStyle}>
+                  <td data-label="Peer visible to reviewee" style={tdStyle}>
                     <label
                       style={{ display: "inline-flex", alignItems: "center", gap: "8px", cursor: "pointer" }}
                     >
@@ -110,7 +106,7 @@ export function VisibilityTab() {
                       <span style={{ fontSize: "13px" }}>Show to reviewee</span>
                     </label>
                   </td>
-                  <td style={tdStyle}>
+                  <td data-label="Direct reports visible to reviewee" style={tdStyle}>
                     <label
                       style={{ display: "inline-flex", alignItems: "center", gap: "8px", cursor: "pointer" }}
                     >

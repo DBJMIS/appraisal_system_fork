@@ -42,8 +42,8 @@ type ActionsResponse = {
 };
 
 const TARGET_LABELS: Record<EscalationTarget["type"], string> = {
-  DIRECT_MANAGER: "Manager",
-  SECOND_LEVEL_MANAGER: "Manager's manager",
+  DIRECT_MANAGER: "Supervisor",
+  SECOND_LEVEL_MANAGER: "Supervisor's supervisor",
   HR: "HR follow-up",
 };
 
@@ -52,7 +52,7 @@ export function escalationTargetLabel(t: EscalationTarget): string {
   return t.name ? `${t.name} (${TARGET_LABELS[t.type]})` : TARGET_LABELS[t.type];
 }
 
-const roleLabel = (role: string) => (role === "manager" ? "Manager" : "Employee");
+const roleLabel = (role: string) => (role === "manager" ? "Supervisor" : "Employee");
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 const ClockIcon = () => (

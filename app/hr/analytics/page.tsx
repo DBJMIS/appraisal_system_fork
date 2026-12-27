@@ -20,7 +20,7 @@ const pct = (v: number | null) => (v == null ? "—" : `${v.toFixed(1)}%`);
 
 function GradeTable({ block, caption, testId }: { block: DistributionBlock; caption: string; testId: string }) {
   return (
-    <table className="mt-2 w-full border-collapse" data-grade-table={testId}>
+    <table data-stack-table className="mt-2 w-full border-collapse" data-grade-table={testId}>
       <caption className="sr-only">{caption}</caption>
       <thead>
         <tr>
@@ -33,12 +33,12 @@ function GradeTable({ block, caption, testId }: { block: DistributionBlock; capt
       <tbody>
         {GRADE_LETTERS.map((g) => (
           <tr key={g}>
-            <td className={td}>
+            <td className={td} data-label="Grade">
               {g} · {GRADE_BANDS[g].label}
             </td>
-            <td className={td}>{GRADE_BANDS[g].range}</td>
-            <td className={`${td} text-right`}>{block.counts[g]}</td>
-            <td className={`${td} text-right`}>{pct(block.percentages[g])}</td>
+            <td className={td} data-label="Range">{GRADE_BANDS[g].range}</td>
+            <td className={`${td} text-right`} data-label="Appraisals">{block.counts[g]}</td>
+            <td className={`${td} text-right`} data-label="Share">{pct(block.percentages[g])}</td>
           </tr>
         ))}
       </tbody>
@@ -145,7 +145,7 @@ export default async function HRAnalyticsPage({ searchParams }: PageProps) {
               Official grades by division
             </h2>
             <div className="overflow-x-auto">
-              <table className="mt-2 w-full min-w-[640px] border-collapse" data-division-table>
+              <table data-stack-table className="mt-2 w-full border-collapse" data-division-table>
                 <thead>
                   <tr>
                     <th className={th}>Division</th>
@@ -162,15 +162,15 @@ export default async function HRAnalyticsPage({ searchParams }: PageProps) {
                 <tbody>
                   {report.divisions.map((d) => (
                     <tr key={d.divisionId ?? "unassigned"}>
-                      <td className={td}>{d.name}</td>
-                      <td className={`${td} text-right`}>{d.counted}</td>
-                      <td className={`${td} text-right`}>{d.completed}</td>
+                      <td className={td} data-label="Division">{d.name}</td>
+                      <td className={`${td} text-right`} data-label="Appraisals">{d.counted}</td>
+                      <td className={`${td} text-right`} data-label="Completed">{d.completed}</td>
                       {GRADE_LETTERS.map((g) => (
-                        <td key={g} className={`${td} text-right`}>
+                        <td key={g} className={`${td} text-right`} data-label={g}>
                           {d.official[g]}
                         </td>
                       ))}
-                      <td className={`${td} text-right`}>{d.missingScore}</td>
+                      <td className={`${td} text-right`} data-label="No stored score">{d.missingScore}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -184,7 +184,7 @@ export default async function HRAnalyticsPage({ searchParams }: PageProps) {
               By cycle
             </h2>
             <div className="overflow-x-auto">
-              <table className="mt-2 w-full min-w-[640px] border-collapse" data-trend-table>
+              <table data-stack-table className="mt-2 w-full border-collapse" data-trend-table>
                 <thead>
                   <tr>
                     <th className={th}>Cycle</th>
@@ -200,15 +200,15 @@ export default async function HRAnalyticsPage({ searchParams }: PageProps) {
                 <tbody>
                   {report.trend.map((t) => (
                     <tr key={t.cycleId}>
-                      <td className={td}>
+                      <td className={td} data-label="Cycle">
                         <Link href={`/hr/analytics?cycle=${t.cycleId}`} className="text-ds-accent underline">
                           {formatCycleLabel(t.cycleName)}
                         </Link>
                       </td>
-                      <td className={`${td} text-right`}>{t.counted}</td>
-                      <td className={`${td} text-right`}>{t.completed}</td>
+                      <td className={`${td} text-right`} data-label="Appraisals">{t.counted}</td>
+                      <td className={`${td} text-right`} data-label="Completed">{t.completed}</td>
                       {GRADE_LETTERS.map((g) => (
-                        <td key={g} className={`${td} text-right`}>
+                        <td key={g} className={`${td} text-right`} data-label={g}>
                           {t.official.graded === 0 ? "—" : pct(t.official.percentages[g])}
                         </td>
                       ))}

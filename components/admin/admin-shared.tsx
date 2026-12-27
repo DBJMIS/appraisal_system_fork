@@ -229,14 +229,11 @@ export const Feedback360Icon = () => (
 export const thStyle: React.CSSProperties = {
   padding: "10px 16px",
   textAlign: "left",
-  fontSize: "10.5px",
-  fontWeight: 600,
-  letterSpacing: "0.07em",
-  textTransform: "uppercase",
+  fontSize: "13px",
+  fontWeight: 500,
   color: "#646f79",
   background: "#f3f3f3",
   borderBottom: "1px solid #e7e7e7",
-  whiteSpace: "nowrap",
 };
 
 export const tdStyle: React.CSSProperties = {
@@ -265,9 +262,9 @@ export function CardWrapper({
   children: React.ReactNode;
   title: string;
   subtitle?: string;
-  icon: React.ReactNode;
-  iconBg: string;
-  iconColor: string;
+  icon?: React.ReactNode;
+  iconBg?: string;
+  iconColor?: string;
   rightAction?: React.ReactNode;
   delay?: string;
 }) {
@@ -294,6 +291,7 @@ export function CardWrapper({
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+          {icon ? (
           <div
             style={{
               width: "32px",
@@ -308,6 +306,7 @@ export function CardWrapper({
           >
             {icon}
           </div>
+          ) : null}
           <div>
             <div style={{ fontFamily: "var(--ds-font-sans)", fontSize: "15px", fontWeight: 600, color: "#0d0d0d", letterSpacing: "-0.01em" }}>{title}</div>
             {subtitle && <div style={{ fontSize: "12px", color: "#646f79", marginTop: "1px" }}>{subtitle}</div>}

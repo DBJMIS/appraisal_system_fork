@@ -9,29 +9,10 @@ import {
 } from "@/lib/appraisals-list-data";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { ReviewTypeBadge } from "@/components/ui/review-type-badge";
 import { EmployeeCell } from "@/components/ui/employee-cell";
-import { CycleChip } from "@/components/ui/cycle-chip";
 import { EmptyState } from "@/components/ui/empty-state";
 import { AppraisalsListControls } from "@/components/appraisals-list-controls";
 import { formatCycleLabel } from "@/lib/midyear-config";
-
-const ListIcon = () => (
-  <svg className="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-    <line x1="8" y1="6" x2="21" y2="6" />
-    <line x1="8" y1="12" x2="21" y2="12" />
-    <line x1="8" y1="18" x2="21" y2="18" />
-    <line x1="3" y1="6" x2="3.01" y2="6" />
-    <line x1="3" y1="12" x2="3.01" y2="12" />
-    <line x1="3" y1="18" x2="3.01" y2="18" />
-  </svg>
-);
-
-const ChevronRightIcon = () => (
-  <svg className="h-4 w-4 transition-transform group-hover:translate-x-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-    <polyline points="9 18 15 12 9 6" />
-  </svg>
-);
 
 const SearchIcon = () => (
   <svg className="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -88,8 +69,7 @@ export default async function AdminAppraisalsPage({
     <div className="mx-auto max-w-7xl space-y-6">
       {/* Page Header */}
       <PageHeader
-        icon={<ListIcon />}
-        title="All Appraisals"
+        title="All appraisals"
         subtitle="View and search all appraisals across the organisation"
       />
       <Link href="/admin/appraisals/exceptions" className="text-[13px] font-medium text-ds-accent underline">
@@ -160,64 +140,38 @@ export default async function AdminAppraisalsPage({
             />
           </div>
         ) : (
-          <div
-            className="overflow-hidden rounded-ds-panel bg-white"
-            style={{
-              boxShadow: "var(--shadow-card)",
-              border: "1px solid var(--border-color)",
-            }}
-          >
-            <table className="w-full">
-              <thead style={{ backgroundColor: "var(--surface)" }}>
-                <tr style={{ borderBottom: "1px solid var(--border-color)" }}>
-                  <th className="px-5 py-3 text-left text-[10.5px] font-semibold uppercase tracking-wider text-text-muted">
-                    Employee
-                  </th>
-                  <th className="px-5 py-3 text-left text-[10.5px] font-semibold uppercase tracking-wider text-text-muted">
-                    Cycle
-                  </th>
-                  <th className="px-5 py-3 text-left text-[10.5px] font-semibold uppercase tracking-wider text-text-muted">
-                    Type
-                  </th>
-                  <th className="px-5 py-3 text-left text-[10.5px] font-semibold uppercase tracking-wider text-text-muted">
-                    Status
-                  </th>
-                  <th className="px-5 py-3 text-right text-[10.5px] font-semibold uppercase tracking-wider text-text-muted">
-                    Action
-                  </th>
+          <div className="overflow-x-auto rounded-ds-panel border border-ds-border bg-white">
+            <table data-stack-table className="w-full border-collapse">
+              <thead>
+                <tr className="border-b border-ds-border">
+                  <th className="px-4 py-2 text-left text-[13px] font-medium text-ds-text-secondary">Employee</th>
+                  <th className="px-4 py-2 text-left text-[13px] font-medium text-ds-text-secondary">Cycle</th>
+                  <th className="px-4 py-2 text-left text-[13px] font-medium text-ds-text-secondary">Type</th>
+                  <th className="px-4 py-2 text-left text-[13px] font-medium text-ds-text-secondary">Status</th>
+                  <th className="px-4 py-2 text-right text-[13px] font-medium text-ds-text-secondary">Action</th>
                 </tr>
               </thead>
               <tbody>
-                {items.map((row, idx) => (
-                  <tr
-                    key={row.appraisalId}
-                    className="group cursor-pointer transition-colors hover:bg-ds-surface"
-                    style={{
-                      borderBottom: idx < items.length - 1 ? "1px solid var(--border-color)" : undefined,
-                    }}
-                  >
-                    <td className="px-5 py-3.5">
+                {items.map((row) => (
+                  <tr key={row.appraisalId} className="border-b border-ds-border last:border-b-0">
+                    <td className="px-4 py-3" data-label="Employee">
                       <EmployeeCell name={row.employeeName} />
                     </td>
-                    <td className="px-5 py-3.5">
-                      <CycleChip year={row.cycleName} />
+                    <td className="px-4 py-3 text-[13px] text-ds-text-primary" data-label="Cycle">
+                      {formatCycleLabel(row.cycleName)}
                     </td>
-                    <td className="px-5 py-3.5">
-                      <ReviewTypeBadge type={row.reviewType} />
+                    <td className="px-4 py-3 text-[13px] text-ds-text-primary" data-label="Type">
+                      {row.reviewType === "annual" ? "Annual" : row.reviewType === "mid_year" ? "Mid-Year" : row.reviewType.replace(/_/g, " ")}
                     </td>
-                    <td className="px-5 py-3.5">
+                    <td className="px-4 py-3" data-label="Status">
                       <StatusBadge status={row.status} />
                     </td>
-                    <td className="px-5 py-3.5 text-right">
+                    <td className="px-4 py-3 text-right" data-label="Action">
                       <Link
                         href={`/appraisals/${row.appraisalId}`}
-                        className="group inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[12.5px] font-medium text-text-secondary transition-all hover:bg-accent hover:text-white"
-                        style={{
-                          border: "1px solid var(--border-color)",
-                        }}
+                        className="inline-flex h-9 items-center rounded-ds-button border border-ds-border-strong px-3 text-[13px] font-medium text-ds-text-primary hover:bg-ds-surface"
                       >
                         Open
-                        <ChevronRightIcon />
                       </Link>
                     </td>
                   </tr>

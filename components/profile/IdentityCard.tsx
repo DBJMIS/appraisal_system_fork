@@ -42,7 +42,7 @@ function FieldRow({ label, children, isLast }: FieldRowProps) {
       }}
     >
       <span
-        className="shrink-0 text-[11.5px] font-semibold uppercase tracking-wide text-text-muted"
+        className="shrink-0 text-[13px] font-medium text-ds-text-secondary"
         style={{ minWidth: "110px", letterSpacing: "0.03em" }}
       >
         {label}
@@ -81,7 +81,7 @@ export function IdentityCard({ fullName, email, employeeId, jobTitle }: Identity
 
       {/* Fields */}
       <div>
-        <FieldRow label="Full Name">
+        <FieldRow label="Full name">
           <span className="font-semibold" style={{ color: "var(--navy)" }}>
             {fullName}
           </span>
@@ -110,7 +110,7 @@ export function IdentityCard({ fullName, email, employeeId, jobTitle }: Identity
             {employeeId}
           </code>
         </FieldRow>
-        <FieldRow label="Job Title" isLast>
+        <FieldRow label="Job title" isLast>
           {jobTitle || <span className="text-text-muted italic">Not assigned</span>}
         </FieldRow>
       </div>

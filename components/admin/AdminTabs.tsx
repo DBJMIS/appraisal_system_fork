@@ -30,6 +30,7 @@ export function AdminTabs() {
       <div
         style={{
           display: "flex",
+          flexWrap: "wrap",
           gap: 0,
           borderBottom: "1px solid #e7e7e7",
           marginBottom: "24px",

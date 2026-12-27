@@ -39,6 +39,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { NoticeDialog } from "@/components/ui/notice-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
@@ -267,6 +268,7 @@ export function AppraisalTabs({
   evidenceCollectionEnabled = false,
 }: AppraisalTabsProps) {
   const [activeTab, setActiveTab] = useState<TabValue>("workplan");
+  const [notice, setNotice] = useState<string | null>(null);
   const [summaryRefreshKey, setSummaryRefreshKey] = useState(0);
   const [dirtyTabs, setDirtyTabs] = useState<Set<string>>(new Set());
   const [unsavedModalOpen, setUnsavedModalOpen] = useState(false);
@@ -768,6 +770,7 @@ export function AppraisalTabs({
 
   return (
     <div>
+      <NoticeDialog message={notice} onClose={() => setNotice(null)} />
       {isDelegated && (
         <div
           className="mb-4 w-full rounded-ds-panel px-4 py-3 text-[13px]"
@@ -825,7 +828,7 @@ export function AppraisalTabs({
             });
             const data = await res.json();
             if (res.ok) window.location.reload();
-            else alert(data.error || "Failed to approve");
+            else setNotice(data.error || "Failed to approve");
           }}
           requestChangesLabel="Request Changes"
           onRequestChanges={readOnly || !can("return_plan", true) ? undefined : () => setRequestChangesModalOpen(true)}
@@ -840,7 +843,7 @@ export function AppraisalTabs({
             });
             const data = await res.json();
             if (res.ok) window.location.reload();
-            else alert(data.error || "Failed to approve");
+            else setNotice(data.error || "Failed to approve");
           } : undefined}
           secondaryActionLabel={testBypass ? "Approve as Supervisor" : undefined}
           secondaryActionEnabled={testBypass ? !!approvedEmployee && !approvedManager : undefined}
@@ -852,7 +855,7 @@ export function AppraisalTabs({
             });
             const data = await res.json();
             if (res.ok) window.location.reload();
-            else alert(data.error || "Failed to approve");
+            else setNotice(data.error || "Failed to approve");
           } : undefined}
         />
       )}
@@ -929,7 +932,7 @@ export function AppraisalTabs({
                     window.location.reload();
                   } else {
                     const data = await res.json();
-                    alert(data.error || "Failed");
+                    setNotice(data.error || "Failed");
                   }
                 } finally {
                   setRequestChangesSubmitting(false);
@@ -1176,7 +1179,7 @@ export function AppraisalTabs({
                     if (!res.ok) throw new Error(data.error || "Failed");
                     window.location.reload();
                   } catch (e) {
-                    alert(e instanceof Error ? e.message : "Failed to recall the self-assessment");
+                    setNotice(e instanceof Error ? e.message : "Failed to recall the self-assessment");
                   } finally {
                     setManagerReviewSubmitting(false);
                   }
@@ -1268,7 +1271,7 @@ export function AppraisalTabs({
                   return;
                 }
                 const failure = await submitPlan(false);
-                if (failure) alert(failure);
+                if (failure) setNotice(failure);
               }}
             />
           ) : null}

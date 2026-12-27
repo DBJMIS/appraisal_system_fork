@@ -24,7 +24,10 @@ type ScaleRow = {
 const TABS: ReviewerType[] = ["SELF", "MANAGER", "PEER", "DIRECT_REPORT"];
 
 function prettyType(type: ReviewerType) {
-  return type === "DIRECT_REPORT" ? "DIRECT REPORT" : type;
+  if (type === "DIRECT_REPORT") return "Direct report";
+  if (type === "MANAGER") return "Supervisor";
+  if (type === "PEER") return "Peer";
+  return "Self";
 }
 
 export default function Admin360QuestionBankPage() {
@@ -215,7 +218,7 @@ export default function Admin360QuestionBankPage() {
       <div className="mx-auto max-w-7xl px-5 pb-12 pt-8 sm:px-6 lg:px-8">
         <div className="mb-5 flex items-start justify-between gap-3">
           <div>
-            <h1 className="text-ds-page-title text-ds-text-primary">360 Question Bank</h1>
+            <h1 className="text-ds-page-title text-ds-text-primary">360 question bank</h1>
             <p className="mt-1 text-[13px] text-ds-text-secondary">Manage feedback questions by reviewer type</p>
           </div>
           <div className="flex items-center gap-2">
@@ -239,7 +242,7 @@ export default function Admin360QuestionBankPage() {
         {success && <div className="mb-4 rounded-lg border border-ds-success-border bg-ds-success-subtle px-4 py-3 text-sm text-ds-success">{success}</div>}
 
         <div className="mb-4 rounded-ds-panel border border-ds-border bg-white p-4">
-          <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-ds-text-secondary">Rating scale</p>
+          <p className="mb-2 text-[13px] font-medium text-ds-text-secondary">Rating scale</p>
           <div className="flex flex-wrap gap-2">
             {scale.map((s) => (
               <span

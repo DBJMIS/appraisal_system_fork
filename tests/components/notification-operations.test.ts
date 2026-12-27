@@ -283,7 +283,7 @@ describe("OutstandingActionsPanel", () => {
     expect(q("[data-escalation-rule]")!.textContent).toContain("7 days or more overdue");
     const rows = [...document.querySelectorAll("[data-outstanding-row]")].map((r) => [...r.querySelectorAll("td")].map((td) => td.textContent));
     expect(rows[0].slice(0, 6)).toEqual(["Jane Employee", "Mid-Year Review", "Submit Mid-Year Review", "EmployeeJane Employee", "30 Oct 2026", "11"]);
-    expect(rows[0][7]).toBe("Escalation candidateSuggested: Mark Manager (Manager)");
+    expect(rows[0][7]).toBe("Escalation candidateSuggested: Mark Manager (Supervisor)");
     expect(rows[1][6]).toBe("None sent");
     expect(rows[1][7]).toBe("—");
   });
@@ -296,6 +296,6 @@ describe("OutstandingActionsPanel", () => {
 
   it("labels escalation targets", () => {
     expect(escalationTargetLabel({ type: "HR", employeeId: null, name: null, basis: "x" })).toBe("HR follow-up");
-    expect(escalationTargetLabel({ type: "SECOND_LEVEL_MANAGER", employeeId: "d", name: "Dana Director", basis: "x" })).toBe("Dana Director (Manager's manager)");
+    expect(escalationTargetLabel({ type: "SECOND_LEVEL_MANAGER", employeeId: "d", name: "Dana Director", basis: "x" })).toBe("Dana Director (Supervisor's supervisor)");
   });
 });

@@ -2,6 +2,7 @@
 
 import { ReportingPerson } from "@/lib/reporting-structure";
 import { avatarAccent } from "@/lib/avatar-accent";
+import { statusConfig } from "@/lib/appraisal-status-display";
 
 interface CycleAppraisal {
   review_type: string;
@@ -26,9 +27,7 @@ function getInitials(fullname: string | null): string {
 }
 
 function formatStatus(status: string): string {
-  return status
-    .replace(/_/g, " ")
-    .replace(/\b\w/g, (c) => c.toUpperCase());
+  return statusConfig[status]?.label ?? status.replace(/_/g, " ");
 }
 
 export function ReportsToCard({
@@ -47,7 +46,7 @@ export function ReportsToCard({
     <div className="overflow-hidden rounded-ds-panel border border-ds-border bg-ds-background">
       {/* Header */}
       <div className="border-b border-ds-border px-5 py-3.5">
-        <h2 className="m-0 text-[14px] font-semibold text-ds-text-primary">Who You Report To</h2>
+        <h2 className="m-0 text-[14px] font-semibold text-ds-text-primary">Who you report to</h2>
       </div>
 
       {/* Manager block */}
@@ -58,7 +57,7 @@ export function ReportsToCard({
               {getInitials(manager.full_name)}
             </div>
             <div className="min-w-0 flex-1">
-              <p className="m-0 text-xs text-ds-text-secondary">Line Manager</p>
+              <p className="m-0 text-xs text-ds-text-secondary">Supervisor</p>
               <p className="m-0 truncate text-[14px] font-medium text-ds-text-primary">
                 {manager.full_name || "Unknown"}
               </p>
@@ -74,13 +73,13 @@ export function ReportsToCard({
             </button>
           </div>
         ) : (
-          <p className="m-0 py-2 text-center text-[13px] text-ds-text-secondary">No manager assigned</p>
+          <p className="m-0 py-2 text-center text-[13px] text-ds-text-secondary">No supervisor assigned</p>
         )}
       </div>
 
       {/* Active Cycle Snapshot */}
       <div className="px-5 py-4">
-        <p className="m-0 mb-2 text-xs font-medium text-ds-text-secondary">Active Cycle Snapshot</p>
+        <p className="m-0 mb-2 text-xs font-medium text-ds-text-secondary">Active cycle</p>
         <dl className="m-0 grid grid-cols-2 divide-x divide-ds-border rounded-ds-panel border border-ds-border">
           <div className="px-3 py-2.5">
             <dt className="text-xs text-ds-text-secondary">Mid-Year</dt>

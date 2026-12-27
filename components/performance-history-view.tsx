@@ -16,6 +16,7 @@ import Link from "next/link";
 import { HISTORY_ISSUE_LABELS, type PerformanceHistoryItem } from "@/lib/history-data";
 import { formatScore } from "@/lib/summary-calc";
 import { fiscalYearLabel } from "@/lib/midyear-config";
+import { NoticeDialog } from "@/components/ui/notice-dialog";
 
 function pctText(v: number | null): string {
   return v == null ? "—" : `${formatScore(v)}%`;
@@ -41,7 +42,7 @@ function RecordFlags({ item }: { item: PerformanceHistoryItem }) {
   );
 }
 
-function RecordDetail({ item }: { item: PerformanceHistoryItem }) {
+function RecordDetail({ item, onNotice }: { item: PerformanceHistoryItem; onNotice: (message: string) => void }) {
   return (
     <div className="space-y-1 text-muted-foreground" data-record-detail>
       <p>
@@ -67,7 +68,7 @@ function RecordDetail({ item }: { item: PerformanceHistoryItem }) {
           <button
             type="button"
             className="text-ds-accent underline"
-            onClick={() => void openSignedDocument(item.appraisal_id, item.signed_agreement_id!)}
+            onClick={() => void openSignedDocument(item.appraisal_id, item.signed_agreement_id!, onNotice)}
           >
             Signed document
           </button>
@@ -91,13 +92,13 @@ function formatDate(dateStr: string | null): string {
 }
 
 /** The download route returns a short-lived URL as JSON; a plain link would show that JSON instead of the PDF. */
-async function openSignedDocument(appraisalId: string, agreementId: string) {
+async function openSignedDocument(appraisalId: string, agreementId: string, onError: (message: string) => void) {
   const res = await fetch(
     `/api/appraisals/${appraisalId}/signoff/download?agreementId=${encodeURIComponent(agreementId)}`
   );
   const data = (await res.json().catch(() => ({}))) as { url?: string | null; error?: string };
   if (data.url) window.open(data.url, "_blank", "noopener,noreferrer");
-  else alert(data.error ?? "Signed PDF not available");
+  else onError(data.error ?? "Signed PDF not available");
 }
 
 function truncate(s: string | null, max: number): string {
@@ -112,6 +113,7 @@ export function PerformanceHistoryView({
 }) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<"table" | "timeline">("table");
+  const [notice, setNotice] = useState<string | null>(null);
 
   if (items.length === 0) {
     return (
@@ -134,6 +136,7 @@ export function PerformanceHistoryView({
 
   return (
     <div className="space-y-4">
+      <NoticeDialog message={notice} onClose={() => setNotice(null)} />
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <p className="text-sm text-muted-foreground">
           {items.length} cycle{items.length !== 1 ? "s" : ""} with completed
@@ -247,7 +250,7 @@ export function PerformanceHistoryView({
                               </div>
                               <div className="sm:col-span-2">
                                 <p className="font-medium text-foreground mb-1">Record</p>
-                                <RecordDetail item={item} />
+                                <RecordDetail item={item} onNotice={setNotice} />
                               </div>
                               <div className="sm:col-span-2">
                                 <p className="font-medium text-foreground mb-1">
@@ -361,7 +364,7 @@ export function PerformanceHistoryView({
                             </p>
                           </div>
                         )}
-                        <RecordDetail item={item} />
+                        <RecordDetail item={item} onNotice={setNotice} />
                         <div>
                           <p className="font-medium text-foreground mb-0.5">
                             Score breakdown

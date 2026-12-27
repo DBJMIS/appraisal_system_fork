@@ -15,12 +15,12 @@ export function CyclePicker({
   return (
     <form method="get" className="flex flex-wrap items-end gap-2" data-cycle-picker>
       {Object.entries(keep).map(([k, v]) => (v ? <input key={k} type="hidden" name={k} value={v} /> : null))}
-      <label className="space-y-1 text-xs text-muted-foreground">
+      <label className="space-y-1 text-xs text-ds-text-secondary">
         <span className="block">Cycle</span>
         <select
           name="cycle"
           defaultValue={choice.cycle?.id ?? ""}
-          className="flex h-9 min-w-[200px] rounded-md border border-input bg-background px-3 py-2 text-sm"
+          className="flex h-10 min-w-[200px] rounded-ds-control border border-ds-border-control bg-ds-background px-3 py-2 text-sm text-ds-text-primary"
         >
           {cycles.map((c) => (
             <option key={c.id} value={c.id}>
@@ -30,7 +30,7 @@ export function CyclePicker({
           ))}
         </select>
       </label>
-      <button type="submit" className="h-9 rounded-md border border-input px-3 text-sm">
+      <button type="submit" className="inline-flex h-10 items-center rounded-ds-button border border-ds-border-strong bg-ds-background px-4 text-sm font-medium text-ds-text-primary hover:bg-ds-surface">
         Apply
       </button>
     </form>

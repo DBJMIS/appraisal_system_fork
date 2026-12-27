@@ -6,6 +6,7 @@ import { fetchManagerDashboardStats } from "@/lib/dashboard-manager-stats";
 import { getReportingStructureFromDynamics } from "@/lib/reporting-structure";
 import { DashboardDbjClient } from "@/components/dashboard/dashboard-dbj-client";
 import { ActionRequiredPanel } from "@/components/dashboard/ActionRequiredPanel";
+import { PageHeader } from "@/components/ui/page-header";
 import { loadActionItems } from "@/lib/action-items";
 import { createClient } from "@supabase/supabase-js";
 
@@ -76,7 +77,8 @@ export default async function DashboardPage() {
   };
 
   return (
-    <div className="space-y-4 pb-8">
+    <div className="space-y-5 px-0 pb-8">
+      <PageHeader title="Dashboard" subtitle="What needs your action, then your appraisal." />
       {actionItems && (
         <ActionRequiredPanel
           items={actionItems}

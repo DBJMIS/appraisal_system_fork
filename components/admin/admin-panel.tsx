@@ -86,6 +86,7 @@ export function AdminPanel() {
   const [factorModal, setFactorModal] = useState<{ open: boolean; mode: "create" | "edit"; data: FactorForm; id?: string }>({ open: false, mode: "create", data: emptyFactorForm });
   const [ruleModal, setRuleModal] = useState<{ open: boolean; mode: "create" | "edit"; data: RuleForm; id?: string }>({ open: false, mode: "create", data: emptyRuleForm });
   const [deleteConfirm, setDeleteConfirm] = useState<{ open: boolean; type: string; id: string; name: string }>({ open: false, type: "", id: "", name: "" });
+  const [openWarning, setOpenWarning] = useState<{ id: string; text: string } | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -191,6 +192,19 @@ export function AdminPanel() {
     load();
   };
 
+  const openCycle = async (id: string) => {
+    const res = await fetch(`/api/cycles/${id}/open`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ acknowledgeWarnings: true }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { setError(data.error ?? "Failed to open cycle"); return; }
+    const created = data.data?.appraisalsCreated ?? 0;
+    showSuccess(created > 0 ? `Cycle opened. ${created} appraisal(s) created.` : "Cycle opened.");
+    load();
+  };
+
   const setCycleStatus = async (id: string, status: string) => {
     setError(null);
     if (status === "open") {
@@ -199,18 +213,11 @@ export function AdminPanel() {
       if (!check.ok) { setError(readiness.error ?? "The cycle could not be checked"); return; }
       if (!readiness.ready) { setError((readiness.blockers as string[]).join(" ")); return; }
       if ((readiness.warnings as string[] | undefined)?.length) {
-        const ok = window.confirm(`${(readiness.warnings as string[]).join("\n")}\n\nOpen the cycle anyway?`);
-        if (!ok) return;
+        setOpenWarning({ id, text: `${(readiness.warnings as string[]).join("\n")}\n\nOpen the cycle anyway?` });
+        return;
       }
-      const res = await fetch(`/api/cycles/${id}/open`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ acknowledgeWarnings: true }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) { setError(data.error ?? "Failed to open cycle"); return; }
-      const created = data.data?.appraisalsCreated ?? 0;
-      showSuccess(created > 0 ? `Cycle opened. ${created} appraisal(s) created.` : "Cycle opened.");
+      await openCycle(id);
+      return;
     } else {
       const res = await fetch(`/api/admin/cycles/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status }) });
       const data = await res.json().catch(() => ({}));
@@ -516,6 +523,27 @@ export function AdminPanel() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <AlertDialog open={openWarning != null} onOpenChange={(open) => { if (!open) setOpenWarning(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Open cycle</AlertDialogTitle>
+            <AlertDialogDescription className="whitespace-pre-line">{openWarning?.text}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                const id = openWarning?.id;
+                setOpenWarning(null);
+                if (id) void openCycle(id);
+              }}
+            >
+              Open the cycle anyway
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={deleteConfirm.open} onOpenChange={(open) => !open && setDeleteConfirm({ ...deleteConfirm, open: false })}>
         <AlertDialogContent>

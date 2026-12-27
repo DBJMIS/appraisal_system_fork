@@ -49,7 +49,7 @@ type RetryResponse = { status: string; statusLabel: string; reason: string | nul
 
 type LoadState = { status: "loading" } | { status: "error" } | { status: "ready"; data: DeliveryDetailResponse };
 
-const roleLabel = (role: string) => (role === "manager" ? "Manager" : "Employee");
+const roleLabel = (role: string) => (role === "manager" ? "Supervisor" : "Employee");
 const dateLabel = (iso: string | null) => (iso ? formatMidyearDate(iso) ?? iso : "—");
 
 const errorMessage = async (res: Response, fallback: string) => {

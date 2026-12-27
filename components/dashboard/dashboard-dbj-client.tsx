@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { ScoreDistributionChart } from "@/components/dashboard/ScoreDistributionChart";
 import type { HrDashboardStats } from "@/lib/dashboard-hr-stats";
 import type { ManagerDashboardStats } from "@/lib/dashboard-manager-stats";
 import type { EmployeeDashboardStrip } from "@/lib/dashboard-employee-strip";
 import { DASHBOARD_WORKFLOW_ORDER } from "@/lib/dashboard-employee-strip";
-import { statusToneStyle, type StatusTone } from "@/lib/appraisal-status-display";
+import { statusConfig, statusToneStyle, type StatusTone } from "@/lib/appraisal-status-display";
 import { avatarAccent } from "@/lib/avatar-accent";
 import { GRADE_BANDS } from "@/lib/summary-calc";
 import { formatCycleLabel } from "@/lib/midyear-config";
@@ -18,10 +18,6 @@ const TEAL = "#0d0e10";
 const SURFACE = "#f3f3f3";
 const BORDER = "#e7e7e7";
 const MUTED = "#646f79";
-
-/** Accent left borders for insight cards (cycle); recommended-actions section uses red. */
-const AI_INSIGHT_ACCENTS = ["#0d0e10", "#0d0e10", "#3d5a78", "#8a5a00"] as const;
-const AI_RECOMMENDED_ACTION_ACCENT = "#b42318";
 
 type ParsedAiInsight = { title: string; body: string };
 
@@ -180,14 +176,7 @@ function PillDot({ color }: { color: string }) {
 
 function StatusPill({ status }: { status: string }) {
   const cfg = STATUS_PILL_STYLES[status] ?? statusToneStyle.neutral;
-  const label =
-    status === "MANAGER_REVIEW"
-      ? "Manager review"
-      : status === "SELF_ASSESSMENT"
-        ? "Self assessment"
-        : status === "PENDING_SIGNOFF"
-          ? "Pending sign-off"
-          : status.replace(/_/g, " ");
+  const label = statusConfig[status]?.label ?? status.replace(/_/g, " ");
   return (
     <span
       style={{
@@ -242,7 +231,7 @@ const TEAM_STAGE_PILL: Record<
 > = {
   IN_PROGRESS: { ...statusToneStyle.progress, label: "In progress" },
   PENDING_APPROVAL: { ...statusToneStyle.warning, label: "Pending approval" },
-  MANAGER_REVIEW: { ...statusToneStyle.warning, label: "Manager review" },
+  MANAGER_REVIEW: { ...statusToneStyle.warning, label: "Supervisor Review" },
   SELF_ASSESSMENT: { ...statusToneStyle.progress, label: "Self assessment" },
   PENDING_SIGNOFF: { ...statusToneStyle.warning, label: "Pending sign-off" },
   HR_REVIEW: { ...statusToneStyle.warning, label: "HR review" },
@@ -404,146 +393,6 @@ function divisionScorePill(score: number | null) {
   );
 }
 
-function QuickActionsGrid({ pending360, appraisalId }: { pending360: number; appraisalId: string | null }) {
-  const tiles: {
-    href: string;
-    title: string;
-    subtitle: string;
-    iconBg: string;
-    iconColor: string;
-    badge?: boolean;
-    icon: ReactNode;
-  }[] = [
-    {
-      href: "/appraisals",
-      title: "My Appraisals",
-      subtitle: "View and complete your appraisals",
-      iconBg: "#f1f4f7",
-      iconColor: "#0d0e10",
-      icon: (
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-          <polyline points="14 2 14 8 20 8" />
-          <line x1="16" y1="13" x2="8" y2="13" />
-          <line x1="16" y1="17" x2="8" y2="17" />
-        </svg>
-      ),
-    },
-    {
-      href: "/feedback",
-      title: "360 Feedback",
-      subtitle: pending360 > 0 ? `${pending360} review(s) waiting` : "Peer and upward feedback",
-      iconBg: "#f1f4f7",
-      iconColor: "#3d5a78",
-      badge: pending360 > 0,
-      icon: (
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-          <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-          <circle cx="9" cy="7" r="4" />
-          <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
-          <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-        </svg>
-      ),
-    },
-    {
-      href: appraisalId ? `/appraisals/${appraisalId}` : "/appraisals",
-      title: "My Workplan",
-      subtitle: "Goals and objectives",
-      iconBg: "#ecfdf5",
-      iconColor: "#2e7d4f",
-      icon: (
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-          <path d="M9 11l3 3L22 4" />
-          <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
-        </svg>
-      ),
-    },
-    {
-      href: "/development",
-      title: "Development Profile",
-      subtitle: "Skills and career planning",
-      iconBg: "#fffbeb",
-      iconColor: "#8a5a00",
-      icon: (
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-          <polyline points="23 6 13.5 15.5 8.5 10.5 1 18" />
-          <polyline points="17 6 23 6 23 12" />
-        </svg>
-      ),
-    },
-  ];
-
-  return (
-    <div
-      style={{
-        background: "#fff",
-        border: `1px solid ${BORDER}`,
-        borderRadius: 8,
-        overflow: "hidden",
-      }}
-    >
-      <div style={{ padding: "16px 20px", borderBottom: `1px solid ${BORDER}`, background: SURFACE }}>
-        <h3 className="font-display" style={{ fontSize: 15, fontWeight: 600, color: NAVY }}>
-          Quick actions
-        </h3>
-      </div>
-      <div style={{ padding: 16, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-        {tiles.map((t) => (
-          <Link
-            key={t.title}
-            href={t.href}
-            className="group flex items-center gap-[14px] rounded-ds-panel border border-ds-border bg-white px-[18px] py-4 no-underline transition-all duration-150 hover:border-ds-accent"
-          >
-            <div style={{ position: "relative", flexShrink: 0 }}>
-              <div
-                style={{
-                  width: 36,
-                  height: 36,
-                  borderRadius: 8,
-                  background: t.iconBg,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  color: t.iconColor,
-                }}
-              >
-                {t.icon}
-              </div>
-              {t.badge && (
-                <span
-                  style={{
-                    position: "absolute",
-                    top: -2,
-                    right: -2,
-                    width: 8,
-                    height: 8,
-                    borderRadius: "50%",
-                    background: "#8a5a00",
-                    border: "2px solid #fff",
-                  }}
-                />
-              )}
-            </div>
-            <div style={{ minWidth: 0, flex: 1 }}>
-              <div style={{ fontSize: 13, fontWeight: 500, color: NAVY, fontFamily: "var(--ds-font-sans)" }}>
-                {t.title}
-              </div>
-              <div style={{ fontSize: 11, fontWeight: 400, color: MUTED, marginTop: 2, fontFamily: "var(--ds-font-sans)" }}>
-                {t.subtitle}
-              </div>
-            </div>
-            <span
-              className="ml-auto shrink-0 text-base text-ds-border transition-colors group-hover:text-ds-accent"
-            >
-              →
-            </span>
-          </Link>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 function scoreBandColor(score: number): string {
   if (score >= 80) return "#2e7d4f";
   if (score >= 70) return "#0d0e10";
@@ -654,121 +503,68 @@ function TeamOverviewDirectReports({
   reports: ManagerDashboardStats["direct_reports"];
 }) {
   return (
-    <div style={{ padding: "0 20px 20px" }}>
-      {reports.map((r) => {
-        const stageNum = teamWorkflowStageNumber(r.status);
-        const barPct = (stageNum / 8) * 100;
-        const isMgrRev = r.status === "MANAGER_REVIEW";
-        return (
-          <div
-            key={r.employee_id}
-            style={{
-              background: "#fff",
-              border: `1px solid ${BORDER}`,
-              borderLeft: isMgrRev ? "3px solid #8a5a00" : `1px solid ${BORDER}`,
-              borderRadius: isMgrRev ? "0 12px 12px 0" : 12,
-              padding: "14px 20px",
-              display: "flex",
-              alignItems: "center",
-              gap: 16,
-              marginBottom: 8,
-            }}
-          >
-            <div
-              className="font-display"
-              style={{
-                width: 40,
-                height: 40,
-                borderRadius: "50%",
-                ...avatarAccent(r.full_name).style,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                fontSize: 13,
-                fontWeight: 600,
-                flexShrink: 0,
-              }}
-            >
-              {initialsFromName(r.full_name)}
-            </div>
-            <div style={{ width: 200, flexShrink: 0, display: "flex", flexDirection: "column", gap: 2 }}>
-              <span className="font-display" style={{ fontSize: 14, fontWeight: 600, color: NAVY }}>
-                {r.full_name}
-              </span>
-              <span style={{ fontSize: 11, fontWeight: 400, color: MUTED, fontFamily: "var(--ds-font-sans)" }}>
-                {r.division_name ?? "—"}
-              </span>
-            </div>
-            {teamOverviewStagePill(r.status)}
-            <div
-              style={{
-                flex: 1,
-                textAlign: "center",
-                fontFamily: "var(--ds-font-sans)",
-                fontSize: 16,
-                fontWeight: 600,
-                color: r.total_score != null ? NAVY : "#e7e7e7",
-              }}
-            >
-              {r.total_score != null ? `${r.total_score}%` : "—"}
-            </div>
-            <div style={{ flex: 1, minWidth: 80 }}>
-              <div
-                style={{
-                  height: 4,
-                  background: "#f3f3f3",
-                  borderRadius: 2,
-                  overflow: "hidden",
-                }}
-              >
-                <div
-                  style={{
-                    width: `${barPct}%`,
-                    height: "100%",
-                    background: TEAL,
-                    borderRadius: 2,
-                  }}
-                />
-              </div>
-            </div>
-            <div
-              style={{
-                width: 80,
-                flexShrink: 0,
-                fontSize: 11,
-                color: MUTED,
-                textAlign: "right",
-                fontFamily: "var(--ds-font-sans)",
-              }}
-            >
-              {formatRelativeTime(r.updated_at)}
-            </div>
-            <div style={{ flexShrink: 0 }}>
-              {r.appraisal_id ? (
-                <Link
-                  href={`/appraisals/${r.appraisal_id}`}
-                  style={{
-                    display: "inline-block",
-                    background: isMgrRev ? NAVY : SURFACE,
-                    color: isMgrRev ? "#fff" : MUTED,
-                    border: isMgrRev ? "none" : `1px solid ${BORDER}`,
-                    borderRadius: 8,
-                    padding: "6px 14px",
-                    fontSize: 12,
-                    fontWeight: 500,
-                    textDecoration: "none",
-                    fontFamily: "var(--ds-font-sans)",
-                  }}
-                >
-                  {isMgrRev ? "Review" : "View"}
-                </Link>
-              ) : (
-                <span style={{ color: MUTED, fontSize: 11 }}>—</span>
-              )}
-            </div>
-          </div>
-        );
-      })}
+    <div className="overflow-x-auto">
+      <table data-stack-table className="w-full border-collapse text-left">
+        <thead>
+          <tr className="border-b border-ds-border">
+            {["Employee", "Status", "Progress", "Score", "Updated", "Action"].map((label) => (
+              <th key={label} className="px-4 py-2 text-[13px] font-medium text-ds-text-secondary">
+                {label}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {reports.map((r) => {
+            const stageNum = teamWorkflowStageNumber(r.status);
+            const barPct = (stageNum / 8) * 100;
+            const isMgrRev = r.status === "MANAGER_REVIEW";
+            return (
+              <tr key={r.employee_id} className="border-b border-ds-border last:border-b-0">
+                <td data-label="Employee" className="px-4 py-3">
+                  <div className="flex items-center gap-3">
+                    <span
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[12px] font-semibold"
+                      style={avatarAccent(r.full_name).style}
+                    >
+                      {initialsFromName(r.full_name)}
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-[14px] font-semibold text-ds-text-primary">{r.full_name}</span>
+                      <span className="block text-[12px] text-ds-text-secondary">{r.division_name ?? "—"}</span>
+                    </span>
+                  </div>
+                </td>
+                <td data-label="Status" className="px-4 py-3">{teamOverviewStagePill(r.status)}</td>
+                <td data-label="Progress" className="px-4 py-3">
+                  <span className="mb-1 block text-[12px] text-ds-text-secondary">Step {stageNum} of 8</span>
+                  <span className="block h-1.5 overflow-hidden rounded-full bg-ds-surface">
+                    <span className="block h-full rounded-full bg-ds-accent" style={{ width: `${barPct}%` }} />
+                  </span>
+                </td>
+                <td data-label="Score" className="px-4 py-3 text-right text-[14px] font-semibold tabular-nums text-ds-text-primary">
+                  {r.total_score != null ? `${r.total_score}%` : "Not scored"}
+                </td>
+                <td data-label="Updated" className="px-4 py-3 text-[13px] text-ds-text-secondary">
+                  {formatRelativeTime(r.updated_at)}
+                </td>
+                <td data-label="Action" className="px-4 py-3">
+                  {r.appraisal_id ? (
+                    <Link
+                      href={`/appraisals/${r.appraisal_id}`}
+                      className="inline-flex h-9 items-center rounded-ds-button border border-ds-border-strong px-3 text-[13px] font-medium text-ds-text-primary hover:bg-ds-surface"
+                    >
+                      {isMgrRev ? "Review" : "View"}
+                    </Link>
+                  ) : (
+                    <span className="text-[13px] text-ds-text-secondary">No appraisal this cycle</span>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
     </div>
   );
 }
@@ -853,30 +649,20 @@ export function DashboardDbjClient({
       }}
     >
       <div style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
-        <span
-          style={{
-            fontSize: 10,
-            fontWeight: 600,
-            letterSpacing: "0.07em",
-            textTransform: "uppercase",
-            color: MUTED,
-            fontFamily: "var(--ds-font-sans)",
-          }}
-        >
-          My appraisal
-        </span>
-        <span className="font-display" style={{ fontSize: 14, fontWeight: 600, color: NAVY }}>
-          {strip.full_name ?? "—"}
-        </span>
+        <span className="text-[15px] font-semibold text-ds-text-primary">Your appraisal</span>
+        <span className="text-[14px] font-semibold text-ds-text-primary">{strip.full_name ?? "—"}</span>
         {strip.appraisal_id ? (
           <>
             <StatusPill status={strip.status} />
-            <span className="font-display" style={{ fontSize: 20, fontWeight: 600, color: TEAL }}>
-              {strip.latestScore != null ? `${strip.latestScore}%` : "—"}
+            <span className="text-[13px] text-ds-text-secondary">
+              Step {strip.stageIndex + 1} of {DASHBOARD_WORKFLOW_ORDER.length}: {strip.stageLabel}
+            </span>
+            <span className="text-[14px] font-semibold tabular-nums text-ds-text-primary">
+              {strip.latestScore != null ? `${strip.latestScore}%` : "Not scored"}
             </span>
           </>
         ) : (
-          <span style={{ fontSize: 12, color: MUTED }}>No appraisal has been created for you yet</span>
+          <span className="text-[13px] text-ds-text-secondary">No appraisal has been created for you yet</span>
         )}
       </div>
       {strip.appraisal_id && (
@@ -884,7 +670,7 @@ export function DashboardDbjClient({
           href={`/appraisals/${strip.appraisal_id}`}
           style={{ fontSize: 12, color: TEAL, fontWeight: 500, fontFamily: "var(--ds-font-sans)" }}
         >
-          Go to my appraisal →
+          Open appraisal
         </Link>
       )}
     </div>
@@ -902,14 +688,6 @@ export function DashboardDbjClient({
           flexWrap: "wrap",
         }}
       >
-        <div>
-          <div style={{ marginBottom: 6 }}>
-            <h1 className="m-0 text-ds-page-title text-ds-text-primary">Dashboard</h1>
-            <p className="m-0 mt-1 text-[13px] text-ds-text-secondary">
-              DBJ Performance Appraisal Portal — overview
-            </p>
-          </div>
-        </div>
         {isBoth && (
           <div
             style={{
@@ -964,96 +742,47 @@ export function DashboardDbjClient({
       {/* Employee */}
       {showEmployee && (
         <>
-          <div className="mb-5 grid grid-cols-1 gap-px overflow-hidden rounded-ds-panel border border-ds-border bg-ds-border md:grid-cols-2 lg:grid-cols-4">
-            <StatCardDbj
-              label="My appraisal status"
-              value={strip.stageLabel}
-              sub={`Stage ${strip.stageIndex + 1} of ${DASHBOARD_WORKFLOW_ORDER.length}`}
-              tone="teal"
-              valueSize="md"
-            />
-            <StatCardDbj
-              label="Latest score"
-              value={strip.latestScore != null ? `${strip.latestScore}%` : "—"}
-              sub={strip.ratingLabel ?? "Not yet scored"}
-              tone="blue"
-            />
-            <StatCardDbj
-              label="360 reviews pending"
-              accent="amber"
-              value={strip.feedback_pending_count}
-              sub="Reviews to complete"
-              tone="amber"
-            />
-            <StatCardDbj
-              label="Development profile"
-              accent="mint"
-              value={`${strip.development_profile_percent}%`}
-              sub="Complete profile"
-              tone="purple"
-            />
-          </div>
-          <div className="mb-6 grid grid-cols-1 gap-5 md:grid-cols-2">
-            <QuickActionsGrid pending360={strip.feedback_pending_count} appraisalId={strip.appraisal_id} />
-            <RecentScoresCard rows={strip.recent_scores} />
-          </div>
+          <p className="mb-5 text-[13px] text-ds-text-secondary">
+            360 reviews pending: <span className="font-semibold tabular-nums text-ds-text-primary">{strip.feedback_pending_count}</span>
+            {" · "}
+            Development profile: <span className="font-semibold tabular-nums text-ds-text-primary">{strip.development_profile_percent}%</span>
+          </p>
+          {strip.recent_scores.length > 0 && (
+            <div className="mb-6">
+              <RecentScoresCard rows={strip.recent_scores} />
+            </div>
+          )}
         </>
       )}
 
       {/* Manager (team view only when isBoth + team; or pure manager) */}
       {showTeam && (
         <>
-          <div className="mb-5 grid grid-cols-1 gap-px overflow-hidden rounded-ds-panel border border-ds-border bg-ds-border md:grid-cols-2 lg:grid-cols-4">
-            <StatCardDbj
-              label="My appraisal"
-              value={strip.stageLabel}
-              sub={`Stage ${strip.stageIndex + 1} of ${DASHBOARD_WORKFLOW_ORDER.length}`}
-              tone="teal"
-              valueSize="md"
-            />
-            <StatCardDbj
-              label="Pending reviews"
-              accent="amber"
-              value={mgr.pending_reviews}
-              sub="Workplans, assessments and check-ins awaiting you"
-              tone="amber"
-            />
-            <StatCardDbj
-              label="Team in progress"
-              accent="lavender"
-              value={mgr.team_in_progress}
-              sub="Active appraisals"
-              tone="navy"
-            />
-            <StatCardDbj
-              label="Latest score"
-              value={strip.latestScore != null ? `${strip.latestScore}%` : "—"}
-              sub={strip.ratingLabel ?? "Not yet scored"}
-              tone="blue"
-            />
-          </div>
+          <p className="mb-4 text-[13px] text-ds-text-secondary">
+            Pending reviews: <span className="font-semibold tabular-nums text-ds-text-primary">{mgr.pending_reviews}</span>
+            {" · "}
+            Team in progress: <span className="font-semibold tabular-nums text-ds-text-primary">{mgr.team_in_progress}</span>
+            {" · "}
+            360 reviews pending: <span className="font-semibold tabular-nums text-ds-text-primary">{strip.feedback_pending_count}</span>
+            {" · "}
+            Development profile: <span className="font-semibold tabular-nums text-ds-text-primary">{strip.development_profile_percent}%</span>
+          </p>
 
-          <div
-            style={{
-              background: "#fff",
-              border: `1px solid ${BORDER}`,
-              borderRadius: 8,
-              marginBottom: 20,
-              overflow: "hidden",
-            }}
-          >
-            <div style={{ padding: "16px 20px", borderBottom: `1px solid ${BORDER}`, background: SURFACE }}>
-              <h3 className="font-display" style={{ fontSize: 15, fontWeight: 600, color: NAVY }}>
-                Team overview — direct reports
-              </h3>
+          <div className="mb-5 overflow-hidden rounded-ds-panel border border-ds-border bg-white">
+            <div className="border-b border-ds-border px-4 py-3">
+              <h2 className="m-0 text-[15px] font-semibold text-ds-text-primary">Your team</h2>
+              <p className="m-0 mt-0.5 text-[13px] text-ds-text-secondary">
+                {mgr.team_in_progress} appraisal{mgr.team_in_progress === 1 ? "" : "s"} in progress
+              </p>
             </div>
             <TeamOverviewDirectReports reports={mgr.direct_reports} />
           </div>
 
-          <div className="mb-6 grid grid-cols-1 gap-5 md:grid-cols-2">
-            <QuickActionsGrid pending360={strip.feedback_pending_count} appraisalId={strip.appraisal_id} />
-            <RecentScoresCard rows={strip.recent_scores} />
-          </div>
+          {strip.recent_scores.length > 0 && (
+            <div className="mb-6">
+              <RecentScoresCard rows={strip.recent_scores} />
+            </div>
+          )}
         </>
       )}
 
@@ -1069,51 +798,6 @@ export function DashboardDbjClient({
 
       {showOrg && hrStats && (
         <>
-          <div className="mb-4 grid grid-cols-1 gap-px overflow-hidden rounded-ds-panel border border-ds-border bg-ds-border md:grid-cols-2 lg:grid-cols-3">
-            <StatCardDbj
-              label="Total employees"
-              value={hrStats.total_employees}
-              sub={hrStats.total_employees_subtitle}
-              tone="navy"
-            />
-            <StatCardDbj
-              label="Appraisals completed"
-              accent="mint"
-              value={hrStats.appraisals_complete}
-              sub="Status complete"
-              tone="green"
-            />
-            <StatCardDbj
-              label="Pending manager reviews"
-              accent="amber"
-              value={hrStats.pending_manager_reviews}
-              sub="Awaiting manager action"
-              tone="amber"
-            />
-          </div>
-          <div className="mb-5 grid grid-cols-1 gap-px overflow-hidden rounded-ds-panel border border-ds-border bg-ds-border md:grid-cols-2 lg:grid-cols-3">
-            <StatCardDbj
-              label="In progress"
-              accent="lavender"
-              value={hrStats.in_progress_appraisals}
-              sub="Non-draft, not complete"
-              tone="navy"
-            />
-            <StatCardDbj
-              label="Average official score"
-              value={hrStats.mean_score != null ? `${hrStats.mean_score}%` : "—"}
-              sub={hrStats.cycle_name ? `Completed appraisals, ${hrStats.cycle_name}` : "Completed appraisals"}
-              tone="blue"
-            />
-            <StatCardDbj
-              label="360 reviews active"
-              accent="lavender"
-              value={hrStats.active_360_cycles}
-              sub="Active feedback cycles"
-              tone="red"
-            />
-          </div>
-
           <div
             style={{
               background: "#fff",
@@ -1129,11 +813,9 @@ export function DashboardDbjClient({
             <p style={{ fontSize: 11, color: MUTED, marginBottom: 12 }}>
               {hrStats.cycle_name ? `${hrStats.cycle_name} · ` : ""}Select a stage to list its appraisals
             </p>
-            <div style={{ display: "flex", width: "100%", overflowX: "auto" }}>
-              {PIPELINE_STAGES.map((stage, idx) => {
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-8">
+              {PIPELINE_STAGES.map((stage) => {
                 const count = hrStats.appraisals_by_stage[stage.key] ?? 0;
-                const isFirst = idx === 0;
-                const isLast = idx === PIPELINE_STAGES.length - 1;
                 return (
                   <button
                     key={stage.key}
@@ -1141,11 +823,9 @@ export function DashboardDbjClient({
                     onClick={() => router.push(pipelineHref(hrStats.cycle_id, stage.drill))}
                     aria-label={`${stage.label}: ${count} appraisal${count === 1 ? "" : "s"}`}
                     style={{
-                      flex: 1,
                       background: SURFACE,
                       border: `1px solid ${BORDER}`,
-                      borderRight: isLast ? `1px solid ${BORDER}` : "none",
-                      borderRadius: isFirst ? "10px 0 0 10px" : isLast ? "0 10px 10px 0" : 0,
+                      borderRadius: 8,
                       padding: "10px 8px",
                       textAlign: "center",
                       cursor: "pointer",
@@ -1176,10 +856,8 @@ export function DashboardDbjClient({
                     <div
                       className="pl"
                       style={{
-                        fontSize: 9,
-                        fontWeight: 600,
-                        letterSpacing: "0.06em",
-                        textTransform: "uppercase",
+                        fontSize: 12,
+                        fontWeight: 500,
                         color: MUTED,
                         marginTop: 4,
                       }}
@@ -1190,6 +868,33 @@ export function DashboardDbjClient({
                 );
               })}
             </div>
+          </div>
+
+          <div className="mb-5 grid grid-cols-1 gap-px overflow-hidden rounded-ds-panel border border-ds-border bg-ds-border sm:grid-cols-2 lg:grid-cols-4">
+            <StatCardDbj
+              label="Total employees"
+              value={hrStats.total_employees}
+              sub={hrStats.total_employees_subtitle}
+              tone="navy"
+            />
+            <StatCardDbj
+              label="In progress"
+              value={hrStats.in_progress_appraisals}
+              sub="Not draft and not complete"
+              tone="navy"
+            />
+            <StatCardDbj
+              label="Average official score"
+              value={hrStats.mean_score != null ? `${hrStats.mean_score}%` : "—"}
+              sub={hrStats.cycle_name ? `Completed appraisals, ${hrStats.cycle_name}` : "Completed appraisals"}
+              tone="blue"
+            />
+            <StatCardDbj
+              label="360 reviews active"
+              value={hrStats.active_360_cycles}
+              sub="Active feedback cycles"
+              tone="navy"
+            />
           </div>
 
           <div className="mb-5 grid grid-cols-1 gap-5 md:grid-cols-2">
@@ -1311,15 +1016,13 @@ export function DashboardDbjClient({
               {!aiLoading && parsedAiInsights && parsedAiInsights.insights.length > 0 && (
                 <div style={{ marginTop: 12 }}>
                   {parsedAiInsights.insights.map((ins, i) => {
-                    const accentColor = AI_INSIGHT_ACCENTS[i % AI_INSIGHT_ACCENTS.length];
                     return (
                       <div
                         key={i}
                         style={{
                           background: SURFACE,
                           border: `1px solid ${BORDER}`,
-                          borderLeft: `3px solid ${accentColor}`,
-                          borderRadius: "0 10px 10px 0",
+                          borderRadius: 8,
                           padding: "12px 16px",
                           marginBottom: 8,
                         }}
@@ -1363,7 +1066,6 @@ export function DashboardDbjClient({
                       style={{
                         background: "#fff",
                         border: `1px solid ${BORDER}`,
-                        borderLeft: `3px solid ${AI_RECOMMENDED_ACTION_ACCENT}`,
                         borderRadius: 8,
                         padding: "10px 14px",
                         display: "flex",
@@ -1405,8 +1107,7 @@ export function DashboardDbjClient({
                       marginTop: 12,
                       background: SURFACE,
                       border: `1px solid ${BORDER}`,
-                      borderLeft: `3px solid ${AI_INSIGHT_ACCENTS[0]}`,
-                      borderRadius: "0 10px 10px 0",
+                      borderRadius: 8,
                       padding: "12px 16px",
                       fontSize: 12,
                       color: "#646f79",
@@ -1434,7 +1135,7 @@ export function DashboardDbjClient({
                 </h3>
               </div>
               <div style={{ overflowX: "auto" }}>
-                <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                <table data-stack-table style={{ width: "100%", borderCollapse: "collapse" }}>
                   <thead>
                     <tr>
                       {["Division", "Employees", "Avg score", "Completed", "In progress"].map((h) => (
@@ -1445,8 +1146,7 @@ export function DashboardDbjClient({
                             padding: "10px 16px",
                             fontSize: 10,
                             fontWeight: 600,
-                            textTransform: "uppercase",
-                            letterSpacing: "0.06em",
+                            letterSpacing: "0",
                             color: MUTED,
                             background: SURFACE,
                             borderBottom: `1px solid ${BORDER}`,
@@ -1460,15 +1160,15 @@ export function DashboardDbjClient({
                   <tbody>
                     {hrStats.division_breakdown.map((row) => (
                       <tr key={row.rowKey}>
-                        <td style={{ padding: "10px 16px", fontSize: 12, color: NAVY, borderTop: "1px solid #f3f3f3" }}>
+                        <td data-label="Division" style={{ padding: "10px 16px", fontSize: 12, color: NAVY, borderTop: "1px solid #f3f3f3" }}>
                           {row.division}
                         </td>
-                        <td style={{ padding: "10px 16px", fontSize: 12, borderTop: "1px solid #f3f3f3" }}>{row.employees}</td>
-                        <td style={{ padding: "10px 16px", borderTop: "1px solid #f3f3f3" }}>
+                        <td data-label="Employees" style={{ padding: "10px 16px", fontSize: 12, borderTop: "1px solid #f3f3f3" }}>{row.employees}</td>
+                        <td data-label="Avg score" style={{ padding: "10px 16px", borderTop: "1px solid #f3f3f3" }}>
                           {divisionScorePill(row.avgScore)}
                         </td>
-                        <td style={{ padding: "10px 16px", fontSize: 12, borderTop: "1px solid #f3f3f3" }}>{row.completed}</td>
-                        <td style={{ padding: "10px 16px", fontSize: 12, borderTop: "1px solid #f3f3f3" }}>
+                        <td data-label="Completed" style={{ padding: "10px 16px", fontSize: 12, borderTop: "1px solid #f3f3f3" }}>{row.completed}</td>
+                        <td data-label="In progress" style={{ padding: "10px 16px", fontSize: 12, borderTop: "1px solid #f3f3f3" }}>
                           {row.inProgress}
                         </td>
                       </tr>
@@ -1523,7 +1223,7 @@ export function DashboardDbjClient({
                       <div style={{ fontSize: 12, color: NAVY }}>
                         <strong>{item.employeeName}</strong>
                         <span style={{ color: MUTED }}> → </span>
-                        <strong>{item.toStatus.replace(/_/g, " ")}</strong>
+                        <strong>{statusConfig[item.toStatus]?.label ?? item.toStatus.replace(/_/g, " ")}</strong>
                         <span style={{ color: MUTED }}> · {formatCycleLabel(item.cycleName)}</span>
                       </div>
                     </div>

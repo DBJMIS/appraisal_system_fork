@@ -1,29 +1,32 @@
 "use client";
 
+import { useState } from "react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { useAdminPanel } from "../AdminPanelContext";
 import {
   CardWrapper,
   ActionButton,
   IconButton,
-  StatusBadge,
-  CalendarIcon,
   RefreshIcon,
   PlusIcon,
   PencilIcon,
   PlayIcon,
   LockIcon,
-  thStyle,
-  tdStyle,
   cycleToForm,
   cycleMidyearStatus,
 } from "../admin-shared";
 import { fiscalYearLabel, formatCycleLabel } from "@/lib/midyear-config";
-
-const MIDYEAR_PILL: Record<"Off" | "On" | "Scored", { background: string; color: string; border: string }> = {
-  Off: { background: "#f3f3f3", color: "#646f79", border: "#e7e7e7" },
-  On: { background: "#eef4fb", color: "#3d5a78", border: "#d0d4d8" },
-  Scored: { background: "#ecfdf5", color: "#2e7d4f", border: "#bbf0d9" },
-};
+import { formatDisplayDate } from "@/lib/display-date";
 
 export function CyclesTab() {
   const {
@@ -33,81 +36,87 @@ export function CyclesTab() {
     setCycleStatus,
     emptyCycleForm,
   } = useAdminPanel();
+  const [closingId, setClosingId] = useState<string | null>(null);
+  const closing = cycles.find((cycle) => cycle.id === closingId) ?? null;
 
   return (
     <CardWrapper
-      title="Appraisal Cycles"
+      title="Appraisal cycles"
       subtitle="Manage appraisal periods and their status"
-      icon={<CalendarIcon />}
-      iconBg="#f3f3f3"
-      iconColor="#0d0e10"
-      delay="0.08s"
       rightAction={
-        <div style={{ display: "flex", gap: "8px" }}>
+        <div className="flex flex-wrap gap-2">
           <IconButton onClick={load}><RefreshIcon /></IconButton>
-          <ActionButton variant="primary" onClick={() => setCycleModal({ open: true, mode: "create", data: emptyCycleForm })}><PlusIcon /> Create Cycle</ActionButton>
+          <ActionButton variant="primary" onClick={() => setCycleModal({ open: true, mode: "create", data: emptyCycleForm })}><PlusIcon /> Create cycle</ActionButton>
         </div>
       }
     >
-      <table style={{ width: "100%", borderCollapse: "collapse" }}>
-        <thead>
-          <tr>
-            <th style={thStyle}>Name</th>
-            <th style={thStyle}>Type</th>
-            <th style={thStyle}>Fiscal Year</th>
-            <th style={thStyle}>Start</th>
-            <th style={thStyle}>End</th>
-            <th style={thStyle}>Status</th>
-            <th style={thStyle}>Mid-Year</th>
-            <th style={{ ...thStyle, width: "260px" }}>Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {cycles.map((c) => (
-            <tr key={c.id} style={{ transition: "background 0.13s" }} onMouseEnter={(e) => { e.currentTarget.style.background = "#f3f3f3"; }} onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}>
-              <td style={{ ...tdStyle, fontWeight: 600, color: "#0d0d0d" }}>{formatCycleLabel(c.name)}</td>
-              <td style={tdStyle}>{c.cycle_type.replace("_", " ")}</td>
-              <td style={tdStyle}>{fiscalYearLabel(c.fiscal_year) ?? c.fiscal_year}</td>
-              <td style={tdStyle}>{c.start_date}</td>
-              <td style={tdStyle}>{c.end_date}</td>
-              <td style={tdStyle}><StatusBadge status={c.status} /></td>
-              <td style={tdStyle}>
-                {(() => {
-                  const midyear = cycleMidyearStatus(c);
-                  const pill = MIDYEAR_PILL[midyear];
-                  return (
-                    <span
-                      data-midyear-status={midyear}
-                      title={midyear !== "Off" && c.midyear_due_date ? `Due ${c.midyear_due_date}` : undefined}
-                      style={{
-                        display: "inline-flex",
-                        alignItems: "center",
-                        padding: "3px 10px",
-                        borderRadius: "4px",
-                        fontSize: "11.5px",
-                        fontWeight: 600,
-                        whiteSpace: "nowrap",
-                        background: pill.background,
-                        color: pill.color,
-                        border: `1px solid ${pill.border}`,
-                      }}
-                    >
-                      {midyear}
-                    </span>
-                  );
-                })()}
-              </td>
-              <td style={tdStyle}>
-                <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px" }}>
-                  <IconButton onClick={() => setCycleModal({ open: true, mode: "edit", id: c.id, data: cycleToForm(c) })}><PencilIcon /></IconButton>
-                  {c.status === "draft" && <ActionButton onClick={() => setCycleStatus(c.id, "open")}><PlayIcon /> Open</ActionButton>}
-                  {(c.status === "open" || c.status === "draft") && <ActionButton onClick={() => setCycleStatus(c.id, "closed")}><LockIcon /> Close</ActionButton>}
-                </div>
-              </td>
+      <div className="overflow-x-auto">
+        <table data-stack-table className="w-full border-collapse text-left">
+          <thead>
+            <tr className="border-b border-ds-border">
+              {["Cycle", "Period", "Status", "Phase", "Mid-Year", "Actions"].map((label) => (
+                <th key={label} className="px-3 py-2 text-[13px] font-medium text-ds-text-secondary">{label}</th>
+              ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {cycles.map((c) => {
+              const midyear = cycleMidyearStatus(c);
+              return (
+                <tr key={c.id} className="border-b border-ds-border last:border-b-0">
+                  <td data-label="Cycle" className="px-3 py-3">
+                    <span className="block text-[14px] font-semibold text-ds-text-primary">{formatCycleLabel(c.name)}</span>
+                    <span className="block text-[12px] text-ds-text-secondary">
+                      {c.cycle_type.replace("_", " ")} · {fiscalYearLabel(c.fiscal_year) ?? c.fiscal_year}
+                    </span>
+                  </td>
+                  <td data-label="Period" className="px-3 py-3 text-[13px] text-ds-text-primary">
+                    {formatDisplayDate(c.start_date)} – {formatDisplayDate(c.end_date)}
+                  </td>
+                  <td data-label="Status" className="px-3 py-3"><StatusBadge status={c.status} /></td>
+                  <td data-label="Phase" className="px-3 py-3 text-[13px] text-ds-text-secondary">{c.phase?.trim() ? c.phase : "Not set"}</td>
+                  <td data-label="Mid-Year" className="px-3 py-3 text-[13px] text-ds-text-primary" data-midyear-status={midyear} title={midyear !== "Off" && c.midyear_due_date ? `Due ${formatDisplayDate(c.midyear_due_date)}` : undefined}>
+                    {midyear}
+                  </td>
+                  <td data-label="Actions" className="px-3 py-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <IconButton onClick={() => setCycleModal({ open: true, mode: "edit", id: c.id, data: cycleToForm(c) })}><PencilIcon /></IconButton>
+                      {c.status === "draft" && <ActionButton onClick={() => setCycleStatus(c.id, "open")}><PlayIcon /> Open</ActionButton>}
+                      {(c.status === "open" || c.status === "draft") && (
+                        <ActionButton onClick={() => setClosingId(c.id)}><LockIcon /> Close cycle</ActionButton>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <AlertDialog open={closing != null} onOpenChange={(open) => { if (!open) setClosingId(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Close cycle</AlertDialogTitle>
+            <AlertDialogDescription>
+              {closing ? `${formatCycleLabel(closing.name)}. ` : ""}
+              Mid-Year and reminder settings lock, reminders stop, and reopening uses the Open action, which also creates appraisals.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (!closingId) return;
+                const id = closingId;
+                setClosingId(null);
+                void setCycleStatus(id, "closed");
+              }}
+            >
+              Close cycle
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </CardWrapper>
   );
 }

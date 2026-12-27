@@ -2,6 +2,17 @@
 
 import { useEffect, useState } from "react";
 import { avatarAccent } from "@/lib/avatar-accent";
+import { NoticeDialog } from "@/components/ui/notice-dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 interface TeamMember {
   id: string;
@@ -36,6 +47,8 @@ export function DelegationTab({ appraisalId }: DelegationTabProps) {
   const [expiresOn, setExpiresOn] = useState("");
   const [saving, setSaving] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [confirmRemove, setConfirmRemove] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -70,6 +83,7 @@ export function DelegationTab({ appraisalId }: DelegationTabProps) {
   if (!delegation) {
     return (
       <div className="rounded-ds-panel border border-ds-border bg-white p-5">
+        <NoticeDialog message={notice} onClose={() => setNotice(null)} />
         <h3 className="text-[15px] font-semibold text-ds-text-primary">Delegate Access</h3>
         <p className="mt-1 text-[12px] text-ds-text-secondary">
           Allow a team member to enter supervisor results, ratings and comments on your behalf. You keep full access.
@@ -127,7 +141,7 @@ export function DelegationTab({ appraisalId }: DelegationTabProps) {
               setSelectedName("");
               setExpiresOn("");
             } catch (err) {
-              alert(err instanceof Error ? err.message : "Failed to assign delegate");
+              setNotice(err instanceof Error ? err.message : "Failed to assign delegate");
             } finally {
               setSaving(false);
             }
@@ -172,27 +186,43 @@ export function DelegationTab({ appraisalId }: DelegationTabProps) {
       <button
         type="button"
         disabled={removing}
-        onClick={async () => {
-          const ok = window.confirm(
-            `Remove ${delegateName} as delegate? They will immediately lose access to this appraisal.`
-          );
-          if (!ok) return;
-          setRemoving(true);
-          try {
-            const res = await fetch(`/api/appraisals/${appraisalId}/delegation`, { method: "DELETE" });
-            const data = await res.json().catch(() => ({}));
-            if (!res.ok) throw new Error(data.error || "Failed to remove delegate");
-            setDelegation(null);
-          } catch (err) {
-            alert(err instanceof Error ? err.message : "Failed to remove delegate");
-          } finally {
-            setRemoving(false);
-          }
-        }}
+        onClick={() => setConfirmRemove(true)}
         className="mt-4 rounded-[8px] px-2 py-1 text-[12px] font-semibold text-ds-error hover:bg-ds-error-subtle"
       >
         {removing ? "Removing..." : "Remove Delegate"}
       </button>
+      <NoticeDialog message={notice} onClose={() => setNotice(null)} />
+      <AlertDialog open={confirmRemove} onOpenChange={setConfirmRemove}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove delegate</AlertDialogTitle>
+            <AlertDialogDescription>
+              {`Remove ${delegateName} as delegate? They will immediately lose access to this appraisal.`}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                setConfirmRemove(false);
+                setRemoving(true);
+                void fetch(`/api/appraisals/${appraisalId}/delegation`, { method: "DELETE" })
+                  .then(async (res) => {
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok) throw new Error(data.error || "Failed to remove delegate");
+                    setDelegation(null);
+                  })
+                  .catch((err: unknown) => {
+                    setNotice(err instanceof Error ? err.message : "Failed to remove delegate");
+                  })
+                  .finally(() => setRemoving(false));
+              }}
+            >
+              Remove delegate
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

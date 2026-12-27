@@ -371,7 +371,7 @@
   color: var(--ds-text-primary) !important;
 }
 
-/* Workplan, results and summary become labelled cards below 768px. */
+/* Wide tables become labelled cards below 768px. */
 @media (max-width: 767px) {
   [data-stack-table] {
     display: block;

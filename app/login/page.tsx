@@ -134,8 +134,8 @@ export default function LoginPage() {
                     required
                     value={uatEmail}
                     onChange={(e) => setUatEmail(e.target.value)}
-                    className="block h-9 w-full rounded-ds-control border border-ds-border-control bg-ds-background px-2.5 text-[14px] text-ds-text-primary placeholder:text-ds-text-muted transition-colors duration-100 hover:border-ds-text-secondary focus:border-ds-focus focus:outline-none focus:ring-1 focus:ring-ds-focus"
-                    placeholder="leonwull@dbankjm.com"
+                    className="block h-9 w-full rounded-ds-control border border-ds-border-control bg-ds-background px-2.5 text-[14px] text-ds-text-primary placeholder:text-ds-text-secondary transition-colors duration-100 hover:border-ds-text-secondary focus:border-ds-focus focus:outline-none focus:ring-1 focus:ring-ds-focus"
+                    placeholder="Email address"
                   />
                 </div>
                 <div>

@@ -144,7 +144,7 @@ describe("ReminderRunPanel", () => {
     );
     expect(rows).toEqual([
       ["Jane Employee", "Mid-Year Review due soon", "Employee", "30 Oct 2026", "3 days before due date"],
-      ["Ann Analyst", "Mid-Year manager review pending", "Manager", "30 Oct 2026", "3 days before due date"],
+      ["Ann Analyst", "Mid-Year manager review pending", "Supervisor", "30 Oct 2026", "3 days before due date"],
     ]);
     expect(q("[data-reminder-preview-summary]")!.textContent).toBe("12 appraisals checked · 2 reminders due today");
     expect(q("[data-reminder-preview-empty]")).toBeNull();
@@ -176,7 +176,7 @@ describe("ReminderRunPanel", () => {
     expect(q("[data-reminder-next]")!.textContent).toContain("Next eligible reminders");
     expect([...container.querySelectorAll("[data-reminder-next-detail]")].map((e) => e.textContent)).toEqual([
       "Employee · 7 Oct 2026 · 3 days before due",
-      "Manager · 31 Mar 2027 · due-date reminder",
+      "Supervisor · 31 Mar 2027 · due-date reminder",
     ]);
   });
 

@@ -5,7 +5,6 @@ import { useAdminPanel } from "../AdminPanelContext";
 import {
   CardWrapper,
   EmptyTableRow,
-  StarIcon,
   thStyle,
   tdStyle,
 } from "../admin-shared";
@@ -28,13 +27,10 @@ export function RatingScaleTab() {
   return (
     <CardWrapper
       title="Rating Scale"
-      subtitle="1–10 numeric scale used in self-assessment and manager review"
-      icon={<StarIcon />}
-      iconBg="#fffbeb"
-      iconColor="#8a5a00"
+      subtitle="1–10 numeric scale used in self-assessment and supervisor review"
       delay="0.20s"
     >
-      <table style={{ width: "100%", borderCollapse: "collapse" }}>
+      <table data-stack-table style={{ width: "100%", borderCollapse: "collapse" }}>
         <thead>
           <tr>
             <th style={thStyle}>Code</th>
@@ -53,11 +49,11 @@ export function RatingScaleTab() {
             const color = factorColor(f);
             return (
               <tr key={r.id} style={{ transition: "background 0.13s" }} onMouseEnter={(e) => { e.currentTarget.style.background = "#f3f3f3"; }} onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}>
-                <td style={{ ...tdStyle, fontWeight: 600, color: "#0d0d0d" }}>
+                <td data-label="Code" style={{ ...tdStyle, fontWeight: 600, color: "#0d0d0d" }}>
                   <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: "28px", height: "28px", borderRadius: "6px", background: "#f3f3f3", border: "1px solid #e7e7e7", fontFamily: "ui-monospace, monospace", fontSize: "12px" }}>{r.code}</span>
                 </td>
-                <td style={{ ...tdStyle, fontWeight: 600, color }}>{f}</td>
-                <td style={tdStyle}>{r.label}</td>
+                <td data-label="Factor" style={{ ...tdStyle, fontWeight: 600, color }}>{f}</td>
+                <td data-label="Label" style={tdStyle}>{r.label}</td>
               </tr>
             );
           })}

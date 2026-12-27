@@ -45,7 +45,7 @@ const STATUS_OPTIONS = [
   ["SKIPPED", "Skipped"],
 ] as const;
 
-const roleLabel = (role: string) => (role === "manager" ? "Manager" : "Employee");
+const roleLabel = (role: string) => (role === "manager" ? "Supervisor" : "Employee");
 
 const ActivityIcon = () => (
   <svg style={{ width: 16, height: 16 }} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -182,7 +182,7 @@ export function NotificationActivityPanel() {
             <select className={selectClass} value={role} onChange={(e) => setRole(e.target.value)} data-filter="role">
               <option value="">Employees and managers</option>
               <option value="employee">Employee</option>
-              <option value="manager">Manager</option>
+              <option value="manager">Supervisor</option>
             </select>
           </label>
           <label className="flex flex-col gap-1 text-[11px] font-medium text-ds-text-secondary">

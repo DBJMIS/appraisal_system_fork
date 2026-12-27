@@ -20,6 +20,17 @@ import {
 } from "./MidyearReviewWorkspace";
 import { CancelCheckInDialog } from "./CancelCheckInDialog";
 import { Toast } from "@/components/ui/toast";
+import { NoticeDialog } from "@/components/ui/notice-dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { useDraftSaveFeedback, type DraftSaveResult, type DraftSaveState } from "@/hooks/useDraftSaveFeedback";
 
 const MIDYEAR_DRAFT_SAVED = { title: "Draft saved", description: "Your Mid-Year Review progress has been saved." };
@@ -257,6 +268,32 @@ export function ActiveCheckInCard({
   const [loading, setLoading] = useState(false);
   const [confirmSubmit, setConfirmSubmit] = useState(false);
   const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [cancelReviewOpen, setCancelReviewOpen] = useState(false);
+  const dialogs = (
+    <>
+      <NoticeDialog message={notice} onClose={() => setNotice(null)} />
+      <AlertDialog open={cancelReviewOpen} onOpenChange={setCancelReviewOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Cancel review</AlertDialogTitle>
+            <AlertDialogDescription>Cancel this Mid-Year Review? This cannot be undone.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep review</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                setCancelReviewOpen(false);
+                void patch({ action: "CANCEL" });
+              }}
+            >
+              Cancel review
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  );
   const [competencyDrafts, setCompetencyDrafts] = useState<Record<string, CompetencyDraft>>({});
   const submitInFlight = useRef(false);
   const [submitting, setSubmitting] = useState(false);
@@ -336,7 +373,7 @@ export function ActiveCheckInCard({
 
   const patch = async (body: Record<string, unknown>): Promise<boolean> => {
     const result = await send(body);
-    if (!result.ok) alert(result.message);
+    if (!result.ok) setNotice(result.message);
     return result.ok;
   };
 
@@ -547,7 +584,7 @@ export function ActiveCheckInCard({
         try {
           const saved = await send({ action: "MANAGER_RESPOND", saveOnly: true, ...managerBody() });
           if (!saved.ok) {
-            alert(saved.message);
+            setNotice(saved.message);
             return;
           }
           await patch({ action: "COMPLETE" });
@@ -564,7 +601,7 @@ export function ActiveCheckInCard({
               <button
                 type="button"
                 onClick={() => {
-                  if (confirm("Cancel this Mid-Year Review? This cannot be undone.")) patch({ action: "CANCEL" });
+                  setCancelReviewOpen(true);
                 }}
                 disabled={loading}
                 className={MIDYEAR_BUTTON.danger}
@@ -677,7 +714,7 @@ export function ActiveCheckInCard({
           <button
             type="button"
             onClick={() => {
-              if (confirm("Cancel this Mid-Year Review? This cannot be undone.")) patch({ action: "CANCEL" });
+              setCancelReviewOpen(true);
             }}
             disabled={loading}
             className={MIDYEAR_BUTTON.danger}
@@ -718,6 +755,7 @@ export function ActiveCheckInCard({
             onConfirm={() => patch({ action: "CANCEL" })}
           />
         )}
+        {dialogs}
       </>
     );
   }
@@ -726,6 +764,7 @@ export function ActiveCheckInCard({
   if (status === "OPEN" && isManager) {
     const borderStyle = { border: "1.5px solid #0d0e10" };
     return (
+      <>
       <div className="rounded-ds-panel overflow-hidden bg-white" style={{ ...CARD_STYLE, ...borderStyle }}>
         <div className="flex items-center gap-3 px-5 py-3.5 bg-ds-surface border-b border-ds-border-strong">
           <div className="w-8 h-8 rounded-[8px] bg-ds-surface border border-ds-border-strong flex items-center justify-center flex-shrink-0">
@@ -792,12 +831,14 @@ export function ActiveCheckInCard({
             Add supervisor response
           </button>
         </div>
+        {dialogs}
         <CancelCheckInDialog
           open={cancelDialogOpen}
           onOpenChange={setCancelDialogOpen}
           onConfirm={() => patch({ action: "CANCEL" })}
         />
       </div>
+      </>
     );
   }
 
@@ -829,6 +870,7 @@ export function ActiveCheckInCard({
       return sel[s] ?? base;
     };
     return (
+      <>
       <div className="bg-white rounded-ds-panel overflow-hidden mb-4 border border-ds-border border-l-4 border-l-ds-warning">
         <div className="flex items-center justify-between gap-3 px-5 py-4 bg-ds-warning-subtle border-b border-ds-warning-border">
           <div className="flex items-center gap-3">
@@ -987,6 +1029,8 @@ export function ActiveCheckInCard({
           )}
         </div>
       </div>
+      {dialogs}
+      </>
     );
   }
 
@@ -994,6 +1038,7 @@ export function ActiveCheckInCard({
   if (status === "EMPLOYEE_SUBMITTED" && isManager) {
     const borderStyle = { border: "1.5px solid #0d0e10" };
     return (
+      <>
       <div className="rounded-ds-panel overflow-hidden bg-white" style={{ ...CARD_STYLE, ...borderStyle }}>
         <div className="flex items-center gap-3 px-5 py-3.5 bg-ds-surface border-b border-ds-border-strong">
           <div className="w-8 h-8 rounded-[8px] bg-ds-surface border border-ds-border-strong flex items-center justify-center flex-shrink-0">
@@ -1153,12 +1198,15 @@ export function ActiveCheckInCard({
           </button>
         </div>
       </div>
+      {dialogs}
+      </>
     );
   }
 
   // State D: EMPLOYEE_SUBMITTED, EMPLOYEE (read-only)
   if (status === "EMPLOYEE_SUBMITTED" && isEmployee) {
     return (
+      <>
       <div className="rounded-ds-panel overflow-hidden bg-white border border-ds-border" style={CARD_STYLE}>
         <div className="flex items-center gap-3 px-5 py-3.5 bg-ds-surface border-b border-ds-border">
           <div className="flex-1 min-w-0">
@@ -1198,8 +1246,10 @@ export function ActiveCheckInCard({
           })}
         </div>
       </div>
+      {dialogs}
+      </>
     );
   }
 
-  return null;
+  return dialogs;
 }

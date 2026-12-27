@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { ClipboardCheck } from "lucide-react";
+import { NoticeDialog } from "@/components/ui/notice-dialog";
 
 export interface HRActionsTabProps {
   appraisalId: string;
@@ -56,6 +57,7 @@ export function HRActionsTab({ appraisalId, status, isHR, isManager = false }: H
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const isManagerReviewPhase = status === "MANAGER_REVIEW" || status === "SUBMITTED";
   const canViewAndEdit =
@@ -102,7 +104,7 @@ export function HRActionsTab({ appraisalId, status, isHR, isManager = false }: H
         body: JSON.stringify({ recommendations: recs, other_notes: otherNotes }),
       });
       const data = await res.json();
-      if (!res.ok) alert(data.error || "Failed to save");
+      if (!res.ok) setNotice(data.error || "Failed to save");
       else {
         setSaveSuccess(true);
         setTimeout(() => setSaveSuccess(false), 4000);
@@ -130,6 +132,7 @@ export function HRActionsTab({ appraisalId, status, isHR, isManager = false }: H
 
   return (
     <div className="flex flex-col gap-6">
+      <NoticeDialog message={notice} onClose={() => setNotice(null)} />
       {saveSuccess && (
         <div style={{ display: "flex", alignItems: "flex-start", gap: "12px", padding: "14px 16px", borderRadius: "8px", background: "#ecfdf5", border: "1px solid #bbf0d9" }}>
           <div>

@@ -2,8 +2,12 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { Upload, CheckCircle, Loader2, History, ChevronRight, RefreshCw } from "lucide-react";
+import { Upload, CheckCircle, Loader2, RefreshCw } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { PageHeader } from "@/components/ui/page-header";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { formatDisplayDate } from "@/lib/display-date";
 
 interface Cycle {
   id: string;
@@ -28,14 +32,6 @@ interface SyncResult {
   divisional_count: number;
   total_fetched: number;
   planId: string;
-}
-
-function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString("en-JM", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
 }
 
 export default function OperationalPlanPage() {
@@ -151,33 +147,17 @@ export default function OperationalPlanPage() {
   };
 
   return (
-    <div className="w-full px-[28px] py-6">
-      <div className="mb-6 flex items-start justify-between">
-        <div>
-          <p className="mb-1 text-[10px] font-semibold uppercase tracking-[.1em] text-ds-text-secondary">
-            HR Administration
-          </p>
-          <h1 className="font-sans text-[20px] font-semibold text-ds-text-primary">
-            Operational Plan
-          </h1>
-          <p className="mt-1 text-[13px] text-ds-text-secondary">
-            Upload an AchieveIt export to populate appraisal objectives for the cycle.
-          </p>
-        </div>
-      </div>
+    <div className="mx-auto w-full max-w-7xl space-y-6">
+      <PageHeader
+        title="Operational Plan"
+        subtitle="Upload an AchieveIt export to populate appraisal objectives for the cycle."
+      />
 
-      <div className="mb-4 overflow-hidden rounded-ds-panel border border-ds-border bg-white">
-        <div className="flex items-center gap-3 border-b border-ds-border bg-ds-surface px-5 py-4">
-          <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-ds-panel border border-ds-border-strong bg-ds-surface">
-            <Upload className="h-4 w-4 text-ds-accent" />
-          </div>
-          <div>
-            <p className="font-sans text-[13px] font-semibold text-ds-text-primary">Upload AchieveIt Export</p>
-            <p className="text-[11px] text-ds-text-secondary">.xlsx file — corporate and divisional objectives will be extracted</p>
-          </div>
-        </div>
+      <section className="rounded-ds-panel border border-ds-border bg-white p-5">
+        <h2 className="text-ds-group text-ds-text-primary">Upload AchieveIt export</h2>
+        <p className="mt-1 text-[13px] text-ds-text-secondary">.xlsx file. Corporate and divisional objectives will be extracted.</p>
 
-        <div className="flex flex-col gap-5 p-5">
+        <div className="mt-5 flex flex-col gap-5">
           <div
             role="button"
             tabIndex={0}
@@ -192,9 +172,9 @@ export default function OperationalPlanPage() {
             onClick={() => document.getElementById("xlsx-input")?.click()}
             onKeyDown={(e) => e.key === "Enter" && document.getElementById("xlsx-input")?.click()}
             className={cn(
-              "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-ds-panel border-[2px] border-dashed py-10 transition-all",
+              "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-ds-panel border border-dashed py-10",
               dragging && "border-ds-accent bg-ds-surface",
-              !dragging && !file && "border-ds-border bg-ds-surface hover:border-ds-accent hover:bg-ds-surface",
+              !dragging && !file && "border-ds-border-control bg-ds-surface hover:border-ds-accent",
               file && "border-ds-accent bg-ds-surface"
             )}
           >
@@ -207,236 +187,178 @@ export default function OperationalPlanPage() {
             />
             {file ? (
               <>
-                <div className="flex h-10 w-10 items-center justify-center rounded-ds-panel border border-ds-border-strong bg-white">
-                  <CheckCircle className="h-4 w-4 text-ds-accent" />
-                </div>
-                <p className="font-sans text-[13px] font-semibold text-ds-text-primary">{file.name}</p>
-                <p className="text-[11px] text-ds-text-secondary">{(file.size / 1024).toFixed(0)} KB · click to change</p>
+                <CheckCircle className="h-5 w-5 text-ds-text-primary" />
+                <p className="text-[13px] font-semibold text-ds-text-primary">{file.name}</p>
+                <p className="text-[13px] text-ds-text-secondary">{(file.size / 1024).toFixed(0)} KB · click to change</p>
               </>
             ) : (
               <>
-                <div className="flex h-10 w-10 items-center justify-center rounded-ds-panel border border-ds-border bg-white">
-                  <Upload className="h-4 w-4 text-ds-text-secondary" />
-                </div>
-                <p className="text-[13px] font-semibold text-ds-text-secondary">Drop AchieveIt .xlsx export here</p>
-                <p className="text-[11px] text-ds-text-secondary">or click to browse</p>
+                <Upload className="h-5 w-5 text-ds-text-secondary" />
+                <p className="text-[13px] font-semibold text-ds-text-primary">Drop AchieveIt .xlsx export here</p>
+                <p className="text-[13px] text-ds-text-secondary">or click to browse</p>
               </>
             )}
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
-              <label className="text-[10px] font-semibold uppercase tracking-[.07em] text-ds-text-secondary">Cycle Year</label>
-              <input
+              <label htmlFor="upload-cycle-year" className="text-[13px] font-medium text-ds-text-primary">Cycle year</label>
+              <Input
+                id="upload-cycle-year"
                 value={cycleYear}
                 onChange={(e) => handleCycleYearChange(e.target.value)}
                 placeholder="2025/2026"
-                className="rounded-[8px] border-[1.5px] border-ds-border px-3 py-2 text-[13px] text-ds-text-primary outline-none transition-colors focus:border-ds-accent focus:ring-2 focus:ring-[#0d0e10]/10"
               />
             </div>
             <div className="flex flex-col gap-1.5">
-              <label className="text-[10px] font-semibold uppercase tracking-[.07em] text-ds-text-secondary">Label</label>
-              <input
+              <label htmlFor="upload-label" className="text-[13px] font-medium text-ds-text-primary">Label</label>
+              <Input
+                id="upload-label"
                 value={label}
                 onChange={(e) => setLabel(e.target.value)}
                 placeholder="2025/2026 Operational Plan"
-                className="rounded-[8px] border-[1.5px] border-ds-border px-3 py-2 text-[13px] text-ds-text-primary outline-none transition-colors focus:border-ds-accent focus:ring-2 focus:ring-[#0d0e10]/10"
               />
             </div>
           </div>
 
-          <div className="flex items-start gap-3 rounded-[8px] border border-ds-border bg-ds-surface px-4 py-3">
-            <div className="flex-1">
+          <div className="flex items-start gap-3 rounded-ds-panel border border-ds-border px-4 py-3">
+            <div className="min-w-0 flex-1">
               <p className="text-[13px] font-semibold text-ds-text-primary">Set as active cycle</p>
-              <p className="mt-0.5 text-[11px] text-ds-text-secondary">Staff appraisals will draw objectives from this plan</p>
+              <p className="mt-0.5 text-[13px] text-ds-text-secondary">Staff appraisals will draw objectives from this plan</p>
             </div>
             <button
               type="button"
               role="switch"
               aria-checked={setActive}
+              aria-label="Set as active cycle"
               onClick={() => setSetActive((v) => !v)}
               className={cn(
-                "relative mt-0.5 h-5 w-9 flex-shrink-0 rounded-full transition-colors",
+                "relative mt-0.5 h-6 w-11 flex-shrink-0 overflow-hidden rounded-full border border-ds-border-control transition-colors",
                 setActive ? "bg-ds-accent" : "bg-ds-surface"
               )}
             >
-              <span className={cn("absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform", setActive ? "translate-x-4" : "translate-x-0.5")} />
+              <span className={cn("absolute top-0.5 h-4 w-4 rounded-full bg-white transition-transform", setActive ? "translate-x-5" : "translate-x-0.5")} />
             </button>
           </div>
 
           {uploadState === "error" && errorMsg && (
-            <div className="flex items-start gap-2.5 rounded-ds-panel border border-ds-error-border bg-ds-error-subtle px-4 py-3">
-              <svg className="mt-0.5 h-4 w-4 flex-shrink-0 text-ds-error" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-              <p className="text-[13px] text-ds-error">{errorMsg}</p>
-            </div>
+            <p role="alert" className="rounded-ds-panel border border-ds-error-border bg-ds-error-subtle px-4 py-3 text-[13px] text-ds-error">{errorMsg}</p>
           )}
 
           {uploadState === "success" && result && (
-            <div className="overflow-hidden rounded-ds-panel border border-ds-border-strong bg-ds-surface">
-              <div className="flex items-center gap-2 border-b border-ds-border-strong px-4 py-2.5">
-                <CheckCircle className="h-3.5 w-3.5 text-ds-accent" />
-                <p className="text-[12px] font-semibold text-ds-accent-hover">Uploaded successfully</p>
-              </div>
-              <div className="grid grid-cols-2 divide-x divide-ds-border-strong">
-                <div className="flex flex-col items-center justify-center gap-1 py-5">
-                  <span className="font-sans text-[26px] font-semibold text-ds-accent">{result.corporate_objectives}</span>
-                  <span className="text-[11px] font-medium text-ds-accent-hover">Corporate objectives</span>
+            <div className="rounded-ds-panel border border-ds-border px-4 py-4">
+              <p className="text-[13px] font-semibold text-ds-text-primary">Uploaded successfully</p>
+              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <p className="text-[13px] text-ds-text-secondary">Corporate objectives</p>
+                  <p className="text-[22px] font-semibold tabular-nums text-ds-text-primary">{result.corporate_objectives}</p>
                 </div>
-                <div className="flex flex-col items-center justify-center gap-1 py-5">
-                  <span className="font-sans text-[26px] font-semibold text-ds-accent">{result.department_objectives}</span>
-                  <span className="text-[11px] font-medium text-ds-accent-hover">Divisional objectives</span>
+                <div>
+                  <p className="text-[13px] text-ds-text-secondary">Divisional objectives</p>
+                  <p className="text-[22px] font-semibold tabular-nums text-ds-text-primary">{result.department_objectives}</p>
                 </div>
               </div>
             </div>
           )}
 
-          <div className="flex justify-end pt-1">
-            <button
-              type="button"
-              onClick={handleUpload}
-              disabled={!file || uploadState === "uploading"}
-              className={cn(
-                "inline-flex items-center gap-2 rounded-[8px] px-6 py-2.5 font-sans text-[13px] font-semibold transition-all",
-                file && uploadState !== "uploading" ? "bg-ds-accent text-white hover:bg-ds-accent-hover" : "cursor-not-allowed bg-ds-surface text-ds-text-secondary"
-              )}
-            >
-              {uploadState === "uploading" ? <><Loader2 className="h-4 w-4 animate-spin" /> Processing…</> : <><Upload className="h-4 w-4" /> Upload & process</>}
-            </button>
+          <div className="flex justify-end">
+            <Button type="button" onClick={handleUpload} disabled={!file || uploadState === "uploading"}>
+              {uploadState === "uploading" ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Processing…</> : "Upload and process"}
+            </Button>
           </div>
         </div>
-      </div>
+      </section>
 
-      <div className="mb-4 overflow-hidden rounded-ds-panel border border-ds-border bg-white">
-        <div className="flex items-center gap-3 border-b border-ds-border bg-ds-surface px-5 py-4">
-          <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-ds-panel border border-ds-border-strong bg-ds-surface">
-            <RefreshCw className="h-4 w-4 text-ds-accent" />
-          </div>
-          <div>
-            <p className="font-sans text-[13px] font-semibold text-ds-text-primary">Sync from AchieveIt API</p>
-            <p className="text-[11px] text-ds-text-secondary">Fetch objectives directly from AchieveIt by Plan ID</p>
-          </div>
-        </div>
-        <div className="flex flex-col gap-5 p-5">
+      <section className="rounded-ds-panel border border-ds-border bg-white p-5">
+        <h2 className="text-ds-group text-ds-text-primary">Sync from AchieveIt API</h2>
+        <p className="mt-1 text-[13px] text-ds-text-secondary">Fetch objectives directly from AchieveIt by Plan ID.</p>
+        <div className="mt-5 flex flex-col gap-5">
           <div className="flex flex-col gap-1.5">
-            <label className="text-[10px] font-semibold uppercase tracking-[.07em] text-ds-text-secondary">AchieveIt Plan ID</label>
-            <div className="flex items-center gap-2">
-              <input
-                value={syncPlanId}
-                onChange={(e) => { setSyncPlanId(e.target.value); setSyncPlanIdError(null); }}
-                placeholder="e.g. 4182395d-dad6-4c56-870f-08dd7c837889"
-                className="flex-1 font-mono text-[12px] rounded-[8px] border-[1.5px] border-ds-border px-3 py-2 text-ds-text-primary outline-none focus:border-ds-accent focus:ring-2 focus:ring-[#0d0e10]/10 placeholder:text-ds-text-secondary placeholder:font-sans"
-              />
-              <div className="group relative">
-                <button
-                  type="button"
-                  className="w-8 h-8 rounded-[8px] border border-ds-border bg-ds-surface flex items-center justify-center text-ds-text-secondary hover:border-ds-accent hover:text-ds-accent transition-all"
-                  title="In AchieveIt: open the plan → click ··· → Copy Plan ID"
-                >
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <circle cx="12" cy="12" r="10" />
-                    <line x1="12" y1="8" x2="12" y2="12" />
-                    <line x1="12" y1="16" x2="12.01" y2="16" />
-                  </svg>
-                </button>
-                <div className="absolute right-0 top-9 w-[220px] p-2.5 rounded-[8px] bg-ds-text-primary text-white text-[10px] leading-relaxed opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-10 shadow-ds-popover">
-                  In AchieveIt: open the plan → click ··· → Copy Plan ID
-                </div>
-              </div>
-            </div>
-            <p className="text-[10px] text-ds-text-secondary">In AchieveIt, open the plan → click the ··· options menu → Copy Plan ID</p>
-            {syncPlanIdError && <p className="text-[11px] text-ds-error">{syncPlanIdError}</p>}
+            <label htmlFor="sync-plan-id" className="text-[13px] font-medium text-ds-text-primary">AchieveIt plan ID</label>
+            <Input
+              id="sync-plan-id"
+              value={syncPlanId}
+              onChange={(e) => { setSyncPlanId(e.target.value); setSyncPlanIdError(null); }}
+              placeholder="Plan ID"
+              className="font-mono"
+            />
+            <p className="text-[13px] text-ds-text-secondary">In AchieveIt, open the plan, open the options menu, then copy the Plan ID.</p>
+            {syncPlanIdError && <p className="text-[13px] text-ds-error">{syncPlanIdError}</p>}
           </div>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
-              <label className="text-[10px] font-semibold uppercase tracking-[.07em] text-ds-text-secondary">Cycle Year</label>
-              <input
+              <label htmlFor="sync-cycle-year" className="text-[13px] font-medium text-ds-text-primary">Cycle year</label>
+              <Input
+                id="sync-cycle-year"
                 value={syncCycleYear}
                 onChange={(e) => handleSyncCycleYearChange(e.target.value)}
                 placeholder="2025/2026"
-                className="rounded-[8px] border-[1.5px] border-ds-border px-3 py-2 text-[13px] text-ds-text-primary outline-none focus:border-ds-accent focus:ring-2 focus:ring-[#0d0e10]/10"
               />
             </div>
             <div className="flex flex-col gap-1.5">
-              <label className="text-[10px] font-semibold uppercase tracking-[.07em] text-ds-text-secondary">Label</label>
-              <input
+              <label htmlFor="sync-label" className="text-[13px] font-medium text-ds-text-primary">Label</label>
+              <Input
+                id="sync-label"
                 value={syncLabel}
                 onChange={(e) => setSyncLabel(e.target.value)}
                 placeholder="2025/2026 Operational Plan"
-                className="rounded-[8px] border-[1.5px] border-ds-border px-3 py-2 text-[13px] text-ds-text-primary outline-none focus:border-ds-accent focus:ring-2 focus:ring-[#0d0e10]/10"
               />
             </div>
           </div>
-          <div className="flex items-start gap-3 rounded-[8px] border border-ds-border bg-ds-surface px-4 py-3">
-            <div className="flex-1">
+          <div className="flex items-start gap-3 rounded-ds-panel border border-ds-border px-4 py-3">
+            <div className="min-w-0 flex-1">
               <p className="text-[13px] font-semibold text-ds-text-primary">Set as active cycle</p>
-              <p className="mt-0.5 text-[11px] text-ds-text-secondary">Staff appraisals will draw objectives from this plan</p>
+              <p className="mt-0.5 text-[13px] text-ds-text-secondary">Staff appraisals will draw objectives from this plan</p>
             </div>
             <button
               type="button"
               role="switch"
               aria-checked={syncSetAsActive}
+              aria-label="Set synced plan as active cycle"
               onClick={() => setSyncSetAsActive((v) => !v)}
               className={cn(
-                "relative mt-0.5 h-5 w-9 flex-shrink-0 rounded-full transition-colors",
+                "relative mt-0.5 h-6 w-11 flex-shrink-0 overflow-hidden rounded-full border border-ds-border-control transition-colors",
                 syncSetAsActive ? "bg-ds-accent" : "bg-ds-surface"
               )}
             >
-              <span className={cn("absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform", syncSetAsActive ? "translate-x-4" : "translate-x-0.5")} />
+              <span className={cn("absolute top-0.5 h-4 w-4 rounded-full bg-white transition-transform", syncSetAsActive ? "translate-x-5" : "translate-x-0.5")} />
             </button>
           </div>
           {syncResult && (
-            <div className="overflow-hidden rounded-ds-panel border border-ds-border-strong bg-ds-surface">
-              <div className="flex items-center gap-2 border-b border-ds-border-strong px-4 py-2.5">
-                <CheckCircle className="h-3.5 w-3.5 text-ds-accent" />
-                <p className="text-[12px] font-semibold text-ds-accent-hover">Synced successfully</p>
-              </div>
-              <div className="grid grid-cols-3 divide-x divide-ds-border-strong">
-                <div className="flex flex-col items-center justify-center gap-1 py-5">
-                  <span className="font-sans text-[22px] font-semibold text-ds-accent">{syncResult.corporate_count}</span>
-                  <span className="text-[11px] font-medium text-ds-accent-hover">Corporate</span>
+            <div className="rounded-ds-panel border border-ds-border px-4 py-4">
+              <p className="text-[13px] font-semibold text-ds-text-primary">Synced successfully</p>
+              <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div>
+                  <p className="text-[13px] text-ds-text-secondary">Corporate</p>
+                  <p className="text-[22px] font-semibold tabular-nums text-ds-text-primary">{syncResult.corporate_count}</p>
                 </div>
-                <div className="flex flex-col items-center justify-center gap-1 py-5">
-                  <span className="font-sans text-[22px] font-semibold text-ds-accent">{syncResult.divisional_count}</span>
-                  <span className="text-[11px] font-medium text-ds-accent-hover">Divisional</span>
+                <div>
+                  <p className="text-[13px] text-ds-text-secondary">Divisional</p>
+                  <p className="text-[22px] font-semibold tabular-nums text-ds-text-primary">{syncResult.divisional_count}</p>
                 </div>
-                <div className="flex flex-col items-center justify-center gap-1 py-5">
-                  <span className="font-sans text-[22px] font-semibold text-ds-accent">{syncResult.total_fetched}</span>
-                  <span className="text-[11px] font-medium text-ds-accent-hover">Total fetched</span>
+                <div>
+                  <p className="text-[13px] text-ds-text-secondary">Total fetched</p>
+                  <p className="text-[22px] font-semibold tabular-nums text-ds-text-primary">{syncResult.total_fetched}</p>
                 </div>
               </div>
             </div>
           )}
-          <div className="flex justify-end pt-1">
-            <button
-              type="button"
-              onClick={handleSync}
-              disabled={isSyncing}
-              className={cn(
-                "inline-flex items-center gap-2 rounded-[8px] px-6 py-2.5 font-sans text-[13px] font-semibold transition-all",
-                !isSyncing ? "bg-ds-accent text-white hover:bg-ds-accent-hover" : "cursor-not-allowed bg-ds-surface text-ds-text-secondary"
-              )}
-            >
-              {isSyncing ? <><Loader2 className="h-4 w-4 animate-spin" /> Syncing…</> : <><RefreshCw className="h-4 w-4" /> Sync from API</>}
-            </button>
+          <div className="flex justify-end">
+            <Button type="button" variant="outline" onClick={handleSync} disabled={isSyncing}>
+              {isSyncing ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Syncing…</> : <><RefreshCw className="mr-2 h-4 w-4" /> Sync from API</>}
+            </Button>
           </div>
         </div>
-      </div>
+      </section>
 
-      <div className="overflow-hidden rounded-ds-panel border border-ds-border bg-white">
-        <div className="flex items-center gap-3 border-b border-ds-border bg-ds-surface px-5 py-4">
-          <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-ds-panel border border-ds-border-strong bg-ds-surface">
-            <History className="h-4 w-4 text-ds-accent" />
-          </div>
-          <div>
-            <p className="font-sans text-[13px] font-semibold text-ds-text-primary">Uploaded Cycles</p>
-            <p className="text-[11px] text-ds-text-secondary">Previously uploaded operational plans</p>
-          </div>
+      <section className="rounded-ds-panel border border-ds-border bg-white">
+        <div className="border-b border-ds-border px-5 py-4">
+          <h2 className="text-ds-group text-ds-text-primary">Uploaded cycles</h2>
+          <p className="mt-1 text-[13px] text-ds-text-secondary">Previously uploaded operational plans</p>
         </div>
 
         {cycles.length === 0 ? (
-          <div className="px-5 py-10 text-center text-[13px] text-ds-text-secondary">No cycles uploaded yet</div>
+          <p className="px-5 py-10 text-center text-[13px] text-ds-text-secondary">No cycles uploaded yet</p>
         ) : (
           <div className="divide-y divide-ds-border">
             {cycles.map((c) => (
@@ -446,63 +368,54 @@ export default function OperationalPlanPage() {
                 tabIndex={0}
                 onClick={() => router.push(`/admin/operational-plan/${c.id}`)}
                 onKeyDown={(e) => e.key === "Enter" && router.push(`/admin/operational-plan/${c.id}`)}
-                className="flex cursor-pointer items-center gap-4 px-5 py-4 transition-colors hover:bg-ds-surface"
+                className="flex cursor-pointer flex-col gap-3 px-5 py-4 hover:bg-ds-surface sm:flex-row sm:items-center"
               >
-                {c.is_active ? (
-                  <span className="inline-flex flex-shrink-0 items-center gap-1.5 rounded-ds-badge border border-ds-success-border bg-ds-success-subtle px-2.5 py-1 text-[10px] font-semibold text-ds-success">
-                    <span className="h-1.5 w-1.5 rounded-full bg-ds-mint animate-pulse" />
-                    ACTIVE
-                  </span>
-                ) : (
-                  <span className="inline-flex flex-shrink-0 items-center gap-1.5 rounded-ds-badge border border-ds-border bg-ds-surface px-2.5 py-1 text-[10px] font-semibold text-ds-text-secondary">
-                    <span className="h-1.5 w-1.5 rounded-full bg-ds-text-secondary" />
-                    INACTIVE
-                  </span>
-                )}
+                <span className={cn(
+                  "inline-flex w-fit items-center rounded-ds-badge border px-2 py-0.5 text-xs font-medium",
+                  c.is_active
+                    ? "border-ds-success-border bg-ds-success-subtle text-ds-success"
+                    : "border-ds-border bg-ds-surface text-ds-text-secondary"
+                )}>
+                  {c.is_active ? "Active" : "Inactive"}
+                </span>
                 <div className="min-w-0 flex-1">
-                  <p className="font-sans truncate text-[13px] font-semibold text-ds-text-primary">{c.label}</p>
-                  <p className="mt-0.5 text-[11px] text-ds-text-secondary">
-                    {c.total_corp} corporate · {c.total_dept} divisional · {formatDate(c.uploaded_at)}
-                    {c.achieveit_plan_id && (
-                      <span className="inline-flex ml-2 items-center gap-1 px-2 py-0.5 rounded-ds-badge bg-ds-surface border border-ds-border-strong text-[9px] font-semibold text-ds-info">
-                        <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                          <polyline points="1 4 1 10 7 10" />
-                          <polyline points="23 20 23 14 17 14" />
-                          <path d="M20.49 9A9 9 0 005.64 5.64L1 10M23 14l-4.64 4.36A9 9 0 0118.36 14" />
-                        </svg>
-                        Synced via API
-                      </span>
-                    )}
+                  <p className="text-[15px] font-semibold text-ds-text-primary">{c.label}</p>
+                  <p className="mt-0.5 text-[13px] text-ds-text-secondary">
+                    {c.total_corp} corporate · {c.total_dept} divisional · {formatDisplayDate(c.uploaded_at)}
+                    {c.achieveit_plan_id ? " · Synced via API" : ""}
                   </p>
                 </div>
-                {!c.is_active && (
-                  <button
+                <div className="flex flex-wrap gap-2">
+                  {!c.is_active && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleSetActive(c.id);
+                      }}
+                    >
+                      Set active
+                    </Button>
+                  )}
+                  <Button
                     type="button"
+                    variant="outline"
+                    size="sm"
                     onClick={(e) => {
                       e.stopPropagation();
-                      handleSetActive(c.id);
+                      router.push(`/admin/operational-plan/${c.id}`);
                     }}
-                    className="inline-flex flex-shrink-0 items-center gap-1.5 rounded-[8px] border-[1.5px] border-ds-border bg-white px-3 py-1.5 text-[11px] font-semibold text-ds-text-secondary transition-all hover:border-ds-text-primary hover:text-ds-text-primary"
                   >
-                    Set active
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    router.push(`/admin/operational-plan/${c.id}`);
-                  }}
-                  className="inline-flex flex-shrink-0 items-center gap-1 rounded-[8px] border-[1.5px] border-ds-border bg-white px-3 py-1.5 text-[11px] font-semibold text-ds-text-secondary transition-all hover:border-ds-text-primary hover:text-ds-text-primary"
-                >
-                  View details
-                  <ChevronRight className="h-3 w-3" />
-                </button>
+                    View details
+                  </Button>
+                </div>
               </div>
             ))}
           </div>
         )}
-      </div>
+      </section>
     </div>
   );
 }

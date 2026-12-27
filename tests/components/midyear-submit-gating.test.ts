@@ -255,7 +255,8 @@ describe("Submit to supervisor on a scored Mid-Year Review", () => {
     await render(completeReview());
     await act(async () => submitButton()!.click());
     await act(async () => confirmButton()!.click());
-    expect(alertMock).toHaveBeenCalledWith("The Mid-Year Review is incomplete.\n• Core competencies: 1 employee rating(s) missing.");
+    expect(document.body.textContent).toContain("The Mid-Year Review is incomplete.");
+    expect(document.body.textContent).toContain("Core competencies: 1 employee rating(s) missing.");
     expect(onUpdate).not.toHaveBeenCalled();
   });
 });
@@ -471,7 +472,8 @@ describe("Submit manager review on a scored Mid-Year Review", () => {
     });
     await render(reviewedByManager(), "MANAGER");
     await act(async () => managerSubmit().click());
-    expect(alertMock).toHaveBeenCalledWith("The Mid-Year Review is incomplete.\n• Core competencies: 1 manager rating(s) missing.");
+    expect(document.body.textContent).toContain("The Mid-Year Review is incomplete.");
+    expect(document.body.textContent).toContain("Core competencies: 1 manager rating(s) missing.");
     expect(onUpdate).not.toHaveBeenCalled();
     expect(managerSubmit().disabled).toBe(false);
     expect(managerSubmit().textContent).toBe("Submit supervisor review ✓");

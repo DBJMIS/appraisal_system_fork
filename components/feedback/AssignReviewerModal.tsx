@@ -98,7 +98,7 @@ export function AssignReviewerModal({
   const TYPES: { value: "PEER" | "DIRECT_REPORT" | "MANAGER"; label: string }[] = [
     { value: "PEER", label: "Peer" },
     { value: "DIRECT_REPORT", label: "Direct report" },
-    { value: "MANAGER", label: "Manager" },
+    { value: "MANAGER", label: "Supervisor" },
   ];
 
   const overlay = (

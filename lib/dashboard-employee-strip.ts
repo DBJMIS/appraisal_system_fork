@@ -33,7 +33,7 @@ export function workflowStageLabel(status: string): string {
     PENDING_APPROVAL: "Pending approval",
     IN_PROGRESS: "In progress",
     SELF_ASSESSMENT: "Self assessment",
-    MANAGER_REVIEW: "Manager review",
+    MANAGER_REVIEW: "Supervisor Review",
     PENDING_SIGNOFF: "Pending sign-off",
     HOD_REVIEW: "HR review",
     HR_REVIEW: "HR review",

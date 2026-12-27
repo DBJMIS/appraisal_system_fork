@@ -83,10 +83,10 @@ export default async function WorkflowExceptionsPage({ searchParams }: PageProps
 
   return (
     <div className="mx-auto max-w-7xl space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <h1 className="text-ds-page-title text-ds-text-primary">Workflow exceptions</h1>
-          <p className="text-muted-foreground">
+          <p className="text-ds-text-secondary">
             Records in {choice.cycle?.name ?? "the cycle"} that need someone to act. This report changes nothing; open the record to act.
           </p>
         </div>
@@ -173,8 +173,8 @@ export default async function WorkflowExceptionsPage({ searchParams }: PageProps
           {shown.length === 0 ? (
             <p className="text-[13px] text-ds-text-secondary">{rows.length === 0 ? "No exceptions found." : "No exceptions match these filters."}</p>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[900px] border-collapse rounded-ds-panel border border-ds-border bg-ds-background" data-workflow-exceptions>
+            <div className="overflow-x-auto rounded-ds-panel border border-ds-border bg-ds-background">
+              <table data-stack-table className="w-full border-collapse" data-workflow-exceptions>
                 <thead>
                   <tr>
                     <th className={th}>Record</th>
@@ -183,7 +183,7 @@ export default async function WorkflowExceptionsPage({ searchParams }: PageProps
                     <th className={th}>What to do</th>
                     <th className={th}>HR can resolve</th>
                     <th className={th}>MIS needed</th>
-                    <th className={th}></th>
+                    <th className={th}>Action</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -191,30 +191,30 @@ export default async function WorkflowExceptionsPage({ searchParams }: PageProps
                     const info = EXCEPTION_KINDS[r.kind];
                     return (
                       <tr key={`${r.kind}-${r.appraisalId ?? r.employeeId ?? i}-${i}`} data-exception-kind={r.kind}>
-                        <td className={td}>
+                        <td className={`${td} max-w-[14rem] whitespace-normal`} data-label="Record">
                           {r.employeeId ? names.get(r.employeeId) ?? r.employeeId : "Employee synchronisation"}
                           {r.status ? <span className="block text-xs text-ds-text-secondary">{statusLabel(r.status)}</span> : null}
                         </td>
-                        <td className={td}>
+                        <td className={`${td} max-w-[16rem] whitespace-normal`} data-label="Problem">
                           {info.label}
                           <span className="block text-xs text-ds-text-secondary">{EXCEPTION_CATEGORIES[info.category]}</span>
                           {r.detail ? <span className="block text-xs text-ds-text-secondary">{r.detail}</span> : null}
                         </td>
-                        <td className={td}>{info.owner}</td>
-                        <td className={td}>{info.action}</td>
-                        <td className={td}>{HR_LABELS[info.hr]}</td>
-                        <td className={td}>{MIS_LABELS[info.mis]}</td>
-                        <td className={td}>
+                        <td className={`${td} whitespace-normal`} data-label="Who resolves it">{info.owner}</td>
+                        <td className={`${td} max-w-[18rem] whitespace-normal`} data-label="What to do">{info.action}</td>
+                        <td className={`${td} whitespace-normal`} data-label="HR can resolve">{HR_LABELS[info.hr]}</td>
+                        <td className={`${td} whitespace-normal`} data-label="MIS needed">{MIS_LABELS[info.mis]}</td>
+                        <td className={td} data-label="Action">
                           {r.appraisalId ? (
-                            <Link href={`/appraisals/${r.appraisalId}`} className="text-ds-accent underline">
+                            <Link href={`/appraisals/${r.appraisalId}`} className="text-ds-text-primary underline">
                               Open
                             </Link>
                           ) : r.kind === "APPRAISAL_NOT_CREATED" ? (
-                            <Link href="/admin/appraisals/create-missing" className="text-ds-accent underline">
+                            <Link href="/admin/appraisals/create-missing" className="text-ds-text-primary underline">
                               Create missing
                             </Link>
                           ) : r.kind === "SYNC_RUN_FAILED" || r.kind === "SYNC_DEACTIVATION_HELD" ? (
-                            <Link href="/admin" className="text-ds-accent underline">
+                            <Link href="/admin" className="text-ds-text-primary underline">
                               HR Administration (Employee sync tab)
                             </Link>
                           ) : null}

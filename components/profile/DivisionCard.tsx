@@ -36,7 +36,7 @@ function FieldRow({ label, children, isLast }: FieldRowProps) {
       }}
     >
       <span
-        className="shrink-0 text-[11.5px] font-semibold uppercase tracking-wide text-text-muted"
+        className="shrink-0 text-[13px] font-medium text-ds-text-secondary"
         style={{ minWidth: "110px", letterSpacing: "0.03em" }}
       >
         {label}
@@ -85,7 +85,7 @@ export function DivisionCard({
             {divisionName || <span className="text-text-muted italic font-normal">Not assigned</span>}
           </span>
         </FieldRow>
-        <FieldRow label="Division Head" isLast>
+        <FieldRow label="Division head" isLast>
           {divisionHead ? (
             <div>
               <span className="font-medium">{divisionHead.full_name}</span>

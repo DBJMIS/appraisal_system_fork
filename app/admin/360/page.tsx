@@ -678,14 +678,14 @@ export default function Admin360Page() {
       />
 
       <div className="animate-fade-up-delay-1 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
-        <div className="relative w-full min-w-[260px] max-w-[320px] sm:w-80">
+        <div className="relative w-full sm:max-w-md">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ds-text-secondary" aria-hidden />
           <input
             type="search"
-            placeholder="Search participants by name or department..."
+            placeholder="Search participants by name or department"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full rounded-ds-panel border border-ds-border bg-white py-2.5 pl-10 pr-4 text-sm text-ds-text-primary outline-none transition focus:border-ds-success focus:ring-2 focus:ring-[#2e7d4f]/20"
+            className="h-11 w-full rounded-ds-control border border-ds-border-control bg-white py-2 pl-10 pr-4 text-sm text-ds-text-primary outline-none focus:border-ds-focus focus:ring-1 focus:ring-ds-focus md:h-10"
           />
         </div>
       </div>
@@ -905,7 +905,7 @@ export default function Admin360Page() {
                         {searchQuery.trim() ? "No participants match your search." : "No participants in this cycle yet."}
                       </p>
                     ) : (
-                      <table className="w-full min-w-[720px] border-collapse">
+                      <table data-stack-table className="w-full border-collapse">
                         <thead>
                           <tr className="bg-ds-surface">
                             {(
@@ -921,7 +921,7 @@ export default function Admin360Page() {
                               <th
                                 key={key}
                                 className={cn(
-                                  "px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wide text-ds-text-secondary",
+                                  "px-4 py-3 text-left text-[13px] font-medium text-ds-text-secondary",
                                   key === "actions" && "text-right"
                                 )}
                               >
@@ -945,7 +945,7 @@ export default function Admin360Page() {
                                   rowIdx % 2 === 0 ? "bg-white" : "bg-ds-surface"
                                 )}
                               >
-                                <td className="px-4 py-2 align-middle">
+                                <td className="px-4 py-2 align-middle" data-label="Participant">
                                   <div className="flex items-center gap-3">
                                     <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border text-[13px] font-semibold ${avatarAccent(p.participant_name || p.participant_employee_id).className}`}>
                                       {getInitials(p.participant_name, p.participant_employee_id)}
@@ -958,7 +958,7 @@ export default function Admin360Page() {
                                     </div>
                                   </div>
                                 </td>
-                                <td className="px-4 py-2 align-middle">
+                                <td className="px-4 py-2 align-middle" data-label="Reviewers">
                                   {p.reviewers.length === 0 ? (
                                     <span className="text-sm text-ds-text-secondary">—</span>
                                   ) : (
@@ -987,7 +987,7 @@ export default function Admin360Page() {
                                     </div>
                                   )}
                                 </td>
-                                <td className="px-4 py-2 align-middle">
+                                <td className="px-4 py-2 align-middle" data-label="Self score">
                                   {selfScore != null ? (
                                     <span className="text-[15px] font-semibold text-ds-text-primary">
                                       {selfScore.toFixed(1)}
@@ -997,7 +997,7 @@ export default function Admin360Page() {
                                     <span className="text-sm text-ds-text-secondary">—</span>
                                   )}
                                 </td>
-                                <td className="px-4 py-2 align-middle">
+                                <td className="px-4 py-2 align-middle" data-label="Peer avg">
                                   {peerScore != null ? (
                                     <span className="text-[15px] font-semibold text-ds-text-primary">
                                       {peerScore.toFixed(1)}
@@ -1007,10 +1007,10 @@ export default function Admin360Page() {
                                     <span className="text-sm text-ds-text-secondary">—</span>
                                   )}
                                 </td>
-                                <td className="px-4 py-2 align-middle">
+                                <td className="px-4 py-2 align-middle" data-label="Status">
                                   <ParticipantRowStatusPill status={rowStatus} />
                                 </td>
-                                <td className="px-4 py-2 align-middle text-right">
+                                <td className="px-4 py-2 align-middle text-right" data-label="Actions">
                                   <div className="flex flex-wrap items-center justify-end gap-1">
                                     {showAssign && (
                                       <button
@@ -1317,7 +1317,7 @@ export default function Admin360Page() {
                       >
                         <option value="PEER">Peer</option>
                         <option value="DIRECT_REPORT">Direct Report</option>
-                        <option value="MANAGER">Manager</option>
+                        <option value="MANAGER">Supervisor</option>
                       </select>
                     </div>
                     <button
@@ -1388,7 +1388,7 @@ export default function Admin360Page() {
                             ...typePillStyle(r.reviewer_type),
                           }}
                         >
-                          {r.reviewer_type === "DIRECT_REPORT" ? "Direct Report" : r.reviewer_type === "MANAGER" ? "Manager" : r.reviewer_type}
+                          {r.reviewer_type === "DIRECT_REPORT" ? "Direct Report" : r.reviewer_type === "MANAGER" ? "Supervisor" : r.reviewer_type}
                         </span>
                       </td>
                       <td style={tdStyle}>

@@ -5,6 +5,7 @@ import { CompletionBar } from "./CompletionBar";
 import type { CompletionReport } from "@/lib/appraisal-completion";
 import type { AppraisalStatus } from "@/types/appraisal";
 import type { WorkflowRole } from "@/lib/appraisal-workflow";
+import { NoticeDialog } from "@/components/ui/notice-dialog";
 
 interface CompletionBarWrapperProps {
   appraisalId: string;
@@ -32,6 +33,7 @@ export function CompletionBarWrapper({
   const [report, setReport] = useState<CompletionReport | null>(null);
   const [loading, setLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const fetchCompletion = useCallback(async () => {
     setLoading(true);
@@ -69,7 +71,7 @@ export function CompletionBarWrapper({
         const res = await fetch(`/api/appraisals/${appraisalId}/submit-for-approval`, { method: "POST" });
         const data = await res.json();
         if (res.ok) window.location.reload();
-        else alert(data.error || "Failed to submit");
+        else setNotice(data.error || "Failed to submit");
       } else if (status === "PENDING_APPROVAL") {
         const role = isEmployee ? "EMPLOYEE" : isManager ? "MANAGER" : null;
         if (!role) return;
@@ -80,12 +82,12 @@ export function CompletionBarWrapper({
         });
         const data = await res.json();
         if (res.ok) window.location.reload();
-        else alert(data.error || "Failed to approve");
+        else setNotice(data.error || "Failed to approve");
       } else if (status === "SELF_ASSESSMENT") {
         const res = await fetch(`/api/appraisals/${appraisalId}/submit-self-assessment`, { method: "POST" });
         const data = await res.json();
         if (res.ok) window.location.reload();
-        else alert(data.error || "Failed");
+        else setNotice(data.error || "Failed");
       } else if (status === "MANAGER_REVIEW" || status === "PENDING_SIGNOFF") {
         // Signatures are collected only through Adobe Sign on the Sign-offs tab.
         window.dispatchEvent(new CustomEvent("appraisal-navigate-to-tab", { detail: { tabKey: "signoffs" } }));
@@ -94,19 +96,21 @@ export function CompletionBarWrapper({
         const res = await fetch(`/api/appraisals/${appraisalId}/complete`, { method: "POST" });
         const data = await res.json();
         if (res.ok) window.location.reload();
-        else alert(data.error || "Failed");
+        else setNotice(data.error || "Failed");
       } else {
-        alert("No action available for this status");
+        setNotice("No action available for this status");
       }
     } catch (e) {
-      alert(e instanceof Error ? e.message : "Failed");
+      setNotice(e instanceof Error ? e.message : "Failed");
     } finally {
       setIsSubmitting(false);
     }
   }, [appraisalId, status, isEmployee, isManager]);
 
   // Hide progress bar until assessment stages (In progress uses tab "Start self-assessment" button only)
-  if (status === "DRAFT" || status === "PENDING_APPROVAL" || status === "IN_PROGRESS" || status === "COMPLETE") return null;
+  if (status === "DRAFT" || status === "PENDING_APPROVAL" || status === "IN_PROGRESS" || status === "COMPLETE") {
+    return <NoticeDialog message={notice} onClose={() => setNotice(null)} />;
+  }
   // Once sent for signature nothing is editable: the Sign-offs tab and the HR review panel show what is outstanding.
   if (status === "PENDING_SIGNOFF" || status === "HR_REVIEW") return null;
   // In Manager Review the bar counts the supervisor's fields; it would read as the employee's own progress.
@@ -123,12 +127,15 @@ export function CompletionBarWrapper({
     };
 
   return (
-    <CompletionBar
-      report={displayReport}
-      status={status}
-      userRole={userRole}
-      onSubmit={handlePhaseSubmit}
-      isSubmitting={isSubmitting}
-    />
+    <>
+      <NoticeDialog message={notice} onClose={() => setNotice(null)} />
+      <CompletionBar
+        report={displayReport}
+        status={status}
+        userRole={userRole}
+        onSubmit={handlePhaseSubmit}
+        isSubmitting={isSubmitting}
+      />
+    </>
   );
 }

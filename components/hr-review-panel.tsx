@@ -16,6 +16,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Check, Save, Loader2 } from "lucide-react";
 import type { HRReviewRow } from "@/lib/hr-review-data";
+import { NoticeDialog } from "@/components/ui/notice-dialog";
 
 interface FilterOptions {
   cycles: { id: string; name: string }[];
@@ -42,6 +43,7 @@ export function HRReviewPanel({ rows, filterOptions }: HRReviewPanelProps) {
       )
   );
   const [savingId, setSavingId] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
     setLocalDecisions(
@@ -83,7 +85,7 @@ export function HRReviewPanel({ rows, filterOptions }: HRReviewPanelProps) {
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        alert(data.error ?? "Failed to save");
+        setNotice(data.error ?? "Failed to save");
       } else {
         router.refresh();
       }
@@ -94,9 +96,10 @@ export function HRReviewPanel({ rows, filterOptions }: HRReviewPanelProps) {
 
   return (
     <div className="space-y-6">
+      <NoticeDialog message={notice} onClose={() => setNotice(null)} />
       <div>
         <h1 className="text-ds-page-title text-ds-text-primary">
-          HR Review Panel
+          HR review
         </h1>
         <p className="text-muted-foreground">
           Review completed appraisals and confirm or override recommendations.
@@ -179,14 +182,14 @@ export function HRReviewPanel({ rows, filterOptions }: HRReviewPanelProps) {
             </p>
           ) : (
             <div className="overflow-x-auto">
-              <Table>
+              <Table data-stack-table>
                 <TableHeader>
                   <TableRow>
                     <TableHead>Employee</TableHead>
-                    <TableHead className="w-24">Total Score</TableHead>
-                    <TableHead>System Recommendation</TableHead>
-                    <TableHead>Manager Recommendation</TableHead>
-                    <TableHead>HR Decision</TableHead>
+                    <TableHead className="w-24">Total score</TableHead>
+                    <TableHead>System recommendation</TableHead>
+                    <TableHead>Supervisor recommendation</TableHead>
+                    <TableHead>HR decision</TableHead>
                     <TableHead className="w-[180px]">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -195,15 +198,15 @@ export function HRReviewPanel({ rows, filterOptions }: HRReviewPanelProps) {
                     const editable = row.status === "HR_REVIEW";
                     return (
                     <TableRow key={row.appraisalId}>
-                      <TableCell className="font-medium">
+                      <TableCell className="font-medium" data-label="Employee">
                         {row.employeeName}
                       </TableCell>
-                      <TableCell>
+                      <TableCell data-label="Total score">
                         {row.totalScore != null
                           ? Math.round(row.totalScore)
                           : "—"}
                       </TableCell>
-                      <TableCell>
+                      <TableCell data-label="System recommendation">
                         {row.systemRecommendation ? (
                           <Badge variant="secondary" className="font-normal">
                             {row.systemRecommendation}
@@ -212,7 +215,7 @@ export function HRReviewPanel({ rows, filterOptions }: HRReviewPanelProps) {
                           "—"
                         )}
                       </TableCell>
-                      <TableCell>
+                      <TableCell data-label="Supervisor recommendation">
                         {row.managerOverride ? (
                           <span className="text-sm">
                             {row.managerRecommendation ?? "—"}
@@ -226,7 +229,7 @@ export function HRReviewPanel({ rows, filterOptions }: HRReviewPanelProps) {
                           "—"
                         )}
                       </TableCell>
-                      <TableCell>
+                      <TableCell data-label="HR decision">
                         {editable ? (
                           <Input
                             className="min-w-[180px]"
@@ -244,9 +247,9 @@ export function HRReviewPanel({ rows, filterOptions }: HRReviewPanelProps) {
                           <span className="text-sm">{row.hrFinalDecision ?? "—"}</span>
                         )}
                       </TableCell>
-                      <TableCell>
+                      <TableCell data-label="Actions">
                         {editable ? (
-                          <div className="flex items-center gap-1">
+                          <div className="flex flex-wrap items-center gap-1">
                             <Button
                               variant="outline"
                               size="sm"

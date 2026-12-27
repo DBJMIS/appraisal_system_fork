@@ -16,14 +16,7 @@ type SendResult = { ok: boolean; message: string };
 const API = "/api/admin/email-preview";
 const selectClass = "flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm";
 
-const MailIcon = () => (
-  <svg style={{ width: 16, height: 16 }} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-    <rect x="2" y="4" width="20" height="16" rx="2" />
-    <path d="m22 7-10 6L2 7" />
-  </svg>
-);
-
-const roleLabel = (role: "employee" | "manager") => (role === "manager" ? "Manager" : "Employee");
+const roleLabel = (role: "employee" | "manager") => (role === "manager" ? "Supervisor" : "Employee");
 
 async function errorMessage(res: Response, fallback: string): Promise<string> {
   const data = await res.json().catch(() => ({}));
@@ -119,9 +112,6 @@ export function EmailPreviewTab() {
     <CardWrapper
       title="Email preview"
       subtitle="Preview appraisal notification emails and send a test copy to a test mailbox. Employees and managers are never emailed from here."
-      icon={<MailIcon />}
-      iconBg="#f1f4f7"
-      iconColor="#3d5a78"
     >
       <div className="space-y-6 px-6 py-5" data-email-preview>
         {appUrlWarning && (

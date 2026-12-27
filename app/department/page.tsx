@@ -9,6 +9,7 @@ import { loadReportingCycles, pickReportingCycle } from "@/lib/reporting/cycles"
 import { loadDepartmentOverview, type DepartmentOverview } from "@/lib/reporting/department";
 import { GRADE_BANDS } from "@/lib/summary-calc";
 import { CycleChoiceNote, CyclePicker } from "@/components/reporting/CyclePicker";
+import { PageHeader } from "@/components/ui/page-header";
 import { formatCycleLabel } from "@/lib/midyear-config";
 
 interface PageProps {
@@ -56,13 +57,11 @@ export default async function DepartmentOverviewPage({ searchParams }: PageProps
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="text-ds-page-title text-ds-text-primary">Department overview</h1>
-          <p className="text-muted-foreground">
-            Appraisals in the departments you head, for {choice.cycle?.name ? formatCycleLabel(choice.cycle.name) : "the cycle"}. Read-only: open an appraisal to see it in full.
-          </p>
-        </div>
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+        <PageHeader
+          title="Department overview"
+          subtitle={`Appraisals in the departments you head, for ${choice.cycle?.name ? formatCycleLabel(choice.cycle.name) : "the cycle"}. Read-only: open an appraisal to see it in full.`}
+        />
         {cycles.length > 0 && <CyclePicker cycles={cycles} choice={choice} />}
       </div>
       <CycleChoiceNote choice={choice} />
@@ -114,29 +113,29 @@ export default async function DepartmentOverviewPage({ searchParams }: PageProps
               <p className="px-4 py-3 text-[13px] text-ds-text-secondary">No one in your departments has an appraisal in this cycle.</p>
             ) : (
               <div className="overflow-x-auto">
-                <table className="mt-2 w-full min-w-[560px] border-collapse" data-department-table>
+                <table data-stack-table className="mt-2 w-full border-collapse" data-department-table>
                   <thead>
                     <tr>
                       <th className={th}>Employee</th>
                       <th className={th}>Supervisor</th>
                       <th className={th}>Status</th>
                       <th className={th}>Official grade</th>
-                      <th className={th}></th>
+                      <th className={th}>Action</th>
                     </tr>
                   </thead>
                   <tbody>
                     {overview.rows.map((r) => (
                       <tr key={`${r.employeeId}-${r.appraisalId ?? "none"}`}>
-                        <td className={td}>
+                        <td className={td} data-label="Employee">
                           {r.employeeName}
                           {r.leaver ? <span className="ml-1 text-xs text-ds-text-secondary">(no longer active)</span> : null}
                         </td>
-                        <td className={td}>{r.supervisorName}</td>
-                        <td className={td}>{r.status ? statusLabel(r.status) : "No appraisal yet"}</td>
-                        <td className={td}>{r.grade ? `${r.grade} · ${GRADE_BANDS[r.grade].short}` : "—"}</td>
-                        <td className={td}>
+                        <td className={td} data-label="Supervisor">{r.supervisorName}</td>
+                        <td className={td} data-label="Status">{r.status ? statusLabel(r.status) : "No appraisal yet"}</td>
+                        <td className={td} data-label="Official grade">{r.grade ? `${r.grade} · ${GRADE_BANDS[r.grade].short}` : "—"}</td>
+                        <td className={td} data-label="Action">
                           {r.appraisalId ? (
-                            <Link href={`/appraisals/${r.appraisalId}`} className="text-ds-accent underline">
+                            <Link href={`/appraisals/${r.appraisalId}`} className="text-ds-text-primary underline">
                               Open
                             </Link>
                           ) : null}

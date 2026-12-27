@@ -8,6 +8,7 @@ import { appraisalPdfFileName } from "@/lib/appraisal-cycle-label";
 import { formatCycleLabel } from "@/lib/midyear-config";
 import type { AppraisalData, AppraisalAgreement } from "./AppraisalTabs";
 import { ConfirmActionDialog } from "./ConfirmActionDialog";
+import { NoticeDialog } from "@/components/ui/notice-dialog";
 import { parseBlocker } from "./CompletionBar";
 
 export interface SignoffsTabProps {
@@ -235,6 +236,7 @@ export function SignoffsTab({
     scores: SignoffScoreFigures;
   } | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const [statusFailed, setStatusFailed] = useState(false);
   const [managerComments, setManagerComments] = useState(appraisal.managerComments ?? "");
   const [submitting, setSubmitting] = useState(false);
@@ -379,7 +381,7 @@ export function SignoffsTab({
     const res = await fetch(`/api/appraisals/${appraisalId}/signoff/download?type=${type}`);
     const data = await res.json();
     if (data?.url) window.open(data.url, "_blank");
-    else alert(type === "draft" ? "Draft PDF not available" : "Signed PDF not available");
+    else setNotice(type === "draft" ? "Draft PDF not available" : "Signed PDF not available");
   };
 
   const handleResendEmail = async () => {
@@ -387,8 +389,8 @@ export function SignoffsTab({
     try {
       const res = await fetch(`/api/appraisals/${appraisalId}/signoff/resend`, { method: "POST" });
       const data = await res.json();
-      if (res.ok) alert("Reminder sent. Check your email.");
-      else alert(data.error ?? "Failed to send reminder");
+      if (res.ok) setNotice("Reminder sent. Check your email.");
+      else setNotice(data.error ?? "Failed to send reminder");
     } finally {
       setResending(false);
     }
@@ -406,7 +408,7 @@ export function SignoffsTab({
       if (res.ok) {
         setShowCancelModal(false);
         window.location.reload();
-      } else alert(data.error ?? "Failed to cancel");
+      } else setNotice(data.error ?? "Failed to cancel");
     } finally {
       setCancelling(false);
     }
@@ -453,6 +455,7 @@ export function SignoffsTab({
 
   return (
     <div className="flex min-w-0 max-w-full flex-col gap-5">
+      <NoticeDialog message={notice} onClose={() => setNotice(null)} />
       {/* State A — Ready to submit */}
       {uiState === "READY_TO_SUBMIT" && (
         <>

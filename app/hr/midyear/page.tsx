@@ -11,8 +11,8 @@ interface PageProps {
 const STATE_LABELS: Record<string, string> = {
   NOT_STARTED: "Not started",
   OPEN: "Awaiting employee",
-  EMPLOYEE_SUBMITTED: "Awaiting manager review",
-  MANAGER_REVIEWED: "Manager reviewed",
+  EMPLOYEE_SUBMITTED: "Awaiting supervisor review",
+  MANAGER_REVIEWED: "Supervisor reviewed",
   COMPLETE: "Complete",
   CANCELLED: "Cancelled (not restarted)",
 };
@@ -55,7 +55,7 @@ export default async function MidyearReportPage({ searchParams }: PageProps) {
             included in official (Final) results.
           </p>
         </div>
-        <form method="get" className="flex items-end gap-2">
+        <form method="get" className="flex flex-wrap items-end gap-2">
           <label className="space-y-1 text-xs text-muted-foreground">
             <span className="block">Cycle</span>
             <select
@@ -127,7 +127,7 @@ export default async function MidyearReportPage({ searchParams }: PageProps) {
             {data.change.rows.length === 0 ? (
               <p className="px-4 py-3 text-[13px] text-ds-text-secondary">No appraisal has both a Mid-Year and a Final score yet.</p>
             ) : (
-              <table className="mt-2 w-full border-collapse">
+              <table data-stack-table className="mt-2 w-full border-collapse">
                 <thead>
                   <tr>
                     <th className={th}>Employee</th>
@@ -140,11 +140,11 @@ export default async function MidyearReportPage({ searchParams }: PageProps) {
                 <tbody>
                   {data.change.rows.map((r) => (
                     <tr key={r.appraisalId}>
-                      <td className={td}>{r.employeeName}</td>
-                      <td className={td}>{r.divisionName ?? "—"}</td>
-                      <td className={`${td} text-right`}>{formatScore(r.midyear)}</td>
-                      <td className={`${td} text-right`}>{formatScore(r.final)}</td>
-                      <td className={`${td} text-right`}>{formatScoreChange(r.change)}</td>
+                      <td className={td} data-label="Employee">{r.employeeName}</td>
+                      <td className={td} data-label="Division">{r.divisionName ?? "—"}</td>
+                      <td className={`${td} text-right`} data-label="Mid-Year">{formatScore(r.midyear)}</td>
+                      <td className={`${td} text-right`} data-label="Final (official)">{formatScore(r.final)}</td>
+                      <td className={`${td} text-right`} data-label="Change">{formatScoreChange(r.change)}</td>
                     </tr>
                   ))}
                 </tbody>

@@ -1,0 +1,364 @@
+[
+  {
+    "slug": "dashboard-employee",
+    "width": 1440,
+    "overflow": 0,
+    "manager": false,
+    "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Home Dashboard 5 SE SYNTHETIC Employee Employee Dashboard What needs your action, then your appraisal. Needs your action Your appraisal(0) Nothing needs your action. Your appraisal SYNTHETIC Employe"
+  },
+  {
+    "slug": "dashboard-supervisor",
+    "width": 1440,
+    "overflow": 0,
+    "manager": true,
+    "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Home Dashboard 6 SS SYNTHETIC Supervisor Supervisor Dashboard What needs your action, then your appraisal. Needs your action · 3 Your team(3) Assess SYNTHETIC Awaiting Assessment's results Verify ea"
+  },
+  {
+    "slug": "dashboard-hr",
+    "width": 1440,
+    "overflow": 0,
+    "manager": false,
+    "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Department overview HR HR operations HR review All Appraisals Workflow exceptions Performance analytics All 360 Reviews HR Administration Home Dashboard SH SYNTHETIC HR HR Dashboard What needs your "
+  },
+  {
+    "slug": "department",
+    "width": 1440,
+    "overflow": 0,
+    "manager": true,
+    "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Department overview Home Department overview SH SYNTHETIC Head of Department Department head Department overview Appraisals in the departments you head, for SYNTHETIC UAT-2041 Mid-Year. Read-only: o"
+  },
+  {
+    "slug": "admin-cycles",
+    "width": 1440,
+    "overflow": 0,
+    "manager": false,
+    "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Department overview HR HR operations HR review All Appraisals Workflow exceptions Performance analytics All 360 Reviews HR Administration Home HR Administration SH SYNTHETIC HR HR HR Administration "
+  },
+  {
+    "slug": "hr-operations",
+    "width": 1440,
+    "overflow": 0,
+    "manager": true,
+    "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Department overview HR HR operations HR review All Appraisals Workflow exceptions Performance analytics All 360 Reviews HR Administration Home HR operations SH SYNTHETIC HR HR HR operations Where ev"
+  },
+  {
+    "slug": "hr-review",
+    "width": 1440,
+    "overflow": 0,
+    "manager": false,
+    "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Department overview HR HR operations HR review All Appraisals Workflow exceptions Performance analytics All 360 Reviews HR Administration Home HR review SH SYNTHETIC HR HR HR review Review completed"
+  },
+  {
+    "slug": "hr-midyear",
+    "width": 1440,
+    "overflow": 0,
+    "manager": false,
+    "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Department overview HR HR operations HR review All Appraisals Workflow exceptions Performance analytics All 360 Reviews HR Administration Home Mid-Year SH SYNTHETIC HR HR Mid-Year Review report Mid-"
+  },
+  {
+    "slug": "hr-analytics",
+    "width": 1440,
+    "overflow": 0,
+    "manager": false,
+    "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Department overview HR HR operations HR review All Appraisals Workflow exceptions Performance analytics All 360 Reviews HR Administration Home Performance analytics SH SYNTHETIC HR HR Performance an"
+  },
+  {
+    "slug": "hr-trends",
+    "width": 1440,
+    "overflow": 0,
+    "manager": false,
+    "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Department overview HR HR operations HR review All Appraisals Workflow exceptions Performance analytics All 360 Reviews HR Administration Home Performance analytics SH SYNTHETIC HR HR Performance an"
+  },
+  {
+    "slug": "all-appraisals",
+    "width": 1440,
+    "overflow": 0,
+    "manager": true,
+    "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Department overview HR HR operations HR review All Appraisals Workflow exceptions Performance analytics All 360 Reviews HR Administration Home All Appraisals SH SYNTHETIC HR HR All appraisals View a"
+  },
+  {
+    "slug": "exceptions",
+    "width": 1440,
+    "overflow": 0,
+    "manager": true,
+    "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Department overview HR HR operations HR review All Appraisals Workflow exceptions Performance analytics All 360 Reviews HR Administration Home Workflow exceptions SH SYNTHETIC HR HR Workflow excepti"
+  },
+  {
+    "slug": "create-missing",
+    "width": 1440,
+    "overflow": 0,
+    "manager": false,
+    "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Department overview HR HR operations HR review All Appraisals Workflow exceptions Performance analytics All 360 Reviews HR Administration Home Create missing appraisals SH SYNTHETIC HR HR Create mis"
+  },
+  {
+    "slug": "admin-360",
+    "width": 1440,
+    "overflow": 0,
+    "manager": false,
+    "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Department overview HR HR operations HR review All Appraisals Workflow exceptions Performance analytics All 360 Reviews HR Administration Home All 360 Reviews SH SYNTHETIC HR HR 360 Feedback Reviews"
+  },
+  {
+    "slug": "admin-360-questions",
+    "width": 1440,
+    "overflow": 0,
+    "manager": false,
+    "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Department overview HR HR operations HR review All Appraisals Workflow exceptions Performance analytics All 360 Reviews HR Administration Home 360 questions SH SYNTHETIC HR HR 360 question bank Mana"
+  },
+  {
+    "slug": "operational-plan",
+    "width": 1440,
+    "overflow": 0,
+    "manager": false,
+    "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Department overview HR HR operations HR review All Appraisals Workflow exceptions Performance analytics All 360 Reviews HR Administration Home Operational Plan SH SYNTHETIC HR HR HR ADMINISTRATION O"
+  },
+  {
+    "slug": "user-admin",
+    "width": 1440,
+    "overflow": 0,
+    "manager": false,
+    "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Department overview HR HR operations HR review All Appraisals Workflow exceptions Performance analytics All 360 Reviews HR Administration Home Dashboard SH SYNTHETIC HR HR Dashboard What needs your "
+  },
+  {
+    "slug": "profile",
+    "width": 1440,
+    "overflow": 0,
+    "manager": false,
+    "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Home My Profile 5 SE SYNTHETIC Employee Employee SE SYNTHETIC Employee Officer Active Identity & Contact Full name SYNTHETIC Employee Email uat.employee@uat.invalid Employee ID SYN-EMP-01 Job title "
+  },
+  {
+    "slug": "login",
+    "width": 1440,
+    "overflow": 0,
+    "manager": false,
+    "text": "v0.3.0 Development Bank of Jamaica Performance Management System Welcome back Sign in with your work account to continue. Sign in with Microsoft Test account access UAT testing For HR UAT only. Production staff should use Microsoft sign-in above. Email Password Sign in with test "
+  },
+  {
+    "slug": "admin-competencies",
+    "width": 1440,
+    "clicked": true,
+    "overflow": 0,
+    "manager": false,
+    "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Department overview HR HR operations HR review All Appraisals Workflow exceptions Performance analytics All 360 Reviews HR Administration Home HR Administration SH SYNTHETIC HR HR HR Administration "
+  },
+  {
+    "slug": "admin-ratings",
+    "width": 1440,
+    "clicked": true,
+    "overflow": 0,
+    "manager": false,
+    "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Department overview HR HR operations HR review All Appraisals Workflow exceptions Performance analytics All 360 Reviews HR Administration Home HR Administration SH SYNTHETIC HR HR HR Administration "
+  },
+  {
+    "slug": "admin-rules",
+    "width": 1440,
+    "clicked": true,
+    "overflow": 0,
+    "manager": false,
+    "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Department overview HR HR operations HR review All Appraisals Workflow exceptions Performance analytics All 360 Reviews HR Administration Home HR Administration SH SYNTHETIC HR HR HR Administration "
+  },
+  {
+    "slug": "admin-360-settings",
+    "width": 1440,
+    "clicked": true,
+    "overflow": 0,
+    "manager": false,
+    "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Department overview HR HR operations HR review All Appraisals Workflow exceptions Performance analytics All 360 Reviews HR Administration Home HR Administration SH SYNTHETIC HR HR HR Administration "
+  },
+  {
+    "slug": "admin-sync",
+    "width": 1440,
+    "clicked": true,
+    "overflow": 0,
+    "manager": false,
+    "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Department overview HR HR operations HR review All Appraisals Workflow exceptions Performance analytics All 360 Reviews HR Administration Home HR Administration SH SYNTHETIC HR HR HR Administration "
+  },
+  {
+    "slug": "admin-email",
+    "width": 1440,
+    "clicked": true,
+    "overflow": 0,
+    "manager": false,
+    "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Department overview HR HR operations HR review All Appraisals Workflow exceptions Performance analytics All 360 Reviews HR Administration Home HR Administration SH SYNTHETIC HR HR HR Administration "
+  },
+  {
+    "slug": "dashboard-employee",
+    "width": 390,
+    "overflow": 0,
+    "manager": false,
+    "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Home Dashboard 5 SE Dashboard What needs your action, then your appraisal. Needs your action Your appraisal(0) Nothing needs your action. Your appraisal SYNTHETIC Employee One Supervisor Review Step"
+  },
+  {
+    "slug": "dashboard-supervisor",
+    "width": 390,
+    "overflow": 0,
+    "manager": true,
+    "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Home Dashboard 6 SS Dashboard What needs your action, then your appraisal. Needs your action · 3 Your team(3) Assess SYNTHETIC Awaiting Assessment's results Verify each result, rate the competencies"
+  },
+  {
+    "slug": "dashboard-hr",
+    "width": 390,
+    "overflow": 0,
+    "manager": false,
+    "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Department overview HR HR operations HR review All Appraisals Workflow exceptions Performance analytics All 360 Reviews HR Administration Home Dashboard SH Dashboard What needs your action, then you"
+  },
+  {
+    "slug": "department",
+    "width": 390,
+    "overflow": 0,
+    "manager": true,
+    "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Department overview Home Department overview SH Department overview Appraisals in the departments you head, for SYNTHETIC UAT-2041 Mid-Year. Read-only: open an appraisal to see it in full. Cycle SYN"
+  },
+  {
+    "slug": "admin-cycles",
+    "width": 390,
+    "overflow": 0,
+    "manager": false,
+    "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Department overview HR HR operations HR review All Appraisals Workflow exceptions Performance analytics All 360 Reviews HR Administration Home HR Administration SH HR Administration Configure the ap"
+  },
+  {
+    "slug": "hr-operations",
+    "width": 390,
+    "overflow": 0,
+    "manager": true,
+    "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Department overview HR HR operations HR review All Appraisals Workflow exceptions Performance analytics All 360 Reviews HR Administration Home HR operations SH HR operations Where every appraisal in"
+  },
+  {
+    "slug": "hr-review",
+    "width": 390,
+    "overflow": 0,
+    "manager": false,
+    "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Department overview HR HR operations HR review All Appraisals Workflow exceptions Performance analytics All 360 Reviews HR Administration Home HR review SH HR review Review completed appraisals and "
+  },
+  {
+    "slug": "hr-midyear",
+    "width": 390,
+    "overflow": 0,
+    "manager": false,
+    "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Department overview HR HR operations HR review All Appraisals Workflow exceptions Performance analytics All 360 Reviews HR Administration Home Mid-Year SH Mid-Year Review report Mid-Year completion,"
+  },
+  {
+    "slug": "hr-analytics",
+    "width": 390,
+    "overflow": 0,
+    "manager": false,
+    "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Department overview HR HR operations HR review All Appraisals Workflow exceptions Performance analytics All 360 Reviews HR Administration Home Performance analytics SH Performance analytics Official"
+  },
+  {
+    "slug": "hr-trends",
+    "width": 390,
+    "overflow": 0,
+    "manager": false,
+    "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Department overview HR HR operations HR review All Appraisals Workflow exceptions Performance analytics All 360 Reviews HR Administration Home Performance analytics SH Performance analytics Official"
+  },
+  {
+    "slug": "all-appraisals",
+    "width": 390,
+    "overflow": 0,
+    "manager": true,
+    "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Department overview HR HR operations HR review All Appraisals Workflow exceptions Performance analytics All 360 Reviews HR Administration Home All Appraisals SH All appraisals View and search all ap"
+  },
+  {
+    "slug": "exceptions",
+    "width": 390,
+    "overflow": 0,
+    "manager": true,
+    "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Department overview HR HR operations HR review All Appraisals Workflow exceptions Performance analytics All 360 Reviews HR Administration Home Workflow exceptions SH Workflow exceptions Records in S"
+  },
+  {
+    "slug": "create-missing",
+    "width": 390,
+    "overflow": 0,
+    "manager": false,
+    "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Department overview HR HR operations HR review All Appraisals Workflow exceptions Performance analytics All 360 Reviews HR Administration Home Create missing appraisals SH Create missing appraisals "
+  },
+  {
+    "slug": "admin-360",
+    "width": 390,
+    "overflow": 0,
+    "manager": false,
+    "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Department overview HR HR operations HR review All Appraisals Workflow exceptions Performance analytics All 360 Reviews HR Administration Home All 360 Reviews SH 360 Feedback Reviews Track and manag"
+  },
+  {
+    "slug": "admin-360-questions",
+    "width": 390,
+    "overflow": 0,
+    "manager": false,
+    "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Department overview HR HR operations HR review All Appraisals Workflow exceptions Performance analytics All 360 Reviews HR Administration Home 360 questions SH 360 question bank Manage feedback ques"
+  },
+  {
+    "slug": "operational-plan",
+    "width": 390,
+    "overflow": 0,
+    "manager": false,
+    "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Department overview HR HR operations HR review All Appraisals Workflow exceptions Performance analytics All 360 Reviews HR Administration Home Operational Plan SH HR ADMINISTRATION Operational Plan "
+  },
+  {
+    "slug": "user-admin",
+    "width": 390,
+    "overflow": 0,
+    "manager": false,
+    "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Department overview HR HR operations HR review All Appraisals Workflow exceptions Performance analytics All 360 Reviews HR Administration Home Dashboard SH Dashboard What needs your action, then you"
+  },
+  {
+    "slug": "profile",
+    "width": 390,
+    "overflow": 0,
+    "manager": false,
+    "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Home My Profile 5 SE SE SYNTHETIC Employee Officer Active Identity & Contact Full name SYNTHETIC Employee Email uat.employee@uat.invalid Employee ID SYN-EMP-01 Job title Officer Division & Departmen"
+  },
+  {
+    "slug": "login",
+    "width": 390,
+    "overflow": 0,
+    "manager": false,
+    "text": "v0.3.0 Development Bank of Jamaica Performance Management System Welcome back Sign in with your work account to continue. Sign in with Microsoft Test account access UAT testing For HR UAT only. Production staff should use Microsoft sign-in above. Email Password Sign in with test "
+  },
+  {
+    "slug": "admin-competencies",
+    "width": 390,
+    "clicked": true,
+    "overflow": 0,
+    "manager": false,
+    "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Department overview HR HR operations HR review All Appraisals Workflow exceptions Performance analytics All 360 Reviews HR Administration Home HR Administration SH HR Administration Configure the ap"
+  },
+  {
+    "slug": "admin-ratings",
+    "width": 390,
+    "clicked": true,
+    "overflow": 0,
+    "manager": false,
+    "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Department overview HR HR operations HR review All Appraisals Workflow exceptions Performance analytics All 360 Reviews HR Administration Home HR Administration SH HR Administration Configure the ap"
+  },
+  {
+    "slug": "admin-rules",
+    "width": 390,
+    "clicked": true,
+    "overflow": 0,
+    "manager": false,
+    "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Department overview HR HR operations HR review All Appraisals Workflow exceptions Performance analytics All 360 Reviews HR Administration Home HR Administration SH HR Administration Configure the ap"
+  },
+  {
+    "slug": "admin-360-settings",
+    "width": 390,
+    "clicked": true,
+    "overflow": 0,
+    "manager": false,
+    "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Department overview HR HR operations HR review All Appraisals Workflow exceptions Performance analytics All 360 Reviews HR Administration Home HR Administration SH HR Administration Configure the ap"
+  },
+  {
+    "slug": "admin-sync",
+    "width": 390,
+    "clicked": true,
+    "overflow": 0,
+    "manager": false,
+    "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Department overview HR HR operations HR review All Appraisals Workflow exceptions Performance analytics All 360 Reviews HR Administration Home HR Administration SH HR Administration Configure the ap"
+  },
+  {
+    "slug": "admin-email",
+    "width": 390,
+    "clicked": true,
+    "overflow": 0,
+    "manager": true,
+    "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Department overview HR HR operations HR review All Appraisals Workflow exceptions Performance analytics All 360 Reviews HR Administration Home HR Administration SH HR Administration Configure the ap"
+  }
+]

@@ -47,7 +47,7 @@ type RunSummary = {
   upcomingReminders?: UpcomingReminder[];
 };
 
-const roleLabel = (role: string) => (role === "manager" ? "Manager" : "Employee");
+const roleLabel = (role: string) => (role === "manager" ? "Supervisor" : "Employee");
 
 const API = "/api/cron/appraisal-reminders";
 
@@ -217,7 +217,7 @@ export function ReminderRunPanel() {
                       <tr key={`${r.appraisalId}-${r.kind}-${r.recipientRole}`} className="border-t border-ds-border" data-reminder-row>
                         <td className="px-3 py-2 text-ds-text-primary">{r.employeeName}</td>
                         <td className="px-3 py-2 text-ds-text-primary">{r.kindLabel}</td>
-                        <td className="px-3 py-2 text-ds-text-secondary">{r.recipientRole === "manager" ? "Manager" : "Employee"}</td>
+                        <td className="px-3 py-2 text-ds-text-secondary">{r.recipientRole === "manager" ? "Supervisor" : "Employee"}</td>
                         <td className="px-3 py-2 text-ds-text-secondary">{r.dueDate ?? "—"}</td>
                         <td className="px-3 py-2 text-ds-text-secondary">{r.offset}</td>
                       </tr>

@@ -515,7 +515,7 @@ export function UserAdministrationTable() {
         />
       ) : (
         <div className="animate-fade-up-delay-1 rounded-ds-panel border bg-card">
-          <Table className="min-w-[880px] table-fixed">
+          <Table data-stack-table className="min-w-[880px] table-fixed">
             <colgroup>
               <col data-col="email" style={{ width: "22%" }} />
               <col data-col="display-name" style={{ width: "20%" }} />
@@ -530,7 +530,7 @@ export function UserAdministrationTable() {
                 <TableHead className="px-3">Display name</TableHead>
                 <TableHead className="h-auto px-3 py-2">
                   Roles
-                  <span data-roles-hint className="block text-[11px] font-normal text-ds-text-muted">
+                  <span data-roles-hint className="block text-[11px] font-normal text-ds-text-secondary">
                     {NO_ROLES_HINT}
                   </span>
                 </TableHead>
@@ -545,7 +545,7 @@ export function UserAdministrationTable() {
                 const saving = updatingId === u.id;
                 return (
                   <TableRow key={u.id} data-user-row={u.id}>
-                    <TableCell className="px-3 py-2 text-[13px] font-medium [overflow-wrap:anywhere]">
+                    <TableCell className="px-3 py-2 text-[13px] font-medium [overflow-wrap:anywhere]" data-label="Email">
                       {u.email?.includes("@") ? (
                         <>
                           {u.email.slice(0, u.email.indexOf("@"))}
@@ -556,7 +556,7 @@ export function UserAdministrationTable() {
                         u.email ?? "—"
                       )}
                     </TableCell>
-                    <TableCell className="px-3 py-2">
+                    <TableCell className="px-3 py-2" data-label="Display name">
                       <Input
                         className="h-8 w-full text-[13px]"
                         value={getDisplayName(u)}
@@ -565,7 +565,7 @@ export function UserAdministrationTable() {
                         aria-label={`Display name for ${u.email ?? "user"}`}
                       />
                     </TableCell>
-                    <TableCell className="px-3 py-2 align-top [&:has([role=checkbox])]:pr-3">
+                    <TableCell className="px-3 py-2 align-top [&:has([role=checkbox])]:pr-3" data-label="Roles">
                       <RoleCheckboxes
                         compact
                         selected={editRoles[u.id] ?? normalizeRoles(u)}
@@ -574,16 +574,16 @@ export function UserAdministrationTable() {
                         }
                       />
                     </TableCell>
-                    <TableCell className="px-3 py-2 text-[13px] text-ds-text-secondary [overflow-wrap:anywhere]">
+                    <TableCell className="px-3 py-2 text-[13px] text-ds-text-secondary [overflow-wrap:anywhere]" data-label="Division">
                       {u.division_name?.trim() ? u.division_name : "—"}
                     </TableCell>
-                    <TableCell className="px-3 py-2">
+                    <TableCell className="px-3 py-2" data-label="Active">
                       <Checkbox
                         checked={getIsActive(u)}
                         onCheckedChange={(checked) => setEditIsActive((prev) => ({ ...prev, [u.id]: !!checked }))}
                       />
                     </TableCell>
-                    <TableCell className="px-3 py-2 text-right">
+                    <TableCell className="px-3 py-2 text-right" data-label="Actions">
                       <Button
                         size="sm"
                         data-row-save

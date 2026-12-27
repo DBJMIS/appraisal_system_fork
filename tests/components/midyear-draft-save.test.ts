@@ -263,7 +263,7 @@ describe("the save request is unchanged", () => {
     await render(checkIn(), "EMPLOYEE");
     await act(async () => button("Submit to supervisor").click());
     await act(async () => button("Confirm submit").click());
-    expect(alertMock).toHaveBeenCalledWith("Incomplete.");
+    expect(document.body.textContent).toContain("Incomplete.");
     expect(toast()).toBeNull();
   });
 
