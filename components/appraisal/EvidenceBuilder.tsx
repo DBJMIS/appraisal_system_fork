@@ -222,7 +222,7 @@ export function EvidenceBuilder({
     >
       <div
         className="flex items-start justify-between gap-4 border-b border-ds-border px-5 py-4"
-        style={{ background: "#f3f3f3" }}
+        style={{ background: "var(--ds-surface)" }}
       >
         <div>
           <h3 className="font-sans text-[15px] font-semibold text-ds-text-primary">AI Evidence Builder</h3>
@@ -235,7 +235,7 @@ export function EvidenceBuilder({
             type="button"
             onClick={generate}
             className="shrink-0 rounded-[8px] px-4 py-2 text-[13px] font-semibold text-white transition-colors hover:opacity-90"
-            style={{ background: "#0d0e10" }}
+            style={{ background: "var(--ds-accent)" }}
           >
             Generate
           </button>
@@ -346,7 +346,7 @@ export function EvidenceBuilder({
                       value={editText}
                       onChange={(e) => setEditText(e.target.value)}
                       rows={3}
-                      className="w-full text-[13px] text-ds-text-primary leading-relaxed border border-ds-border rounded-[8px] p-3 outline-none focus:border-ds-accent focus:ring-2 focus:ring-[#0d0e10]/10 resize-none mb-3"
+                      className="w-full text-[13px] text-ds-text-primary leading-relaxed border border-ds-border rounded-[8px] p-3 outline-none focus:border-ds-accent focus:ring-2 focus:ring-[var(--ds-accent)]/10 resize-none mb-3"
                     />
                   ) : (
                     <p className="text-[13px] font-medium text-ds-text-primary leading-relaxed mb-3">

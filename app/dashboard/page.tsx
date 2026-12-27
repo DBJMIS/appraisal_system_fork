@@ -100,8 +100,8 @@ export default async function DashboardPage() {
         <div
           className="mx-auto max-w-7xl rounded-ds-panel px-6 py-4"
           style={{
-            backgroundColor: "#fffbeb",
-            border: "1px solid #fbe3a1",
+            backgroundColor: "var(--ds-warning-subtle)",
+            border: "1px solid var(--ds-warning-border)",
           }}
         >
           <p className="text-sm text-ds-warning">

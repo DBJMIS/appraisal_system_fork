@@ -129,8 +129,8 @@ export function NotificationActivityPanel() {
       title="Notification activity"
       subtitle="Scheduled appraisal reminders and their delivery status. Select a row for details, a preview, or to retry a failed reminder."
       icon={<ActivityIcon />}
-      iconBg="#f1f4f7"
-      iconColor="#3d5a78"
+      iconBg="var(--ds-info-subtle)"
+      iconColor="var(--ds-info)"
     >
       <div className="space-y-4 px-6 py-5" data-notification-activity>
         {m && (

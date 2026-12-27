@@ -11,19 +11,19 @@ const ROLE_LABELS: Record<string, string> = {
 };
 
 const ROLE_COLORS: Record<string, string> = {
-  self: "#3d5a78",
-  manager: "#0d0e10",
-  peer: "#8a5a00",
-  direct_report: "#3d5a78",
+  self: "var(--ds-info)",
+  manager: "var(--ds-accent)",
+  peer: "var(--ds-warning)",
+  direct_report: "var(--ds-info)",
 };
 
 const GAP_CONFIG: Record<
   CompetencyGap["gap_label"],
   { color: string; bg: string; dot: string }
 > = {
-  Aligned: { color: "#2b2d31", bg: "#f3f3f3", dot: "#34d399" },
-  "Slight Gap": { color: "#8a5a00", bg: "#fffbeb", dot: "#fbbf24" },
-  "Significant Gap": { color: "#b42318", bg: "#fef2f2", dot: "#f87171" },
+  Aligned: { color: "var(--ds-accent-hover)", bg: "var(--ds-surface)", dot: "var(--ds-mint)" },
+  "Slight Gap": { color: "var(--ds-warning)", bg: "var(--ds-warning-subtle)", dot: "var(--ds-amber)" },
+  "Significant Gap": { color: "var(--ds-error)", bg: "var(--ds-error-subtle)", dot: "var(--ds-coral)" },
 };
 
 function externalOthersAverage(g: CompetencyGap): number | null {
@@ -176,8 +176,8 @@ export function GapAnalysisCard({ gaps }: { gaps: CompetencyGap[] }) {
               marginLeft: 12,
               padding: "4px 10px",
               borderRadius: 20,
-              color: "#b42318",
-              background: "#fef2f2",
+              color: "var(--ds-error)",
+              background: "var(--ds-error-subtle)",
             }}
           >
             {significantCount} significant gap{significantCount > 1 ? "s" : ""}
@@ -206,8 +206,8 @@ export function GapAnalysisCard({ gaps }: { gaps: CompetencyGap[] }) {
                   gap: 10,
                   padding: "10px 12px",
                   borderRadius: 8,
-                  background: "#fef2f2",
-                  border: "0.5px solid #fbd5d5",
+                  background: "var(--ds-error-subtle)",
+                  border: "0.5px solid var(--ds-error-border)",
                 }}
               >
                 <div
@@ -215,16 +215,16 @@ export function GapAnalysisCard({ gaps }: { gaps: CompetencyGap[] }) {
                     width: 6,
                     height: 6,
                     borderRadius: "50%",
-                    background: "#b42318",
+                    background: "var(--ds-error)",
                     marginTop: 4,
                     flexShrink: 0,
                   }}
                 />
                 <div>
-                  <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: "#b42318" }}>
+                  <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: "var(--ds-error)" }}>
                     Possible blind spot — {g.competency}
                   </p>
-                  <p style={{ margin: "2px 0 0", fontSize: 11, color: "#b42318" }}>
+                  <p style={{ margin: "2px 0 0", fontSize: 11, color: "var(--ds-error)" }}>
                     You rated yourself {g.self?.toFixed(1)} but others averaged{" "}
                     {extAvg != null ? extAvg.toFixed(1) : "—"} — consider seeking feedback in this area
                   </p>
@@ -241,8 +241,8 @@ export function GapAnalysisCard({ gaps }: { gaps: CompetencyGap[] }) {
                 gap: 10,
                 padding: "10px 12px",
                 borderRadius: 8,
-                background: "#f3f3f3",
-                border: "0.5px solid #bbf0d9",
+                background: "var(--ds-surface)",
+                border: "0.5px solid var(--ds-success-border)",
               }}
             >
               <div
@@ -250,16 +250,16 @@ export function GapAnalysisCard({ gaps }: { gaps: CompetencyGap[] }) {
                   width: 6,
                   height: 6,
                   borderRadius: "50%",
-                  background: "#0d0e10",
+                  background: "var(--ds-accent)",
                   marginTop: 4,
                   flexShrink: 0,
                 }}
               />
               <div>
-                <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: "#2e7d4f" }}>
+                <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: "var(--ds-success)" }}>
                   Hidden strength — {g.competency}
                 </p>
-                <p style={{ margin: "2px 0 0", fontSize: 11, color: "#2b2d31" }}>
+                <p style={{ margin: "2px 0 0", fontSize: 11, color: "var(--ds-accent-hover)" }}>
                   Others rate you higher than you rate yourself — you may be underselling this strength
                 </p>
               </div>

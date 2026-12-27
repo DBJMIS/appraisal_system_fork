@@ -212,14 +212,14 @@ export function RatingGradeChip({ value, className }: RatingGradeChipProps) {
 }
 
 export function RatingLegend() {
-  const items = RATING_LEGEND.map((b) => ({ ...b, color: b.from <= 2 ? "#b42318" : b.from <= 6 ? "#8a5a00" : "#2e7d4f" }));
+  const items = RATING_LEGEND.map((b) => ({ ...b, color: b.from <= 2 ? "var(--ds-error)" : b.from <= 6 ? "var(--ds-warning)" : "var(--ds-success)" }));
   return (
     <div
       className="flex flex-wrap items-center gap-4 border-t border-ds-border bg-ds-surface px-5 py-2.5"
       style={{ fontFamily: "var(--ds-font-sans)" }}
     >
       {items.map((b) => (
-        <div key={b.range} className="flex items-center gap-1.5 text-[10px]" style={{ color: "#646f79" }}>
+        <div key={b.range} className="flex items-center gap-1.5 text-[10px]" style={{ color: "var(--ds-text-secondary)" }}>
           <span className="h-2 w-2 flex-shrink-0 rounded-full" style={{ background: b.color }} />
           <span style={{ color: b.color, fontWeight: 500 }}>{b.range}</span>
           <span>— {b.label}</span>

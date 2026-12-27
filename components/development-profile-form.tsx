@@ -105,7 +105,7 @@ function FieldGroup({
 }
 
 const inp =
-  "border-[1.5px] border-ds-border-control rounded-[8px] px-3 py-2 text-[13px] text-ds-text-primary outline-none transition-colors focus:border-ds-accent focus:ring-2 focus:ring-[#0d0e10]/10 disabled:bg-ds-surface disabled:text-ds-text-secondary disabled:cursor-not-allowed w-full font-sans";
+  "border-[1.5px] border-ds-border-control rounded-[8px] px-3 py-2 text-[13px] text-ds-text-primary outline-none transition-colors focus:border-ds-accent focus:ring-2 focus:ring-[var(--ds-accent)]/10 disabled:bg-ds-surface disabled:text-ds-text-secondary disabled:cursor-not-allowed w-full font-sans";
 
 const STATUS_ORDER: ("planned" | "inprog" | "done")[] = ["planned", "inprog", "done"];
 const STATUS_LABELS: Record<string, string> = { planned: "Planned", inprog: "In Progress", done: "Completed" };
@@ -350,13 +350,13 @@ export function DevelopmentProfileForm({
               <div className="px-6 py-5 flex items-center gap-4">
                 <div className="relative w-12 h-12 shrink-0">
                   <svg className="w-12 h-12 -rotate-90" viewBox="0 0 44 44">
-                    <circle cx="22" cy="22" r="18" fill="none" stroke="#f3f3f3" strokeWidth="4" />
+                    <circle cx="22" cy="22" r="18" fill="none" stroke="var(--ds-surface)" strokeWidth="4" />
                     <circle
                       cx="22"
                       cy="22"
                       r="18"
                       fill="none"
-                      stroke="#0d0e10"
+                      stroke="var(--ds-accent)"
                       strokeWidth="4"
                       strokeDasharray={`${(draftAnsweredCount / 50) * 113} 113`}
                       strokeLinecap="round"
@@ -425,8 +425,8 @@ export function DevelopmentProfileForm({
       <div className="rounded-ds-panel border border-ds-border bg-white overflow-hidden mb-5">
         <div className="flex items-center gap-3 border-b border-ds-border px-4 py-4 md:px-6">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg"
-            style={{ background: "#f3f3f3" }}>
-            <svg className="w-5 h-5" style={{ color: "#0d0e10" }} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+            style={{ background: "var(--ds-surface)" }}>
+            <svg className="w-5 h-5" style={{ color: "var(--ds-accent)" }} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
             </svg>
           </div>
@@ -507,7 +507,7 @@ export function DevelopmentProfileForm({
                 placeholder="Describe your development priorities and goals..."
                 className={cn(
                   "w-full border-[1.5px] border-ds-border-control rounded-[8px] p-3 font-sans text-[13px] text-ds-text-primary resize-none outline-none transition-colors",
-                  isOwner ? "focus:border-ds-accent focus:ring-2 focus:ring-[#0d0e10]/10" : "bg-ds-surface text-ds-text-secondary cursor-not-allowed"
+                  isOwner ? "focus:border-ds-accent focus:ring-2 focus:ring-[var(--ds-accent)]/10" : "bg-ds-surface text-ds-text-secondary cursor-not-allowed"
                 )}
               />
             </div>
@@ -524,7 +524,7 @@ export function DevelopmentProfileForm({
                 placeholder={isManager ? "Add your L&D notes and recommendations..." : "Set by supervisor"}
                 className={cn(
                   "w-full border-[1.5px] rounded-[8px] p-3 font-sans text-[13px] text-ds-text-primary resize-none outline-none transition-colors",
-                  isManager ? "border-ds-info-border focus:border-ds-info focus:ring-2 focus:ring-[#3d5a78]/10" : "border-ds-border bg-ds-surface text-ds-text-secondary cursor-not-allowed"
+                  isManager ? "border-ds-info-border focus:border-ds-info focus:ring-2 focus:ring-[var(--ds-info)]/10" : "border-ds-border bg-ds-surface text-ds-text-secondary cursor-not-allowed"
                 )}
               />
               {managerLdNotes && profile?.manager_notes_at && (
@@ -539,8 +539,8 @@ export function DevelopmentProfileForm({
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ds-border px-4 py-4 md:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg"
-              style={{ background: "#f3f3f3" }}>
-              <svg className="w-5 h-5" style={{ color: "#0d0e10" }} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+              style={{ background: "var(--ds-surface)" }}>
+              <svg className="w-5 h-5" style={{ color: "var(--ds-accent)" }} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
               </svg>
             </div>
@@ -661,8 +661,8 @@ export function DevelopmentProfileForm({
       <div className="rounded-ds-panel border border-ds-border bg-white overflow-hidden mb-5">
         <div className="flex items-center gap-3 border-b border-ds-border px-4 py-4 md:px-6">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg"
-            style={{ background: "#fffbeb" }}>
-            <svg className="w-5 h-5" style={{ color: "#8a5a00" }} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+            style={{ background: "var(--ds-warning-subtle)" }}>
+            <svg className="w-5 h-5" style={{ color: "var(--ds-warning)" }} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
               <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
             </svg>
           </div>
@@ -845,7 +845,7 @@ export function DevelopmentProfileLoader({ userId }: { userId: string }) {
       <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-4 mb-6">
           <div className="flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-ds-panel"
-            style={{ background: "#f3f3f3" }}>
+            style={{ background: "var(--ds-surface)" }}>
             <span className="text-accent">
               <svg className="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>

@@ -215,7 +215,7 @@ export function CheckInTab({
     <div className="py-4">
       {!readOnly && !workplanApproved && (
         <div className="flex items-center gap-3 px-4 py-3 bg-ds-warning-subtle border border-ds-warning-border rounded-ds-panel mb-4">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8a5a00" strokeWidth="2">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--ds-warning)" strokeWidth="2">
             <circle cx="12" cy="12" r="10" />
             <line x1="12" y1="8" x2="12" y2="12" />
             <line x1="12" y1="16" x2="12.01" y2="16" />
@@ -309,7 +309,7 @@ export function CheckInTab({
             style={{ boxShadow: "none" }}
           >
             <div className="w-10 h-10 rounded-ds-panel bg-ds-surface border border-ds-border flex items-center justify-center">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#646f79" strokeWidth="1.5">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--ds-text-secondary)" strokeWidth="1.5">
                 <path d="M9 11l3 3L22 4" />
                 <path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11" />
               </svg>

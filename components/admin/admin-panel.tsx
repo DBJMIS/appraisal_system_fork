@@ -339,7 +339,7 @@ export function AdminPanel() {
     }
   };
 
-  if (loading) return <p style={{ color: "#646f79", padding: "16px 0" }}>Loading admin…</p>;
+  if (loading) return <p style={{ color: "var(--ds-text-secondary)", padding: "16px 0" }}>Loading admin…</p>;
 
   // The cycle PATCH API updates status and Mid-Year settings only, so core fields are read-only when editing.
   const isEditingCycle = cycleModal.mode === "edit";
@@ -392,19 +392,19 @@ export function AdminPanel() {
     <AdminPanelContext.Provider value={contextValue}>
       <div>
         {error && (
-          <div style={{ display: "flex", alignItems: "flex-start", gap: "12px", padding: "14px 16px", borderRadius: "8px", background: "#fef2f2", border: "1px solid #fbd5d5", marginBottom: "20px" }}>
-            <span style={{ color: "#b42318", marginTop: "2px" }}><AlertIcon /></span>
+          <div style={{ display: "flex", alignItems: "flex-start", gap: "12px", padding: "14px 16px", borderRadius: "8px", background: "var(--ds-error-subtle)", border: "1px solid var(--ds-error-border)", marginBottom: "20px" }}>
+            <span style={{ color: "var(--ds-error)", marginTop: "2px" }}><AlertIcon /></span>
             <div>
-              <div style={{ fontWeight: 600, fontSize: "13px", color: "#b42318" }}>Error</div>
-              <div style={{ fontSize: "13px", color: "#b42318" }}>{error}</div>
+              <div style={{ fontWeight: 600, fontSize: "13px", color: "var(--ds-error)" }}>Error</div>
+              <div style={{ fontSize: "13px", color: "var(--ds-error)" }}>{error}</div>
             </div>
           </div>
         )}
         {success && (
-          <div style={{ display: "flex", alignItems: "flex-start", gap: "12px", padding: "14px 16px", borderRadius: "8px", background: "#ecfdf5", border: "1px solid #bbf0d9", marginBottom: "20px" }}>
+          <div style={{ display: "flex", alignItems: "flex-start", gap: "12px", padding: "14px 16px", borderRadius: "8px", background: "var(--ds-success-subtle)", border: "1px solid var(--ds-success-border)", marginBottom: "20px" }}>
             <div>
-              <div style={{ fontWeight: 600, fontSize: "13px", color: "#2e7d4f" }}>Success</div>
-              <div style={{ fontSize: "13px", color: "#2e7d4f" }}>{success}</div>
+              <div style={{ fontWeight: 600, fontSize: "13px", color: "var(--ds-success)" }}>Success</div>
+              <div style={{ fontSize: "13px", color: "var(--ds-success)" }}>{success}</div>
             </div>
           </div>
         )}

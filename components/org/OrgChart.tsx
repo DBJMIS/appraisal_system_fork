@@ -285,24 +285,24 @@ export function OrgChart({ reports, viewerName, viewerReportCount, pageCycleName
       <style>{`
         .org-kids > li { padding-top: 12px; padding-left: 28px; }
         .org-kids > li + li { margin-top: 0; }
-        .org-kids > li::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: #d0d4d8; }
+        .org-kids > li::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: var(--ds-border-strong); }
         .org-kids > li:last-child::before { bottom: auto; height: 28px; }
-        .org-kids > li::after { content: ""; position: absolute; left: 0; top: 28px; width: 28px; height: 2px; background: #d0d4d8; }
+        .org-kids > li::after { content: ""; position: absolute; left: 0; top: 28px; width: 28px; height: 2px; background: var(--ds-border-strong); }
         .org-row { align-items: start; }
         .org-row > li { position: relative; padding-top: 24px; width: max-content; min-width: 260px; }
-        .org-row > li::before { content: ""; position: absolute; top: 0; left: -6px; right: -6px; height: 2px; background: #d0d4d8; }
+        .org-row > li::before { content: ""; position: absolute; top: 0; left: -6px; right: -6px; height: 2px; background: var(--ds-border-strong); }
         .org-row > li:first-child::before { left: 50%; }
         .org-row > li:last-child::before { right: 50%; }
-        .org-row > li::after { content: ""; position: absolute; top: 0; left: calc(50% - 1px); width: 2px; height: 24px; background: #d0d4d8; }
+        .org-row > li::after { content: ""; position: absolute; top: 0; left: calc(50% - 1px); width: 2px; height: 24px; background: var(--ds-border-strong); }
         .org-row > li.org-expanded { justify-self: center; }
         .org-row > li.org-expanded > [data-org-card] { width: 260px; margin-left: auto; margin-right: auto; }
         .org-row > li.org-expanded > .org-kids { width: max-content; margin-left: auto; margin-right: auto; }
         .org-side > li { position: relative; padding-top: 12px; }
-        .org-side-left > li::before, .org-side-right > li::before { content: ""; position: absolute; top: 0; bottom: 0; width: 2px; background: #d0d4d8; }
+        .org-side-left > li::before, .org-side-right > li::before { content: ""; position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ds-border-strong); }
         .org-side-left > li::before { right: -33px; }
         .org-side-right > li::before { left: -33px; }
         .org-side-left > li:last-child::before, .org-side-right > li:last-child::before { bottom: auto; height: 36px; }
-        .org-side-left > li::after, .org-side-right > li::after { content: ""; position: absolute; top: 34px; width: 32px; height: 2px; background: #d0d4d8; }
+        .org-side-left > li::after, .org-side-right > li::after { content: ""; position: absolute; top: 34px; width: 32px; height: 2px; background: var(--ds-border-strong); }
         .org-side-left > li::after { right: -32px; }
         .org-side-right > li::after { left: -32px; }
       `}</style>

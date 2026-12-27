@@ -254,7 +254,7 @@ export function FeedbackReviewForm({
                                   "flex items-center gap-2.5 px-3 py-2 rounded-[8px] border-[1.5px] text-[12px] font-semibold text-left transition-all",
                                   score === opt.value
                                     ? "bg-ds-info-subtle border-ds-info text-ds-info"
-                                    : "bg-white border-ds-border text-ds-text-secondary hover:border-[#3d5a78]/40"
+                                    : "bg-white border-ds-border text-ds-text-secondary hover:border-[var(--ds-info)]/40"
                                 )}
                               >
                                 <span
@@ -281,7 +281,7 @@ export function FeedbackReviewForm({
                             onChange={(e) => update(q.id, score, e.target.value)}
                             placeholder="Add context or an example to support your rating..."
                             rows={4}
-                            className="w-full border-[1.5px] border-ds-border rounded-[8px] p-3 text-[13px] text-ds-text-primary resize-none outline-none placeholder:text-ds-text-secondary transition-colors focus:border-ds-info focus:ring-2 focus:ring-[#3d5a78]/10"
+                            className="w-full border-[1.5px] border-ds-border rounded-[8px] p-3 text-[13px] text-ds-text-primary resize-none outline-none placeholder:text-ds-text-secondary transition-colors focus:border-ds-info focus:ring-2 focus:ring-[var(--ds-info)]/10"
                           />
                         )}
                       </div>

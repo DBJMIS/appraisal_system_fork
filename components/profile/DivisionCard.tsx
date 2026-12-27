@@ -67,7 +67,7 @@ export function DivisionCard({
       >
         <div
           className="flex h-8 w-8 items-center justify-center rounded-[9px]"
-          style={{ backgroundColor: "#f3f3f3" }}
+          style={{ backgroundColor: "var(--ds-surface)" }}
         >
           <span style={{ color: "var(--teal)" }}>
             <BuildingIcon />

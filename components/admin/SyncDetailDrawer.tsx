@@ -56,7 +56,7 @@ export function formatSyncDuration(ms: number | null | undefined): string {
   return ms ? `${(ms / 1000).toFixed(1)}s` : "—";
 }
 
-const muted = "#646f79";
+const muted = "var(--ds-text-secondary)";
 
 function SummaryGrid({ summary }: { summary: SyncRowSummary }) {
   const items: Array<[string, string]> = [
@@ -76,7 +76,7 @@ function SummaryGrid({ summary }: { summary: SyncRowSummary }) {
           <dt style={{ fontSize: "10px", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.07em", color: muted }}>
             {label}
           </dt>
-          <dd style={{ margin: "2px 0 0", fontSize: "13px", fontWeight: 600, color: "#0d0d0d" }}>{value}</dd>
+          <dd style={{ margin: "2px 0 0", fontSize: "13px", fontWeight: 600, color: "var(--ds-text-primary)" }}>{value}</dd>
         </div>
       ))}
     </dl>
@@ -171,8 +171,8 @@ export function SyncDetailDrawer({
           right: 0,
           bottom: 0,
           width: "min(460px, 100vw)",
-          background: "#ffffff",
-          borderLeft: "1px solid #e7e7e7",
+          background: "var(--ds-background)",
+          borderLeft: "1px solid var(--ds-border)",
           boxShadow: "-4px 0 16px rgba(13, 14, 16, 0.06)",
           zIndex: 45,
           display: "flex",
@@ -185,13 +185,13 @@ export function SyncDetailDrawer({
             position: "sticky",
             top: 0,
             flexShrink: 0,
-            background: "#ffffff",
+            background: "var(--ds-background)",
             padding: "14px 20px 12px",
-            borderBottom: "1px solid #e7e7e7",
+            borderBottom: "1px solid var(--ds-border)",
           }}
         >
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "12px" }}>
-            <h2 id="sync-detail-title" style={{ fontSize: "15px", fontWeight: 600, color: "#0d0d0d", margin: 0 }}>
+            <h2 id="sync-detail-title" style={{ fontSize: "15px", fontWeight: 600, color: "var(--ds-text-primary)", margin: 0 }}>
               Sync details
             </h2>
             <button
@@ -215,9 +215,9 @@ export function SyncDetailDrawer({
             </button>
           </div>
           <div style={{ marginTop: "4px", fontSize: "12px", color: muted, display: "flex", flexWrap: "wrap", gap: "4px 10px" }}>
-            <span style={{ color: "#0d0d0d" }}>{formatSyncTime(header.triggered_at)}</span>
+            <span style={{ color: "var(--ds-text-primary)" }}>{formatSyncTime(header.triggered_at)}</span>
             <span>{header.triggered_by}</span>
-            <span style={{ color: header.status === "failed" ? "#b42318" : "#0d0e10", fontWeight: 600 }}>{header.status ?? "—"}</span>
+            <span style={{ color: header.status === "failed" ? "var(--ds-error)" : "var(--ds-accent)", fontWeight: 600 }}>{header.status ?? "—"}</span>
             <span>{formatSyncDuration(header.duration_ms)}</span>
           </div>
         </div>
@@ -225,16 +225,16 @@ export function SyncDetailDrawer({
         <div data-sync-drawer-body style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "4px 20px 20px" }}>
           {state.status === "loading" && <p style={{ fontSize: "12px", color: muted, marginTop: "12px" }}>Loading sync details…</p>}
           {state.status === "error" && (
-            <p data-sync-detail-error role="alert" style={{ fontSize: "12.5px", color: "#b42318", marginTop: "12px" }}>
+            <p data-sync-detail-error role="alert" style={{ fontSize: "12.5px", color: "var(--ds-error)", marginTop: "12px" }}>
               Could not load sync details. Please try again.
             </p>
           )}
           {notRecorded && (
             <div
               data-details-not-recorded
-              style={{ marginTop: "12px", padding: "10px 12px", border: "1px solid #e7e7e7", borderRadius: "8px" }}
+              style={{ marginTop: "12px", padding: "10px 12px", border: "1px solid var(--ds-border)", borderRadius: "8px" }}
             >
-              <div style={{ fontSize: "13px", fontWeight: 600, color: "#0d0d0d" }}>
+              <div style={{ fontSize: "13px", fontWeight: 600, color: "var(--ds-text-primary)" }}>
                 {captureEnabled ? "Historical sync" : "Details not recorded"}
               </div>
               <div style={{ fontSize: "12px", color: muted, marginTop: "2px" }}>
@@ -272,7 +272,7 @@ export function SyncDetailDrawer({
                       fontWeight: 600,
                       textTransform: "uppercase",
                       letterSpacing: "0.07em",
-                      color: section === key ? "#0d0d0d" : muted,
+                      color: section === key ? "var(--ds-text-primary)" : muted,
                     }}
                   >
                     {SYNC_DETAIL_SECTION_LABELS[key]} <span style={{ fontWeight: 500 }}>· {items.length}</span>
@@ -287,8 +287,8 @@ export function SyncDetailDrawer({
                   ) : (
                     <ul style={{ listStyle: "none", margin: "4px 0 0", padding: 0 }}>
                       {items.map((item, i) => (
-                        <li key={`${item.employee_id ?? "unknown"}-${i}`} style={{ padding: "7px 0", borderBottom: "1px solid #f3f3f3" }}>
-                          <div style={{ fontSize: "13px", color: "#0d0d0d" }}>{item.full_name || "Name not recorded"}</div>
+                        <li key={`${item.employee_id ?? "unknown"}-${i}`} style={{ padding: "7px 0", borderBottom: "1px solid var(--ds-surface)" }}>
+                          <div style={{ fontSize: "13px", color: "var(--ds-text-primary)" }}>{item.full_name || "Name not recorded"}</div>
                           {item.employee_id && (
                             <div style={{ fontSize: "11px", color: muted, fontFamily: "ui-monospace, monospace", marginTop: "1px" }}>
                               {item.employee_id}

@@ -51,8 +51,8 @@ export function CompetenciesTab() {
               </EmptyTableRow>
             )}
             {categories.map((cat) => (
-              <tr key={cat.id} style={{ transition: "background 0.13s" }} onMouseEnter={(e) => { e.currentTarget.style.background = "#f3f3f3"; }} onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}>
-                <td data-label="Name" style={{ ...tdStyle, fontWeight: 600, color: "#0d0d0d" }}>{cat.name}</td>
+              <tr key={cat.id} style={{ transition: "background 0.13s" }} onMouseEnter={(e) => { e.currentTarget.style.background = "var(--ds-surface)"; }} onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}>
+                <td data-label="Name" style={{ ...tdStyle, fontWeight: 600, color: "var(--ds-text-primary)" }}>{cat.name}</td>
                 <td data-label="Type" style={tdStyle}>{cat.category_type}</td>
                 <td data-label="Applies to" style={tdStyle}>{cat.applies_to ? cat.applies_to.replace("_", " ") : "—"}</td>
                 <td data-label="Actions" style={tdStyle}>
@@ -91,8 +91,8 @@ export function CompetenciesTab() {
               </EmptyTableRow>
             )}
             {factors.map((f) => (
-              <tr key={f.id} style={{ transition: "background 0.13s" }} onMouseEnter={(e) => { e.currentTarget.style.background = "#f3f3f3"; }} onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}>
-                <td data-label="Name" style={{ ...tdStyle, fontWeight: 600, color: "#0d0d0d" }}>{f.name}</td>
+              <tr key={f.id} style={{ transition: "background 0.13s" }} onMouseEnter={(e) => { e.currentTarget.style.background = "var(--ds-surface)"; }} onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}>
+                <td data-label="Name" style={{ ...tdStyle, fontWeight: 600, color: "var(--ds-text-primary)" }}>{f.name}</td>
                 <td data-label="Category" style={tdStyle}>{f.category_name}</td>
                 <td data-label="Order" style={tdStyle}>{f.display_order}</td>
                 <td data-label="Weight" style={tdStyle}>{f.weight ?? "—"}</td>

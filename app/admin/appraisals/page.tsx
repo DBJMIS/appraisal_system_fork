@@ -80,21 +80,21 @@ export default async function AdminAppraisalsPage({
         <div
           className="mb-4 flex items-center justify-between rounded-ds-panel border px-4 py-3"
           style={{
-            borderColor: "#fbe3a1",
-            background: "#fffbeb",
+            borderColor: "var(--ds-warning-border)",
+            background: "var(--ds-warning-subtle)",
           }}
         >
           <div className="flex items-center gap-2.5">
-            <svg className="h-4 w-4 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="#8a5a00" strokeWidth="2">
+            <svg className="h-4 w-4 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="var(--ds-warning)" strokeWidth="2">
               <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
               <line x1="12" y1="9" x2="12" y2="13" />
               <line x1="12" y1="17" x2="12.01" y2="17" />
             </svg>
             <div>
-              <p className="text-[12.5px] font-semibold" style={{ color: "#8a5a00" }}>
+              <p className="text-[12.5px] font-semibold" style={{ color: "var(--ds-warning)" }}>
                 {newWithoutAppraisal.length} employee{newWithoutAppraisal.length > 1 ? "s" : ""} added since cycle started without an appraisal
               </p>
-              <p className="mt-0.5 text-[11px]" style={{ color: "#8a5a00" }}>
+              <p className="mt-0.5 text-[11px]" style={{ color: "var(--ds-warning)" }}>
                 These employees are in Dynamics but have no appraisal record for {activeCycle?.name ? formatCycleLabel(activeCycle.name) : "the active cycle"}
               </p>
             </div>
@@ -102,7 +102,7 @@ export default async function AdminAppraisalsPage({
           <Link
             href="/admin/appraisals/create-missing"
             className="flex-shrink-0 rounded-[7px] px-4 py-1.5 text-[12px] font-semibold text-white"
-            style={{ background: "#8a5a00" }}
+            style={{ background: "var(--ds-warning)" }}
           >
             Create appraisals →
           </Link>

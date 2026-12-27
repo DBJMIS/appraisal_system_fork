@@ -44,7 +44,7 @@ export interface MidyearRowDraft {
   mgr_completion_date?: string | null;
 }
 
-const FOCUS_RING = "outline-none focus-visible:ring-2 focus-visible:ring-[#0d0e10]/30 focus-visible:ring-offset-1";
+const FOCUS_RING = "outline-none focus-visible:ring-2 focus-visible:ring-[var(--ds-accent)]/30 focus-visible:ring-offset-1";
 
 export const MIDYEAR_BUTTON = {
   primary: `inline-flex h-8 w-full items-center justify-center gap-2 rounded-[8px] bg-ds-accent px-4 text-[12px] font-semibold text-white transition-colors hover:bg-ds-accent-hover disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto ${FOCUS_RING}`,

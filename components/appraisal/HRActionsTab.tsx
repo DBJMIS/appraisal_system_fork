@@ -134,10 +134,10 @@ export function HRActionsTab({ appraisalId, status, isHR, isManager = false }: H
     <div className="flex flex-col gap-6">
       <NoticeDialog message={notice} onClose={() => setNotice(null)} />
       {saveSuccess && (
-        <div style={{ display: "flex", alignItems: "flex-start", gap: "12px", padding: "14px 16px", borderRadius: "8px", background: "#ecfdf5", border: "1px solid #bbf0d9" }}>
+        <div style={{ display: "flex", alignItems: "flex-start", gap: "12px", padding: "14px 16px", borderRadius: "8px", background: "var(--ds-success-subtle)", border: "1px solid var(--ds-success-border)" }}>
           <div>
-            <div style={{ fontWeight: 600, fontSize: "13px", color: "#2e7d4f" }}>Success</div>
-            <div style={{ fontSize: "13px", color: "#2e7d4f" }}>HR recommendations saved successfully.</div>
+            <div style={{ fontWeight: 600, fontSize: "13px", color: "var(--ds-success)" }}>Success</div>
+            <div style={{ fontSize: "13px", color: "var(--ds-success)" }}>HR recommendations saved successfully.</div>
           </div>
         </div>
       )}
@@ -145,21 +145,21 @@ export function HRActionsTab({ appraisalId, status, isHR, isManager = false }: H
         style={{
           background: "white",
           borderRadius: "8px",
-          border: "1px solid #e7e7e7",
+          border: "1px solid var(--ds-border)",
           boxShadow: "none",
           overflow: "hidden",
         }}
       >
-        <div style={{ padding: "20px 24px 16px", borderBottom: "1px solid #e7e7e7", display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px" }}>
+        <div style={{ padding: "20px 24px 16px", borderBottom: "1px solid var(--ds-border)", display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-            <div style={{ width: "32px", height: "32px", borderRadius: "9px", background: "#f3f3f3", display: "flex", alignItems: "center", justifyContent: "center", color: "#0d0e10" }}>
+            <div style={{ width: "32px", height: "32px", borderRadius: "9px", background: "var(--ds-surface)", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--ds-accent)" }}>
               <ClipboardCheck className="w-4 h-4" />
             </div>
             <div>
-              <div style={{ fontFamily: "var(--ds-font-sans)", fontSize: "15px", fontWeight: 600, color: "#0d0d0d", letterSpacing: "-0.01em" }}>
+              <div style={{ fontFamily: "var(--ds-font-sans)", fontSize: "15px", fontWeight: 600, color: "var(--ds-text-primary)", letterSpacing: "-0.01em" }}>
                 HR Recommendations
               </div>
-              <div style={{ fontSize: "12px", color: "#646f79", marginTop: "1px" }}>
+              <div style={{ fontSize: "12px", color: "var(--ds-text-secondary)", marginTop: "1px" }}>
                 For HR and supervisor use during Supervisor Review or HR Review.
               </div>
             </div>
@@ -174,11 +174,11 @@ export function HRActionsTab({ appraisalId, status, isHR, isManager = false }: H
               gap: "7px",
               padding: "9px 20px",
               borderRadius: "8px",
-              background: !saving && canViewAndEdit ? "#0d0e10" : "#e7e7e7",
+              background: !saving && canViewAndEdit ? "var(--ds-accent)" : "var(--ds-border)",
               border: "none",
               fontSize: "13px",
               fontWeight: 600,
-              color: !saving && canViewAndEdit ? "white" : "#646f79",
+              color: !saving && canViewAndEdit ? "white" : "var(--ds-text-secondary)",
               cursor: !saving && canViewAndEdit ? "pointer" : "not-allowed",
               boxShadow: !saving && canViewAndEdit ? "0 2px 8px rgba(13,148,136,0.35)" : "none",
               transition: "all 0.16s",
@@ -226,7 +226,7 @@ export function HRActionsTab({ appraisalId, status, isHR, isManager = false }: H
             value={otherNotes}
             onChange={(e) => setOtherNotes(e.target.value)}
             placeholder="Additional notes or recommendations..."
-            className="w-full border border-ds-border rounded-[8px] p-3 text-[13px] text-ds-text-primary resize-none min-h-[80px] focus:outline-none focus:border-ds-accent focus:ring-2 focus:ring-[#0d0e10]/10"
+            className="w-full border border-ds-border rounded-[8px] p-3 text-[13px] text-ds-text-primary resize-none min-h-[80px] focus:outline-none focus:border-ds-accent focus:ring-2 focus:ring-[var(--ds-accent)]/10"
             style={{ marginTop: "16px" }}
           />
         </div>

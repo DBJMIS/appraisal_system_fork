@@ -6,6 +6,8 @@ import { useSearchParams } from "next/navigation";
 import Image from "next/image";
 import { UAT_CREDENTIALS_PROVIDER_ID, isUatCredentialsLoginVisible } from "@/lib/uat-credentials-constants";
 import { safeCallbackUrl } from "@/lib/safe-callback-url";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
 const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION ?? "v0.3.0";
 const SHOW_UAT_LOGIN = isUatCredentialsLoginVisible();
@@ -96,10 +98,10 @@ export default function LoginPage() {
           )}
 
           {/* Microsoft SSO button (primary) */}
-          <button
+          <Button
             type="button"
             onClick={() => signIn("azure-ad", { callbackUrl })}
-            className="mt-5 flex h-10 w-full items-center justify-center gap-2.5 rounded-ds-button bg-ds-accent text-[14px] font-medium text-ds-on-primary transition-colors duration-100 hover:bg-ds-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ds-focus focus-visible:ring-offset-2"
+            className="mt-5 w-full gap-2.5"
           >
             <svg width="16" height="16" viewBox="0 0 21 21" fill="none" xmlns="http://www.w3.org/2000/svg" className="shrink-0" aria-hidden="true">
               <rect x="1" y="1" width="9" height="9" fill="#F25022" />
@@ -108,10 +110,10 @@ export default function LoginPage() {
               <rect x="11" y="11" width="9" height="9" fill="#FFB900" />
             </svg>
             <span>Sign in with Microsoft</span>
-          </button>
+          </Button>
 
           {SHOW_UAT_LOGIN && (
-            <section aria-labelledby="uat-heading" data-uat-section className="mt-5 rounded-ds-panel border border-ds-border bg-[#fafafa] px-4 pb-4 pt-3">
+            <section aria-labelledby="uat-heading" data-uat-section className="mt-5 rounded-ds-panel border border-ds-border bg-ds-canvas px-4 pb-4 pt-3">
               <div className="flex items-center justify-between gap-3">
                 <h2 id="uat-heading" className="m-0 text-[13px] font-medium text-ds-text-primary">Test account access</h2>
                 <span className="rounded-ds-badge border border-ds-border-strong bg-ds-background px-1.5 py-0.5 text-[11px] font-medium leading-4 text-ds-text-secondary">
@@ -127,14 +129,13 @@ export default function LoginPage() {
                   <label htmlFor="uat-email" className="mb-1 block text-[12px] font-medium text-ds-text-primary">
                     Email
                   </label>
-                  <input
+                  <Input
                     id="uat-email"
                     type="email"
                     autoComplete="username"
                     required
                     value={uatEmail}
                     onChange={(e) => setUatEmail(e.target.value)}
-                    className="block h-9 w-full rounded-ds-control border border-ds-border-control bg-ds-background px-2.5 text-[14px] text-ds-text-primary placeholder:text-ds-text-secondary transition-colors duration-100 hover:border-ds-text-secondary focus:border-ds-focus focus:outline-none focus:ring-1 focus:ring-ds-focus"
                     placeholder="Email address"
                   />
                 </div>
@@ -142,23 +143,18 @@ export default function LoginPage() {
                   <label htmlFor="uat-password" className="mb-1 block text-[12px] font-medium text-ds-text-primary">
                     Password
                   </label>
-                  <input
+                  <Input
                     id="uat-password"
                     type="password"
                     autoComplete="current-password"
                     required
                     value={uatPassword}
                     onChange={(e) => setUatPassword(e.target.value)}
-                    className="block h-9 w-full rounded-ds-control border border-ds-border-control bg-ds-background px-2.5 text-[14px] text-ds-text-primary placeholder:text-ds-text-muted transition-colors duration-100 hover:border-ds-text-secondary focus:border-ds-focus focus:outline-none focus:ring-1 focus:ring-ds-focus"
                   />
                 </div>
-                <button
-                  type="submit"
-                  disabled={uatLoading}
-                  className="!mt-3 flex h-9 w-full items-center justify-center rounded-ds-button border border-ds-border-strong bg-ds-background text-[13px] font-medium text-ds-text-primary transition-colors duration-100 hover:bg-ds-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ds-focus focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-                >
+                <Button type="submit" variant="outline" disabled={uatLoading} className="!mt-3 w-full">
                   {uatLoading ? "Signing in…" : "Sign in with test account"}
-                </button>
+                </Button>
               </form>
             </section>
           )}

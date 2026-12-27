@@ -49,7 +49,7 @@ export function VisibilityTab() {
         delay="0.32s"
       >
         {feedbackCycles.length === 0 ? (
-          <p style={{ padding: "20px 24px", color: "#646f79" }}>
+          <p style={{ padding: "20px 24px", color: "var(--ds-text-secondary)" }}>
             No 360 feedback cycles yet. Create an appraisal cycle to generate a linked 360 cycle.
           </p>
         ) : (
@@ -68,13 +68,13 @@ export function VisibilityTab() {
                   key={c.id}
                   style={{ transition: "background 0.13s" }}
                   onMouseEnter={(e) => {
-                    e.currentTarget.style.background = "#f3f3f3";
+                    e.currentTarget.style.background = "var(--ds-surface)";
                   }}
                   onMouseLeave={(e) => {
                     e.currentTarget.style.background = "transparent";
                   }}
                 >
-                  <td data-label="Cycle" style={{ ...tdStyle, fontWeight: 600, color: "#0d0d0d" }}>{c.cycle_name}</td>
+                  <td data-label="Cycle" style={{ ...tdStyle, fontWeight: 600, color: "var(--ds-text-primary)" }}>{c.cycle_name}</td>
                   <td data-label="Status" style={tdStyle}>
                     <span
                       style={{
@@ -83,9 +83,9 @@ export function VisibilityTab() {
                         borderRadius: "4px",
                         fontSize: "11.5px",
                         fontWeight: 600,
-                        background: c.status === "Active" ? "#ecfdf5" : "#f3f3f3",
-                        color: c.status === "Active" ? "#2e7d4f" : "#646f79",
-                        border: `1px solid ${c.status === "Active" ? "#bbf0d9" : "#e7e7e7"}`,
+                        background: c.status === "Active" ? "var(--ds-success-subtle)" : "var(--ds-surface)",
+                        color: c.status === "Active" ? "var(--ds-success)" : "var(--ds-text-secondary)",
+                        border: `1px solid ${c.status === "Active" ? "var(--ds-success-border)" : "var(--ds-border)"}`,
                       }}
                     >
                       {c.status}
@@ -137,10 +137,10 @@ export function VisibilityTab() {
           <div className="flex items-center justify-between border-b border-ds-border px-6 py-4">
             <div className="flex items-center gap-3">
               <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-ds-surface">
-                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="#0d0e10" strokeWidth="1.5">
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="var(--ds-accent)" strokeWidth="1.5">
                   <circle cx="8" cy="8" r="6" />
                   <path d="M6 6.5a2 2 0 1 1 2 2v1" />
-                  <circle cx="8" cy="12" r=".5" fill="#0d0e10" />
+                  <circle cx="8" cy="12" r=".5" fill="var(--ds-accent)" />
                 </svg>
               </div>
               <div>

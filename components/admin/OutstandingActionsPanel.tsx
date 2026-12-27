@@ -110,8 +110,8 @@ export function OutstandingActionsPanel() {
       title="Outstanding appraisal actions"
       subtitle="Overdue steps on open cycles, using the same rules as the reminders. Escalation candidates are listed for follow-up only; no escalation emails are sent."
       icon={<ClockIcon />}
-      iconBg="#f1f4f7"
-      iconColor="#3d5a78"
+      iconBg="var(--ds-info-subtle)"
+      iconColor="var(--ds-info)"
     >
       <div className="space-y-4 px-6 py-5" data-outstanding-actions>
         <div className="flex flex-wrap items-end justify-between gap-3">

@@ -83,24 +83,24 @@ export function CreateMissingClient({ people, cycleName }: { people: MissingAppr
 
       {result && (
         <div className="space-y-1 text-[13px]" data-create-missing-result>
-          <p style={{ color: "#2e7d4f" }}>
+          <p style={{ color: "var(--ds-success)" }}>
             Created {result.created}. Already had an appraisal: {result.alreadyExisted.length}.
           </p>
           {result.createdWithoutSupervisor.length > 0 && (
-            <p style={{ color: "#8a5a00" }}>
+            <p style={{ color: "var(--ds-warning)" }}>
               {result.createdWithoutSupervisor.length} appraisal(s) were created without a supervisor because HRMIS has
               none. Assign a supervisor from each appraisal before planning can be approved:{" "}
               {names(result.createdWithoutSupervisor)}
             </p>
           )}
           {result.notEligible.length > 0 && (
-            <p style={{ color: "#8a5a00" }}>Not eligible in HRMIS, not created: {names(result.notEligible)}</p>
+            <p style={{ color: "var(--ds-warning)" }}>Not eligible in HRMIS, not created: {names(result.notEligible)}</p>
           )}
-          {result.failed.length > 0 && <p style={{ color: "#b42318" }}>Failed, try again: {names(result.failed)}</p>}
+          {result.failed.length > 0 && <p style={{ color: "var(--ds-error)" }}>Failed, try again: {names(result.failed)}</p>}
         </div>
       )}
       {error && (
-        <p className="text-[13px]" style={{ color: "#b42318" }}>
+        <p className="text-[13px]" style={{ color: "var(--ds-error)" }}>
           {error}
         </p>
       )}

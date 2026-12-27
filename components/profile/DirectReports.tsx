@@ -226,9 +226,9 @@ export function DirectReports({ reports }: DirectReportsProps) {
         <div className="flex items-center gap-3">
           <div
             className="flex h-8 w-8 items-center justify-center rounded-[9px]"
-            style={{ backgroundColor: "#f1f4f7" }}
+            style={{ backgroundColor: "var(--ds-info-subtle)" }}
           >
-            <span style={{ color: "#3d5a78" }}>
+            <span style={{ color: "var(--ds-info)" }}>
               <UsersIcon />
             </span>
           </div>
@@ -247,7 +247,7 @@ export function DirectReports({ reports }: DirectReportsProps) {
         >
           <span
             className="h-1.5 w-1.5 rounded-full"
-            style={{ backgroundColor: "#3d5a78" }}
+            style={{ backgroundColor: "var(--ds-info)" }}
           />
           {reports.length}
         </span>

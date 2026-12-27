@@ -165,11 +165,11 @@ export function EmployeeSyncTab() {
             gap: "8px",
             padding: "10px 20px",
             borderRadius: "8px",
-            background: !syncing ? "#0d0e10" : "#e7e7e7",
+            background: !syncing ? "var(--ds-accent)" : "var(--ds-border)",
             border: "none",
             fontSize: "14px",
             fontWeight: 600,
-            color: !syncing ? "white" : "#646f79",
+            color: !syncing ? "white" : "var(--ds-text-secondary)",
             cursor: !syncing ? "pointer" : "not-allowed",
             boxShadow: !syncing ? "none" : "none",
             transition: "all 0.16s",
@@ -185,22 +185,22 @@ export function EmployeeSyncTab() {
               marginTop: "14px",
               padding: "10px 12px",
               borderRadius: "8px",
-              background: "#ecfdf5",
-              border: "1px solid #d0d4d8",
+              background: "var(--ds-success-subtle)",
+              border: "1px solid var(--ds-border-strong)",
               fontSize: "12px",
-              color: "#0d0d0d",
+              color: "var(--ds-text-primary)",
               display: "flex",
               gap: "14px",
               flexWrap: "wrap",
             }}
           >
-            <span style={{ color: "#0d0e10", fontWeight: 600 }}>
+            <span style={{ color: "var(--ds-accent)", fontWeight: 600 }}>
               {syncResult.status === "completed_with_warnings" ? "Sync complete with warnings" : "Sync complete"}
             </span>
             <span>{syncResult.employees_synced ?? 0} synced</span>
-            <span style={{ color: "#2e7d4f", fontWeight: 600 }}>+{syncResult.employees_added ?? 0} new</span>
-            <span style={{ color: "#b42318", fontWeight: 600 }}>-{syncResult.employees_deactivated ?? 0} deactivated</span>
-            <span style={{ color: "#8a5a00", fontWeight: 600 }}>
+            <span style={{ color: "var(--ds-success)", fontWeight: 600 }}>+{syncResult.employees_added ?? 0} new</span>
+            <span style={{ color: "var(--ds-error)", fontWeight: 600 }}>-{syncResult.employees_deactivated ?? 0} deactivated</span>
+            <span style={{ color: "var(--ds-warning)", fontWeight: 600 }}>
               {syncResult.new_without_appraisal ?? 0} without appraisal
             </span>
           </div>
@@ -209,7 +209,7 @@ export function EmployeeSyncTab() {
         {latestHeld > 0 && (
           <div
             data-held-deactivations
-            style={{ marginTop: "14px", padding: "10px 12px", borderRadius: "8px", background: "#fffbeb", border: "1px solid #f5d48a", fontSize: "12px", color: "#8a5a00" }}
+            style={{ marginTop: "14px", padding: "10px 12px", borderRadius: "8px", background: "var(--ds-warning-subtle)", border: "1px solid var(--ds-warning-border)", fontSize: "12px", color: "var(--ds-warning)" }}
           >
             The latest run held back {latestHeld} deactivation(s): more employees were missing from Dynamics than the safety
             limit allows. Check the list in Dynamics before confirming.{" "}
@@ -231,10 +231,10 @@ export function EmployeeSyncTab() {
               marginTop: "14px",
               padding: "10px 12px",
               borderRadius: "8px",
-              background: "#fef2f2",
-              border: "1px solid #fbd5d5",
+              background: "var(--ds-error-subtle)",
+              border: "1px solid var(--ds-error-border)",
               fontSize: "12px",
-              color: "#b42318",
+              color: "var(--ds-error)",
             }}
           >
             {syncResult.error}
@@ -242,17 +242,17 @@ export function EmployeeSyncTab() {
         )}
 
         <div style={{ marginTop: "18px" }}>
-          <p style={{ fontSize: "10px", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.07em", color: "#646f79", marginBottom: "8px" }}>
+          <p style={{ fontSize: "10px", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.07em", color: "var(--ds-text-secondary)", marginBottom: "8px" }}>
             Sync history
           </p>
           {loadingLog ? (
-            <p style={{ fontSize: "12px", color: "#646f79" }}>Loading sync history…</p>
+            <p style={{ fontSize: "12px", color: "var(--ds-text-secondary)" }}>Loading sync history…</p>
           ) : syncLog.length === 0 ? (
-            <p style={{ fontSize: "12px", color: "#646f79" }}>No sync runs recorded yet.</p>
+            <p style={{ fontSize: "12px", color: "var(--ds-text-secondary)" }}>No sync runs recorded yet.</p>
           ) : (
             <table data-stack-table style={{ width: "100%", borderCollapse: "collapse", fontSize: "12px" }}>
               <thead>
-                <tr style={{ textAlign: "left", borderBottom: "1px solid #f1f4f7", color: "#646f79", fontSize: "10px", textTransform: "uppercase", letterSpacing: "0.07em" }}>
+                <tr style={{ textAlign: "left", borderBottom: "1px solid var(--ds-info-subtle)", color: "var(--ds-text-secondary)", fontSize: "10px", textTransform: "uppercase", letterSpacing: "0.07em" }}>
                   <th style={{ padding: "8px 6px" }}>Time</th>
                   <th style={{ padding: "8px 6px" }}>By</th>
                   <th style={{ padding: "8px 6px" }}>Status</th>
@@ -269,8 +269,8 @@ export function EmployeeSyncTab() {
                   const hasDetails = parseSyncDetails(entry.details) !== null;
                   const open = (section: SyncDetailSection | null) => setDrawer({ id: entry.id, section });
                   return (
-                  <tr key={entry.id} style={{ borderBottom: "1px solid #f3f3f3" }}>
-                    <td data-label="Time" style={{ padding: "9px 6px", color: "#0d0d0d" }}>
+                  <tr key={entry.id} style={{ borderBottom: "1px solid var(--ds-surface)" }}>
+                    <td data-label="Time" style={{ padding: "9px 6px", color: "var(--ds-text-primary)" }}>
                       {new Date(entry.triggered_at).toLocaleString("en-JM", {
                         day: "numeric",
                         month: "short",
@@ -279,8 +279,8 @@ export function EmployeeSyncTab() {
                         minute: "2-digit",
                       })}
                     </td>
-                    <td data-label="By" style={{ padding: "9px 6px", color: "#646f79" }}>{entry.triggered_by === "cron" ? "Auto" : "Manual"}</td>
-                    <td data-label="Status" style={{ padding: "9px 6px", color: entry.status === "failed" || entry.status === "interrupted" ? "#b42318" : entry.status === "completed" ? "#0d0e10" : entry.status === "completed_with_warnings" ? "#8a5a00" : "#646f79", fontWeight: 600 }}>
+                    <td data-label="By" style={{ padding: "9px 6px", color: "var(--ds-text-secondary)" }}>{entry.triggered_by === "cron" ? "Auto" : "Manual"}</td>
+                    <td data-label="Status" style={{ padding: "9px 6px", color: entry.status === "failed" || entry.status === "interrupted" ? "var(--ds-error)" : entry.status === "completed" ? "var(--ds-accent)" : entry.status === "completed_with_warnings" ? "var(--ds-warning)" : "var(--ds-text-secondary)", fontWeight: 600 }}>
                       {STATUS_LABELS[entry.status] ?? entry.status}
                       {(entry.status === "failed" || entry.status === "interrupted") && entry.error_message && (
                         <span data-sync-error style={{ display: "block", fontWeight: 400, fontSize: "11px" }}>{entry.error_message}</span>
@@ -289,14 +289,14 @@ export function EmployeeSyncTab() {
                         <span key={line} data-sync-warning style={{ display: "block", fontWeight: 400, fontSize: "11px" }}>{line}</span>
                       ))}
                     </td>
-                    <td data-label="Synced" style={{ padding: "9px 6px", textAlign: "right", color: "#0d0d0d" }}>{entry.employees_synced ?? "—"}</td>
-                    <td data-label="Added" style={{ padding: "9px 6px", textAlign: "right", color: "#2e7d4f", fontWeight: 600 }}>
+                    <td data-label="Synced" style={{ padding: "9px 6px", textAlign: "right", color: "var(--ds-text-primary)" }}>{entry.employees_synced ?? "—"}</td>
+                    <td data-label="Added" style={{ padding: "9px 6px", textAlign: "right", color: "var(--ds-success)", fontWeight: 600 }}>
                       <CountCell value={entry.employees_added} clickable={hasDetails} label="added" onOpen={() => open("added")} />
                     </td>
-                    <td data-label="Deactivated" style={{ padding: "9px 6px", textAlign: "right", color: "#b42318", fontWeight: 600 }}>
+                    <td data-label="Deactivated" style={{ padding: "9px 6px", textAlign: "right", color: "var(--ds-error)", fontWeight: 600 }}>
                       <CountCell value={entry.employees_deactivated} clickable={hasDetails} label="deactivated" onOpen={() => open("deactivated")} />
                     </td>
-                    <td data-label="No appraisal" style={{ padding: "9px 6px", textAlign: "right", color: "#8a5a00", fontWeight: 600 }}>
+                    <td data-label="No appraisal" style={{ padding: "9px 6px", textAlign: "right", color: "var(--ds-warning)", fontWeight: 600 }}>
                       <CountCell
                         value={Array.isArray(entry.new_employee_ids) ? entry.new_employee_ids.length : null}
                         clickable={hasDetails}
@@ -304,10 +304,10 @@ export function EmployeeSyncTab() {
                         onOpen={() => open("no_appraisal")}
                       />
                     </td>
-                    <td data-label="Duration" style={{ padding: "9px 6px", textAlign: "right", color: "#646f79" }}>
+                    <td data-label="Duration" style={{ padding: "9px 6px", textAlign: "right", color: "var(--ds-text-secondary)" }}>
                       {entry.duration_ms ? `${(entry.duration_ms / 1000).toFixed(1)}s` : "—"}
                     </td>
-                    <td data-label="Details" style={{ padding: "9px 6px", textAlign: "right", color: "#646f79" }}>
+                    <td data-label="Details" style={{ padding: "9px 6px", textAlign: "right", color: "var(--ds-text-secondary)" }}>
                       {entry.status === "running" ? (
                         "—"
                       ) : (
@@ -315,7 +315,7 @@ export function EmployeeSyncTab() {
                           type="button"
                           data-view-details={entry.id}
                           onClick={() => open(null)}
-                          style={{ ...linkButtonStyle, color: hasDetails ? "#0d0e10" : "#646f79", fontWeight: 500, whiteSpace: "nowrap" }}
+                          style={{ ...linkButtonStyle, color: hasDetails ? "var(--ds-accent)" : "var(--ds-text-secondary)", fontWeight: 500, whiteSpace: "nowrap" }}
                         >
                           View details
                         </button>

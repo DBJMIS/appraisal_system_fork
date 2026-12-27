@@ -9,6 +9,6 @@ export function getFileIcon(mimeType: string | null) {
   if (m.includes("image"))
     return { bg: "#fdf4ff", border: "#e9d5ff", stroke: "#7c3aed", icon: "image" };
   if (m.includes("zip"))
-    return { bg: "#fffbeb", border: "#fcd34d", stroke: "#d97706", icon: "archive" };
+    return { bg: "var(--ds-warning-subtle)", border: "#fcd34d", stroke: "#d97706", icon: "archive" };
   return { bg: "#f8faff", border: "#dde5f5", stroke: "#4a5a82", icon: "file" };
 }

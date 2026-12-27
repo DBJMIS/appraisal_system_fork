@@ -13,11 +13,11 @@ import { avatarAccent } from "@/lib/avatar-accent";
 import { GRADE_BANDS } from "@/lib/summary-calc";
 import { formatCycleLabel } from "@/lib/midyear-config";
 
-const NAVY = "#0d0d0d";
-const TEAL = "#0d0e10";
-const SURFACE = "#f3f3f3";
-const BORDER = "#e7e7e7";
-const MUTED = "#646f79";
+const NAVY = "var(--ds-text-primary)";
+const TEAL = "var(--ds-accent)";
+const SURFACE = "var(--ds-surface)";
+const BORDER = "var(--ds-border)";
+const MUTED = "var(--ds-text-secondary)";
 
 type ParsedAiInsight = { title: string; body: string };
 
@@ -363,17 +363,17 @@ function divisionScorePill(score: number | null) {
     return (
       <span style={{ fontSize: 12, color: MUTED }}>—</span>
     );
-  let bg = "#fef2f2";
-  let border = "#fbd5d5";
-  let color = "#b42318";
+  let bg = "var(--ds-error-subtle)";
+  let border = "var(--ds-error-border)";
+  let color = "var(--ds-error)";
   if (score >= 70) {
-    bg = "#ecfdf5";
-    border = "#bbf0d9";
-    color = "#2e7d4f";
+    bg = "var(--ds-success-subtle)";
+    border = "var(--ds-success-border)";
+    color = "var(--ds-success)";
   } else if (score >= 50) {
-    bg = "#fffbeb";
-    border = "#fbe3a1";
-    color = "#8a5a00";
+    bg = "var(--ds-warning-subtle)";
+    border = "var(--ds-warning-border)";
+    color = "var(--ds-warning)";
   }
   return (
     <span
@@ -394,10 +394,10 @@ function divisionScorePill(score: number | null) {
 }
 
 function scoreBandColor(score: number): string {
-  if (score >= 80) return "#2e7d4f";
-  if (score >= 70) return "#0d0e10";
-  if (score >= 50) return "#8a5a00";
-  return "#b42318";
+  if (score >= 80) return "var(--ds-success)";
+  if (score >= 70) return "var(--ds-accent)";
+  if (score >= 50) return "var(--ds-warning)";
+  return "var(--ds-error)";
 }
 
 function RecentScoresCard({
@@ -408,7 +408,7 @@ function RecentScoresCard({
   return (
     <div
       style={{
-        background: "#fff",
+        background: "var(--ds-background)",
         border: `1px solid ${BORDER}`,
         borderRadius: 8,
         overflow: "hidden",
@@ -432,7 +432,7 @@ function RecentScoresCard({
           <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
             {rows.map((r) => {
               const pct = r.total_score != null ? Math.min(100, Math.max(0, r.total_score)) : 0;
-              const fill = r.total_score != null ? scoreBandColor(r.total_score) : "#e7e7e7";
+              const fill = r.total_score != null ? scoreBandColor(r.total_score) : "var(--ds-border)";
               return (
                 <li
                   key={r.appraisal_id}
@@ -459,7 +459,7 @@ function RecentScoresCard({
                     <div
                       style={{
                         height: 6,
-                        background: "#f3f3f3",
+                        background: "var(--ds-surface)",
                         borderRadius: 3,
                         overflow: "hidden",
                       }}
@@ -636,7 +636,7 @@ export function DashboardDbjClient({
   const myAppraisalBar = (
     <div
       style={{
-        background: "#fff",
+        background: "var(--ds-background)",
         border: `1px solid ${BORDER}`,
         borderRadius: 8,
         padding: "12px 20px",
@@ -711,7 +711,7 @@ export function DashboardDbjClient({
                 fontSize: 13,
                 fontWeight: 500,
                 background: view === "org" ? NAVY : "transparent",
-                color: view === "org" ? "#fff" : MUTED,
+                color: view === "org" ? "var(--ds-background)" : MUTED,
               }}
             >
               Organisation
@@ -728,7 +728,7 @@ export function DashboardDbjClient({
                 fontSize: 13,
                 fontWeight: 500,
                 background: view === "team" ? NAVY : "transparent",
-                color: view === "team" ? "#fff" : MUTED,
+                color: view === "team" ? "var(--ds-background)" : MUTED,
               }}
             >
               My team
@@ -790,7 +790,7 @@ export function DashboardDbjClient({
       {showOrg && isHR && !hrStats && (
         <div
           className="mb-6 rounded-ds-panel px-5 py-4"
-          style={{ background: "#fef2f2", border: "1px solid #fbd5d5", color: "#b42318", fontSize: 13 }}
+          style={{ background: "var(--ds-error-subtle)", border: "1px solid var(--ds-error-border)", color: "var(--ds-error)", fontSize: 13 }}
         >
           Unable to load organisation metrics. Refresh the page or try again later.
         </div>
@@ -800,7 +800,7 @@ export function DashboardDbjClient({
         <>
           <div
             style={{
-              background: "#fff",
+              background: "var(--ds-background)",
               border: `1px solid ${BORDER}`,
               borderRadius: 8,
               padding: "16px 20px",
@@ -836,7 +836,7 @@ export function DashboardDbjClient({
                       e.currentTarget.style.background = NAVY;
                       const c = e.currentTarget.querySelector(".pc");
                       const l = e.currentTarget.querySelector(".pl");
-                      if (c) (c as HTMLElement).style.color = "#fff";
+                      if (c) (c as HTMLElement).style.color = "var(--ds-background)";
                       if (l) (l as HTMLElement).style.color = "rgba(255,255,255,0.6)";
                     }}
                     onMouseLeave={(e) => {
@@ -900,7 +900,7 @@ export function DashboardDbjClient({
           <div className="mb-5 grid grid-cols-1 gap-5 md:grid-cols-2">
             <div
               style={{
-                background: "#fff",
+                background: "var(--ds-background)",
                 border: `1px solid ${BORDER}`,
                 borderRadius: 8,
                 padding: "18px 20px",
@@ -920,7 +920,7 @@ export function DashboardDbjClient({
               />
               <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginTop: 14 }}>
                 {hrStats.score_distribution.map((b) => (
-                  <div key={b.grade} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, color: "#0d0d0d" }}>
+                  <div key={b.grade} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, color: "var(--ds-text-primary)" }}>
                     <span style={{ width: 10, height: 10, borderRadius: 2, background: b.barColor }} />
                     {b.label} ({GRADE_BANDS[b.grade].range})
                   </div>
@@ -933,7 +933,7 @@ export function DashboardDbjClient({
 
             <div
               style={{
-                background: "#fff",
+                background: "var(--ds-background)",
                 border: `1px solid ${BORDER}`,
                 borderRadius: 8,
                 padding: "18px 20px",
@@ -952,15 +952,15 @@ export function DashboardDbjClient({
                     style={{
                       width: 28,
                       height: 28,
-                      background: "#fffbeb",
-                      border: "1px solid #fbe3a1",
+                      background: "var(--ds-warning-subtle)",
+                      border: "1px solid var(--ds-warning-border)",
                       borderRadius: 8,
                       display: "flex",
                       alignItems: "center",
                       justifyContent: "center",
                     }}
                   >
-                    <span style={{ fontSize: 14, color: "#8a5a00", lineHeight: 1 }} aria-hidden>
+                    <span style={{ fontSize: 14, color: "var(--ds-warning)", lineHeight: 1 }} aria-hidden>
                       ★
                     </span>
                   </div>
@@ -977,7 +977,7 @@ export function DashboardDbjClient({
                   onClick={generateAi}
                   style={{
                     background: NAVY,
-                    color: "#fff",
+                    color: "var(--ds-background)",
                     border: "none",
                     borderRadius: 8,
                     padding: "8px 16px",
@@ -996,7 +996,7 @@ export function DashboardDbjClient({
                   {aiLoading ? "Analysing…" : "Generate insights"}
                 </button>
               )}
-              {aiError && <p style={{ color: "#b42318", fontSize: 12, marginTop: 8 }}>{aiError}</p>}
+              {aiError && <p style={{ color: "var(--ds-error)", fontSize: 12, marginTop: 8 }}>{aiError}</p>}
               {aiLoading && (
                 <div style={{ marginTop: 12 }}>
                   {[0, 1, 2].map((i) => (
@@ -1005,7 +1005,7 @@ export function DashboardDbjClient({
                       className="hr-ai-insights-skeleton"
                       style={{
                         height: 60,
-                        background: "#f3f3f3",
+                        background: "var(--ds-surface)",
                         borderRadius: 8,
                         marginBottom: 8,
                       }}
@@ -1039,7 +1039,7 @@ export function DashboardDbjClient({
                             {ins.title}
                           </div>
                         ) : null}
-                        <div style={{ fontSize: 12, color: "#646f79", lineHeight: 1.6 }}>{ins.body}</div>
+                        <div style={{ fontSize: 12, color: "var(--ds-text-secondary)", lineHeight: 1.6 }}>{ins.body}</div>
                       </div>
                     );
                   })}
@@ -1064,7 +1064,7 @@ export function DashboardDbjClient({
                     <div
                       key={i}
                       style={{
-                        background: "#fff",
+                        background: "var(--ds-background)",
                         border: `1px solid ${BORDER}`,
                         borderRadius: 8,
                         padding: "10px 14px",
@@ -1080,7 +1080,7 @@ export function DashboardDbjClient({
                           height: 20,
                           minWidth: 20,
                           background: NAVY,
-                          color: "#fff",
+                          color: "var(--ds-background)",
                           borderRadius: "50%",
                           fontSize: 10,
                           fontWeight: 600,
@@ -1092,7 +1092,7 @@ export function DashboardDbjClient({
                       >
                         {i + 1}
                       </div>
-                      <div style={{ fontSize: 12, color: "#0d0d0d", lineHeight: 1.5 }}>{action}</div>
+                      <div style={{ fontSize: 12, color: "var(--ds-text-primary)", lineHeight: 1.5 }}>{action}</div>
                     </div>
                   ))}
                 </div>
@@ -1110,7 +1110,7 @@ export function DashboardDbjClient({
                       borderRadius: 8,
                       padding: "12px 16px",
                       fontSize: 12,
-                      color: "#646f79",
+                      color: "var(--ds-text-secondary)",
                       lineHeight: 1.6,
                     }}
                   >
@@ -1123,7 +1123,7 @@ export function DashboardDbjClient({
           <div className="mb-6 grid grid-cols-1 gap-5 md:grid-cols-2">
             <div
               style={{
-                background: "#fff",
+                background: "var(--ds-background)",
                 border: `1px solid ${BORDER}`,
                 borderRadius: 8,
                 overflow: "hidden",
@@ -1160,15 +1160,15 @@ export function DashboardDbjClient({
                   <tbody>
                     {hrStats.division_breakdown.map((row) => (
                       <tr key={row.rowKey}>
-                        <td data-label="Division" style={{ padding: "10px 16px", fontSize: 12, color: NAVY, borderTop: "1px solid #f3f3f3" }}>
+                        <td data-label="Division" style={{ padding: "10px 16px", fontSize: 12, color: NAVY, borderTop: "1px solid var(--ds-surface)" }}>
                           {row.division}
                         </td>
-                        <td data-label="Employees" style={{ padding: "10px 16px", fontSize: 12, borderTop: "1px solid #f3f3f3" }}>{row.employees}</td>
-                        <td data-label="Avg score" style={{ padding: "10px 16px", borderTop: "1px solid #f3f3f3" }}>
+                        <td data-label="Employees" style={{ padding: "10px 16px", fontSize: 12, borderTop: "1px solid var(--ds-surface)" }}>{row.employees}</td>
+                        <td data-label="Avg score" style={{ padding: "10px 16px", borderTop: "1px solid var(--ds-surface)" }}>
                           {divisionScorePill(row.avgScore)}
                         </td>
-                        <td data-label="Completed" style={{ padding: "10px 16px", fontSize: 12, borderTop: "1px solid #f3f3f3" }}>{row.completed}</td>
-                        <td data-label="In progress" style={{ padding: "10px 16px", fontSize: 12, borderTop: "1px solid #f3f3f3" }}>
+                        <td data-label="Completed" style={{ padding: "10px 16px", fontSize: 12, borderTop: "1px solid var(--ds-surface)" }}>{row.completed}</td>
+                        <td data-label="In progress" style={{ padding: "10px 16px", fontSize: 12, borderTop: "1px solid var(--ds-surface)" }}>
                           {row.inProgress}
                         </td>
                       </tr>
@@ -1180,7 +1180,7 @@ export function DashboardDbjClient({
 
             <div
               style={{
-                background: "#fff",
+                background: "var(--ds-background)",
                 border: `1px solid ${BORDER}`,
                 borderRadius: 8,
                 overflow: "hidden",
@@ -1200,7 +1200,7 @@ export function DashboardDbjClient({
                       alignItems: "center",
                       gap: 12,
                       padding: "12px 16px",
-                      borderBottom: idx === hrStats.recent_activity.length - 1 ? "none" : "1px solid #f3f3f3",
+                      borderBottom: idx === hrStats.recent_activity.length - 1 ? "none" : "1px solid var(--ds-surface)",
                     }}
                   >
                     <div

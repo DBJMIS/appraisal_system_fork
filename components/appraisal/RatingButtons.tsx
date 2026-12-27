@@ -13,11 +13,11 @@ interface RatingButtonsProps {
 }
 
 const BAND = (n: number) => {
-  if (n <= 2) return { bg: "#fef2f2", border: "#fbd5d5", text: "#b42318", glow: "rgba(252,165,165,.3)" };
-  if (n <= 4) return { bg: "#fffbeb", border: "#fbe3a1", text: "#8a5a00", glow: "rgba(253,186,116,.3)" };
-  if (n <= 6) return { bg: "#fffbeb", border: "#fbe3a1", text: "#8a5a00", glow: "rgba(252,211,77,.3)" };
-  if (n <= 8) return { bg: "#ecfdf5", border: "#bbf0d9", text: "#2e7d4f", glow: "rgba(134,239,172,.25)" };
-  return { bg: "#ecfdf5", border: "#bbf0d9", text: "#2e7d4f", glow: "rgba(110,231,183,.25)" };
+  if (n <= 2) return { bg: "var(--ds-error-subtle)", border: "var(--ds-error-border)", text: "var(--ds-error)", glow: "rgba(252,165,165,.3)" };
+  if (n <= 4) return { bg: "var(--ds-warning-subtle)", border: "var(--ds-warning-border)", text: "var(--ds-warning)", glow: "rgba(253,186,116,.3)" };
+  if (n <= 6) return { bg: "var(--ds-warning-subtle)", border: "var(--ds-warning-border)", text: "var(--ds-warning)", glow: "rgba(252,211,77,.3)" };
+  if (n <= 8) return { bg: "var(--ds-success-subtle)", border: "var(--ds-success-border)", text: "var(--ds-success)", glow: "rgba(134,239,172,.25)" };
+  return { bg: "var(--ds-success-subtle)", border: "var(--ds-success-border)", text: "var(--ds-success)", glow: "rgba(110,231,183,.25)" };
 };
 
 export { RATING_LABELS };

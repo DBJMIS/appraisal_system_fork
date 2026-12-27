@@ -89,7 +89,7 @@ export function CompletionBar({
               className="h-full rounded-full transition-all duration-500"
               style={{
                 width: `${pct}%`,
-                background: pct === 100 ? "#0d0e10" : "#8a5a00",
+                background: pct === 100 ? "var(--ds-accent)" : "var(--ds-warning)",
               }}
             />
           </div>
@@ -154,7 +154,7 @@ export function CompletionBar({
                       className="h-full rounded-full"
                       style={{
                         width: `${section.total > 0 ? (section.completed / section.total) * 100 : 0}%`,
-                        background: isDone ? "#0d0e10" : "#8a5a00",
+                        background: isDone ? "var(--ds-accent)" : "var(--ds-warning)",
                       }}
                     />
                   </div>
@@ -184,7 +184,7 @@ export function CompletionBar({
                     height="13"
                     viewBox="0 0 24 24"
                     fill="none"
-                    stroke="#b42318"
+                    stroke="var(--ds-error)"
                     strokeWidth="2"
                     className="flex-shrink-0"
                   >
@@ -207,7 +207,7 @@ export function CompletionBar({
                       height="11"
                       viewBox="0 0 24 24"
                       fill="none"
-                      stroke="#b42318"
+                      stroke="var(--ds-error)"
                       strokeWidth="2.5"
                     >
                       <polyline points="9 18 15 12 9 6" />

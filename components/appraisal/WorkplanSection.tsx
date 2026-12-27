@@ -123,11 +123,11 @@ function getSupervisorTotalPoints(items: WorkplanItemRow[]): { total: number; as
 }
 
 const gradeColors: Record<string, { bg: string; text: string }> = {
-  A: { bg: "#ecfdf5", text: "#2e7d4f" },
-  B: { bg: "#f3f3f3", text: "#3d5a78" },
-  C: { bg: "#fffbeb", text: "#8a5a00" },
-  D: { bg: "#f1f4f7", text: "#3d5a78" },
-  E: { bg: "#fef2f2", text: "#b42318" },
+  A: { bg: "var(--ds-success-subtle)", text: "var(--ds-success)" },
+  B: { bg: "var(--ds-surface)", text: "var(--ds-info)" },
+  C: { bg: "var(--ds-warning-subtle)", text: "var(--ds-warning)" },
+  D: { bg: "var(--ds-info-subtle)", text: "var(--ds-info)" },
+  E: { bg: "var(--ds-error-subtle)", text: "var(--ds-error)" },
 };
 
 function nextNewId() {
@@ -241,11 +241,11 @@ function formatDeadline(iso: string | null | undefined): string {
 }
 
 function getResultPillStyle(percent: number | null | undefined): { bg: string; text: string; border: string } {
-  if (percent == null) return { bg: "transparent", text: "#646f79", border: "1px dashed #d0d4d8" };
-  if (percent >= 95) return { bg: "#ecfdf5", text: "#2e7d4f", border: "1px solid #bbf0d9" };
-  if (percent >= 80) return { bg: "#f3f3f3", text: "#3d5a78", border: "1px solid #d0d4d8" };
-  if (percent >= 60) return { bg: "#fffbeb", text: "#8a5a00", border: "1px solid #fbe3a1" };
-  return { bg: "#fef2f2", text: "#b42318", border: "1px solid #fbd5d5" };
+  if (percent == null) return { bg: "transparent", text: "var(--ds-text-secondary)", border: "1px dashed var(--ds-border-strong)" };
+  if (percent >= 95) return { bg: "var(--ds-success-subtle)", text: "var(--ds-success)", border: "1px solid var(--ds-success-border)" };
+  if (percent >= 80) return { bg: "var(--ds-surface)", text: "var(--ds-info)", border: "1px solid var(--ds-border-strong)" };
+  if (percent >= 60) return { bg: "var(--ds-warning-subtle)", text: "var(--ds-warning)", border: "1px solid var(--ds-warning-border)" };
+  return { bg: "var(--ds-error-subtle)", text: "var(--ds-error)", border: "1px solid var(--ds-error-border)" };
 }
 
 function VarianceBadge({ emp, mgr, type }: { emp: number | string; mgr: number | string; type: string }) {
@@ -371,9 +371,9 @@ const inputStyle: React.CSSProperties = {
   margin: 0,
   padding: "7px 10px",
   borderRadius: "6px",
-  border: "1px solid #8b949e",
+  border: "1px solid var(--ds-text-muted)",
   fontSize: "13px",
-  color: "#0d0d0d",
+  color: "var(--ds-text-primary)",
   background: "white",
   outline: "none",
   transition: "border-color 0.15s, box-shadow 0.15s",
@@ -388,9 +388,9 @@ const thStyle: React.CSSProperties = {
   textAlign: "left",
   fontSize: "13px",
   fontWeight: 500,
-  color: "#646f79",
-  background: "#f3f3f3",
-  borderBottom: "1px solid #e7e7e7",
+  color: "var(--ds-text-secondary)",
+  background: "var(--ds-surface)",
+  borderBottom: "1px solid var(--ds-border)",
   whiteSpace: "normal",
   verticalAlign: "bottom",
 };
@@ -401,11 +401,11 @@ const tdStyle: React.CSSProperties = {
   padding: "10px 12px",
   fontSize: "13px",
   verticalAlign: "top",
-  borderBottom: "1px solid #e7e7e7",
+  borderBottom: "1px solid var(--ds-border)",
 };
 
 const RequiredMark = () => (
-  <span title="Required" aria-label="required" data-required-mark style={{ color: "#b42318", marginLeft: "3px" }}>*</span>
+  <span title="Required" aria-label="required" data-required-mark style={{ color: "var(--ds-error)", marginLeft: "3px" }}>*</span>
 );
 
 /** Row hint for the planning structure the completion check requires (same rule, via missingWorkplanItemFields). */
@@ -415,9 +415,9 @@ function IncompleteRowHint({ row }: { row: WorkplanItemRow }) {
   return (
     <div
       data-workplan-row-incomplete
-      style={{ display: "flex", alignItems: "center", gap: "4px", marginTop: "4px", fontSize: "11px", color: "#8a5a00" }}
+      style={{ display: "flex", alignItems: "center", gap: "4px", marginTop: "4px", fontSize: "11px", color: "var(--ds-warning)" }}
     >
-      <span style={{ color: "#8a5a00", display: "inline-flex", transform: "scale(0.75)" }}><AlertIcon /></span>
+      <span style={{ color: "var(--ds-warning)", display: "inline-flex", transform: "scale(0.75)" }}><AlertIcon /></span>
       Incomplete: {missing.join(", ")} required
     </div>
   );
@@ -1148,8 +1148,8 @@ export function WorkplanSection({
             style={{
               display: "inline-flex", alignItems: "center", gap: "7px",
               padding: "9px 18px", borderRadius: "8px",
-              background: "#fef2f2", border: "1px solid #fbd5d5",
-              fontSize: "13px", fontWeight: 600, color: "#b42318", cursor: "pointer",
+              background: "var(--ds-error-subtle)", border: "1px solid var(--ds-error-border)",
+              fontSize: "13px", fontWeight: 600, color: "var(--ds-error)", cursor: "pointer",
             }}
           >
             Raise Dispute
@@ -1159,40 +1159,40 @@ export function WorkplanSection({
 
       {/* Alerts */}
       {error && (
-        <div style={{ display: "flex", alignItems: "flex-start", gap: "12px", padding: "14px 16px", borderRadius: "8px", background: "#fef2f2", border: "1px solid #fbd5d5", marginBottom: "16px" }}>
-          <span style={{ color: "#b42318", marginTop: "2px" }}><AlertIcon /></span>
+        <div style={{ display: "flex", alignItems: "flex-start", gap: "12px", padding: "14px 16px", borderRadius: "8px", background: "var(--ds-error-subtle)", border: "1px solid var(--ds-error-border)", marginBottom: "16px" }}>
+          <span style={{ color: "var(--ds-error)", marginTop: "2px" }}><AlertIcon /></span>
           <div>
-            <div style={{ fontWeight: 600, fontSize: "13px", color: "#b42318" }}>Error</div>
-            <div style={{ fontSize: "13px", color: "#b42318" }}>{error}</div>
+            <div style={{ fontWeight: 600, fontSize: "13px", color: "var(--ds-error)" }}>Error</div>
+            <div style={{ fontSize: "13px", color: "var(--ds-error)" }}>{error}</div>
           </div>
         </div>
       )}
 
       {saveSuccess && !canSaveAssessment && (
-        <div style={{ display: "flex", alignItems: "flex-start", gap: "12px", padding: "14px 16px", borderRadius: "8px", background: "#ecfdf5", border: "1px solid #bbf0d9", marginBottom: "16px" }}>
+        <div style={{ display: "flex", alignItems: "flex-start", gap: "12px", padding: "14px 16px", borderRadius: "8px", background: "var(--ds-success-subtle)", border: "1px solid var(--ds-success-border)", marginBottom: "16px" }}>
           <div>
-            <div style={{ fontWeight: 600, fontSize: "13px", color: "#2e7d4f" }}>Success</div>
-            <div style={{ fontSize: "13px", color: "#2e7d4f" }}>Changes saved successfully.</div>
+            <div style={{ fontWeight: 600, fontSize: "13px", color: "var(--ds-success)" }}>Success</div>
+            <div style={{ fontSize: "13px", color: "var(--ds-success)" }}>Changes saved successfully.</div>
           </div>
         </div>
       )}
 
       {!weightValid && items.length > 0 && canEditPlanningFields && (
-        <div style={{ display: "flex", alignItems: "flex-start", gap: "12px", padding: "14px 16px", borderRadius: "8px", background: totalWeight > 100 ? "#fef2f2" : "#fffbeb", border: `1px solid ${totalWeight > 100 ? "#fbd5d5" : "#fbe3a1"}`, marginBottom: "16px" }}>
-          <span style={{ color: totalWeight > 100 ? "#b42318" : "#8a5a00", marginTop: "2px" }}><AlertIcon /></span>
+        <div style={{ display: "flex", alignItems: "flex-start", gap: "12px", padding: "14px 16px", borderRadius: "8px", background: totalWeight > 100 ? "var(--ds-error-subtle)" : "var(--ds-warning-subtle)", border: `1px solid ${totalWeight > 100 ? "var(--ds-error-border)" : "var(--ds-warning-border)"}`, marginBottom: "16px" }}>
+          <span style={{ color: totalWeight > 100 ? "var(--ds-error)" : "var(--ds-warning)", marginTop: "2px" }}><AlertIcon /></span>
           <div>
-            <div style={{ fontWeight: 600, fontSize: "13px", color: totalWeight > 100 ? "#b42318" : "#8a5a00" }}>Weight validation</div>
-            <div style={{ fontSize: "13px", color: totalWeight > 100 ? "#b42318" : "#8a5a00" }}>Total objective weight must equal 100%. Current total: {totalWeight.toFixed(1)}%</div>
+            <div style={{ fontWeight: 600, fontSize: "13px", color: totalWeight > 100 ? "var(--ds-error)" : "var(--ds-warning)" }}>Weight validation</div>
+            <div style={{ fontSize: "13px", color: totalWeight > 100 ? "var(--ds-error)" : "var(--ds-warning)" }}>Total objective weight must equal 100%. Current total: {totalWeight.toFixed(1)}%</div>
           </div>
         </div>
       )}
 
       {hasEmptyTask && canEditPlanningFields && (
-        <div style={{ display: "flex", alignItems: "flex-start", gap: "12px", padding: "14px 16px", borderRadius: "8px", background: "#fffbeb", border: "1px solid #fbe3a1", marginBottom: "16px" }}>
-          <span style={{ color: "#8a5a00", marginTop: "2px" }}><AlertIcon /></span>
+        <div style={{ display: "flex", alignItems: "flex-start", gap: "12px", padding: "14px 16px", borderRadius: "8px", background: "var(--ds-warning-subtle)", border: "1px solid var(--ds-warning-border)", marginBottom: "16px" }}>
+          <span style={{ color: "var(--ds-warning)", marginTop: "2px" }}><AlertIcon /></span>
           <div>
-            <div style={{ fontWeight: 600, fontSize: "13px", color: "#8a5a00" }}>Required field</div>
-            <div style={{ fontSize: "13px", color: "#8a5a00" }}>Major Tasks cannot be empty. Fill in the Major Tasks column for every row before saving.</div>
+            <div style={{ fontWeight: 600, fontSize: "13px", color: "var(--ds-warning)" }}>Required field</div>
+            <div style={{ fontSize: "13px", color: "var(--ds-warning)" }}>Major Tasks cannot be empty. Fill in the Major Tasks column for every row before saving.</div>
           </div>
         </div>
       )}
@@ -1206,13 +1206,13 @@ export function WorkplanSection({
         }}
       >
         {/* Card header */}
-        <div style={{ padding: "20px 24px 16px", borderBottom: "1px solid #e7e7e7", display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px", flexWrap: "wrap" }}>
+        <div style={{ padding: "20px 24px 16px", borderBottom: "1px solid var(--ds-border)", display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px", flexWrap: "wrap" }}>
           <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
             <div>
-              <div style={{ fontFamily: "var(--ds-font-sans)", fontSize: "15px", fontWeight: 600, color: "#0d0d0d", letterSpacing: "-0.01em" }}>
+              <div style={{ fontFamily: "var(--ds-font-sans)", fontSize: "15px", fontWeight: 600, color: "var(--ds-text-primary)", letterSpacing: "-0.01em" }}>
                 {status === "MANAGER_REVIEW" ? "Verify results" : isPlanningPhase || status === "IN_PROGRESS" ? "Workplan objectives" : "Performance assessment"}
               </div>
-              <div style={{ fontSize: "12px", color: "#646f79", marginTop: "1px" }}>
+              <div style={{ fontSize: "12px", color: "var(--ds-text-secondary)", marginTop: "1px" }}>
                 {isPlanningPhase
                   ? (canEditPlanningFields ? "Define objectives, tasks, and expected outputs. Total weight must equal 100%." : "Objectives for this appraisal period")
                   : status === "IN_PROGRESS"
@@ -1263,7 +1263,7 @@ export function WorkplanSection({
 
         {workplan && workplan.status !== "draft" && (
           <div className="flex items-center gap-2 px-5 py-3 bg-ds-warning-subtle border-b border-ds-warning-border">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#8a5a00" strokeWidth="2">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--ds-warning)" strokeWidth="2">
               <rect x="3" y="11" width="18" height="11" rx="2" />
               <path d="M7 11V7a5 5 0 0110 0v4" />
             </svg>
@@ -1398,7 +1398,7 @@ export function WorkplanSection({
         {items.length === 0 && workplan?.status === "draft" && canEditPlanningFields ? (
           <div className="border-2 border-dashed border-ds-border rounded-ds-panel p-12 flex flex-col items-center text-center">
             <div className="w-12 h-12 rounded-ds-panel bg-ds-surface border border-ds-border flex items-center justify-center mb-4">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#646f79" strokeWidth="1.5">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--ds-text-secondary)" strokeWidth="1.5">
                 <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
                 <polyline points="14 2 14 8 20 8" />
                 <line x1="12" y1="18" x2="12" y2="12" />
@@ -1418,7 +1418,7 @@ export function WorkplanSection({
                 className="border border-ds-border-strong rounded-ds-panel p-4 bg-ds-surface text-left hover:bg-ds-success-subtle transition-colors group"
               >
                 <div className="w-8 h-8 rounded-[9px] bg-white border border-ds-success-border flex items-center justify-center mb-3">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#0d0e10" strokeWidth="2">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--ds-accent)" strokeWidth="2">
                     <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4" />
                     <polyline points="17 8 12 3 7 8" />
                     <line x1="12" y1="3" x2="12" y2="15" />
@@ -1438,7 +1438,7 @@ export function WorkplanSection({
                 className="border border-ds-border rounded-ds-panel p-4 bg-ds-surface text-left hover:border-ds-text-primary transition-colors group"
               >
                 <div className="w-8 h-8 rounded-[9px] bg-white border border-ds-border flex items-center justify-center mb-3">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#646f79" strokeWidth="2">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--ds-text-secondary)" strokeWidth="2">
                     <line x1="12" y1="5" x2="12" y2="19" />
                     <line x1="5" y1="12" x2="19" y2="12" />
                   </svg>
@@ -1455,7 +1455,7 @@ export function WorkplanSection({
           </div>
         ) : items.length === 0 ? (
           <div style={{ padding: "32px 24px", textAlign: "center" }}>
-            <p style={{ color: "#646f79", fontSize: "13px" }}>
+            <p style={{ color: "var(--ds-text-secondary)", fontSize: "13px" }}>
               No objectives defined yet.{" "}
               {canEditPlanningFields && "Click \"Add objective\" to add your first objective."}
             </p>
@@ -1532,7 +1532,7 @@ export function WorkplanSection({
                       </td>
                     </tr>
                     {group.rows.map((row) => (
-                  <tr key={row.id} data-workplan-row={row.id} style={{ transition: "background 0.13s" }} onMouseEnter={(e) => { e.currentTarget.style.background = "#f3f3f3"; }} onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}>
+                  <tr key={row.id} data-workplan-row={row.id} style={{ transition: "background 0.13s" }} onMouseEnter={(e) => { e.currentTarget.style.background = "var(--ds-surface)"; }} onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}>
                     {status === "MANAGER_REVIEW" ? (
                       <td style={tdStyle} data-label="Objective and task">
                         <p className="m-0 whitespace-pre-wrap break-words text-[13px] font-medium leading-[1.4] text-ds-text-primary">{row.major_task || "—"}</p>
@@ -1573,21 +1573,21 @@ export function WorkplanSection({
                           />
                         </>
                       ) : (
-                        <span style={{ fontSize: "13px", color: "#0d0d0d", whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{row.major_task || "—"}</span>
+                        <span style={{ fontSize: "13px", color: "var(--ds-text-primary)", whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{row.major_task || "—"}</span>
                       )}
                     </td>
                     <td style={tdStyle} data-label="Key output">
                       {canEditPlanningFields ? (
                         <GrowingTextarea value={row.key_output} onChange={(value) => updateRow(row.id, "key_output", value)} placeholder="Required" ariaLabel="Key output (required)" required />
                       ) : (
-                        <span style={{ fontSize: "13px", color: "#0d0d0d", whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{row.key_output || "—"}</span>
+                        <span style={{ fontSize: "13px", color: "var(--ds-text-primary)", whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{row.key_output || "—"}</span>
                       )}
                     </td>
                     <td style={tdStyle} data-label="Performance standard">
                       {canEditPlanningFields ? (
                         <GrowingTextarea value={row.performance_standard} onChange={(value) => updateRow(row.id, "performance_standard", value)} placeholder="Required" ariaLabel="Performance standard (required)" required />
                       ) : (
-                        <span style={{ fontSize: "13px", color: "#0d0d0d", whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{row.performance_standard || "—"}</span>
+                        <span style={{ fontSize: "13px", color: "var(--ds-text-primary)", whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{row.performance_standard || "—"}</span>
                       )}
                     </td>
                     </>
@@ -1770,7 +1770,7 @@ export function WorkplanSection({
                             </span>
                           </>
                         ) : (
-                          <span style={{ fontSize: "12px", color: "#646f79", fontWeight: 500 }}>
+                          <span style={{ fontSize: "12px", color: "var(--ds-text-secondary)", fontWeight: 500 }}>
                             {(row.metric_type ?? "PERCENT") === "NUMBER" && row.metric_target != null
                               ? `Target: ${row.metric_target}`
                               : (row.metric_type ?? "PERCENT") === "DATE" && row.metric_deadline
@@ -1784,7 +1784,7 @@ export function WorkplanSection({
                     )}
                     <td style={{ ...tdStyle, textAlign: "center", paddingRight: "16px" }} data-label="Weight">
                       {canEditPlanningFields ? (
-                        <input type="number" min={0} max={100} aria-label="Weight" style={{ ...inputStyle, width: "64px", minWidth: 0, textAlign: "right" }} value={row.weight === 0 ? "" : row.weight} onChange={(e) => updateRow(row.id, "weight", e.target.value === "" ? 0 : Number(e.target.value))} onFocus={(e) => { e.target.style.borderColor = "#0d0e10"; e.target.style.boxShadow = "0 0 0 1px var(--ds-focus)"; }} onBlur={(e) => { e.target.style.borderColor = "var(--ds-border-control)"; e.target.style.boxShadow = "none"; }} />
+                        <input type="number" min={0} max={100} aria-label="Weight" style={{ ...inputStyle, width: "64px", minWidth: 0, textAlign: "right" }} value={row.weight === 0 ? "" : row.weight} onChange={(e) => updateRow(row.id, "weight", e.target.value === "" ? 0 : Number(e.target.value))} onFocus={(e) => { e.target.style.borderColor = "var(--ds-accent)"; e.target.style.boxShadow = "0 0 0 1px var(--ds-focus)"; }} onBlur={(e) => { e.target.style.borderColor = "var(--ds-border-control)"; e.target.style.boxShadow = "none"; }} />
                       ) : (
                         <span className="text-[13px] tabular-nums text-ds-text-primary">{row.weight}%</span>
                       )}
@@ -1883,11 +1883,11 @@ export function WorkplanSection({
                                   style={{ ...inputStyle, width: "52px", textAlign: "center" }}
                                   value={row.metric_actual_raw}
                                   onValueChange={(v) => updateRow(row.id, "metric_actual_raw", v)}
-                                  onFocus={(e) => { e.target.style.borderColor = "#0d0e10"; e.target.style.boxShadow = "0 0 0 1px var(--ds-focus)"; }}
-                                  onBlur={(e) => { e.target.style.borderColor = "#8b949e"; e.target.style.boxShadow = "none"; }}
+                                  onFocus={(e) => { e.target.style.borderColor = "var(--ds-accent)"; e.target.style.boxShadow = "0 0 0 1px var(--ds-focus)"; }}
+                                  onBlur={(e) => { e.target.style.borderColor = "var(--ds-text-muted)"; e.target.style.boxShadow = "none"; }}
                                 />
-                                <span style={{ fontSize: "13px", fontWeight: 600, color: "#0d0d0d" }}>/</span>
-                                <span style={{ fontSize: "13px", fontWeight: 600, color: "#646f79" }}>{row.metric_target ?? "—"}</span>
+                                <span style={{ fontSize: "13px", fontWeight: 600, color: "var(--ds-text-primary)" }}>/</span>
+                                <span style={{ fontSize: "13px", fontWeight: 600, color: "var(--ds-text-secondary)" }}>{row.metric_target ?? "—"}</span>
                               </div>
                             </div>
                           ) : (row.metric_type ?? "PERCENT") === "DATE" ? (
@@ -1898,8 +1898,8 @@ export function WorkplanSection({
                                   ...inputStyle,
                                   width: "100%",
                                   minWidth: "100px",
-                                  borderColor: row.metric_completion_date ? (getDateVariance(row)?.isLate ? "#8a5a00" : "#2e7d4f") : "#e7e7e7",
-                                  background: row.metric_completion_date ? (getDateVariance(row)?.isLate ? "#fffbeb" : "#ecfdf5") : "white",
+                                  borderColor: row.metric_completion_date ? (getDateVariance(row)?.isLate ? "var(--ds-warning)" : "var(--ds-success)") : "var(--ds-border)",
+                                  background: row.metric_completion_date ? (getDateVariance(row)?.isLate ? "var(--ds-warning-subtle)" : "var(--ds-success-subtle)") : "white",
                                 }}
                                 value={row.metric_completion_date ?? ""}
                                 onChange={(e) => updateRow(row.id, "metric_completion_date", e.target.value || null)}
@@ -1907,7 +1907,7 @@ export function WorkplanSection({
                                 onBlur={(e) => { e.target.style.boxShadow = "none"; }}
                               />
                               {getDateVariance(row) && (
-                                <span style={{ fontSize: "11px", fontWeight: 600, color: getDateVariance(row)?.isLate ? "#8a5a00" : "#2e7d4f" }}>
+                                <span style={{ fontSize: "11px", fontWeight: 600, color: getDateVariance(row)?.isLate ? "var(--ds-warning)" : "var(--ds-success)" }}>
                                   {getDateVariance(row)?.isLate ? "⚠️ " : "✅ "}{getDateVariance(row)?.label}
                                 </span>
                               )}
@@ -1922,8 +1922,8 @@ export function WorkplanSection({
                               style={{ ...inputStyle, width: "70px" }}
                               value={row.actual_result ?? row.metric_actual_raw}
                               onValueChange={(v) => updateRow(row.id, "actual_result", v)}
-                              onFocus={(e) => { e.target.style.borderColor = "#0d0e10"; e.target.style.boxShadow = "0 0 0 1px var(--ds-focus)"; }}
-                              onBlur={(e) => { e.target.style.borderColor = "#8b949e"; e.target.style.boxShadow = "none"; }}
+                              onFocus={(e) => { e.target.style.borderColor = "var(--ds-accent)"; e.target.style.boxShadow = "0 0 0 1px var(--ds-focus)"; }}
+                              onBlur={(e) => { e.target.style.borderColor = "var(--ds-text-muted)"; e.target.style.boxShadow = "none"; }}
                             />
                           )
                         ) : (
@@ -2007,7 +2007,7 @@ export function WorkplanSection({
                             </div>
                           );
                         })() : (
-                          <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", padding: "3px 10px", borderRadius: "6px", background: "#f3f3f3", border: "1px solid #d0d4d8", color: "#3d5a78", fontSize: "12px", fontWeight: 600 }}>
+                          <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", padding: "3px 10px", borderRadius: "6px", background: "var(--ds-surface)", border: "1px solid var(--ds-border-strong)", color: "var(--ds-info)", fontSize: "12px", fontWeight: 600 }}>
                             {formatScore(calculatePoints(row.weight, row.actual_result))}
                           </span>
                         )}
@@ -2045,12 +2045,12 @@ export function WorkplanSection({
                 ))}
               </tbody>
               <tfoot>
-                <tr style={{ background: "#f3f3f3" }}>
+                <tr style={{ background: "var(--ds-surface)" }}>
                   <td colSpan={status === "MANAGER_REVIEW" ? 1 : !showTargetColumn ? 3 : 4} style={{ ...tdStyle, textAlign: "right", border: "none" }}>
                     <span className="text-[13px] font-medium text-ds-text-secondary">Total</span>
                   </td>
                   <td style={{ ...tdStyle, border: "none", textAlign: "right" }}>
-                    <span style={{ fontFamily: "var(--ds-font-sans)", fontSize: "15px", fontWeight: 600, color: totalWeight === 100 ? "#2e7d4f" : "#b42318" }}>{totalWeight.toFixed(1)}%</span>
+                    <span style={{ fontFamily: "var(--ds-font-sans)", fontSize: "15px", fontWeight: 600, color: totalWeight === 100 ? "var(--ds-success)" : "var(--ds-error)" }}>{totalWeight.toFixed(1)}%</span>
                   </td>
                   {status === "MANAGER_REVIEW" && showTargetColumn && <td style={{ ...tdStyle, border: "none" }} />}
                   {status !== "MANAGER_REVIEW" && showMidyearColumn && <td style={{ ...tdStyle, border: "none" }} />}
@@ -2066,7 +2066,7 @@ export function WorkplanSection({
                           const employeeTotal = getTotalPoints(items);
                           if (!supervisor) {
                             return (
-                              <span data-workplan-total="employee" style={{ fontFamily: "var(--ds-font-sans)", fontSize: "15px", fontWeight: 600, color: "#3d5a78" }}>
+                              <span data-workplan-total="employee" style={{ fontFamily: "var(--ds-font-sans)", fontSize: "15px", fontWeight: 600, color: "var(--ds-info)" }}>
                                 {formatScore(employeeTotal)}
                               </span>
                             );

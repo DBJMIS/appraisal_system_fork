@@ -231,22 +231,22 @@ export const thStyle: React.CSSProperties = {
   textAlign: "left",
   fontSize: "13px",
   fontWeight: 500,
-  color: "#646f79",
-  background: "#f3f3f3",
-  borderBottom: "1px solid #e7e7e7",
+  color: "var(--ds-text-secondary)",
+  background: "var(--ds-surface)",
+  borderBottom: "1px solid var(--ds-border)",
 };
 
 export const tdStyle: React.CSSProperties = {
   padding: "12px 16px",
   fontSize: "13.5px",
   verticalAlign: "middle",
-  borderBottom: "1px solid #e7e7e7",
+  borderBottom: "1px solid var(--ds-border)",
 };
 
 export const statusStyles: Record<string, { bg: string; text: string; border: string; dot: string }> = {
-  draft: { bg: "#f3f3f3", text: "#646f79", border: "#e7e7e7", dot: "#646f79" },
-  open: { bg: "#ecfdf5", text: "#2e7d4f", border: "#bbf0d9", dot: "#34d399" },
-  closed: { bg: "#f3f3f3", text: "#646f79", border: "#e7e7e7", dot: "#8b949e" },
+  draft: { bg: "var(--ds-surface)", text: "var(--ds-text-secondary)", border: "var(--ds-border)", dot: "var(--ds-text-secondary)" },
+  open: { bg: "var(--ds-success-subtle)", text: "var(--ds-success)", border: "var(--ds-success-border)", dot: "var(--ds-mint)" },
+  closed: { bg: "var(--ds-surface)", text: "var(--ds-text-secondary)", border: "var(--ds-border)", dot: "var(--ds-text-muted)" },
 };
 
 export function CardWrapper({
@@ -273,7 +273,7 @@ export function CardWrapper({
       style={{
         background: "white",
         borderRadius: "8px",
-        border: "1px solid #e7e7e7",
+        border: "1px solid var(--ds-border)",
         boxShadow: "none",
         overflow: "hidden",
         marginBottom: "20px",
@@ -284,7 +284,7 @@ export function CardWrapper({
       <div
         style={{
           padding: "20px 24px 16px",
-          borderBottom: "1px solid #e7e7e7",
+          borderBottom: "1px solid var(--ds-border)",
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
@@ -308,8 +308,8 @@ export function CardWrapper({
           </div>
           ) : null}
           <div>
-            <div style={{ fontFamily: "var(--ds-font-sans)", fontSize: "15px", fontWeight: 600, color: "#0d0d0d", letterSpacing: "-0.01em" }}>{title}</div>
-            {subtitle && <div style={{ fontSize: "12px", color: "#646f79", marginTop: "1px" }}>{subtitle}</div>}
+            <div style={{ fontFamily: "var(--ds-font-sans)", fontSize: "15px", fontWeight: 600, color: "var(--ds-text-primary)", letterSpacing: "-0.01em" }}>{title}</div>
+            {subtitle && <div style={{ fontSize: "12px", color: "var(--ds-text-secondary)", marginTop: "1px" }}>{subtitle}</div>}
           </div>
         </div>
         {rightAction}
@@ -331,9 +331,9 @@ export function ActionButton({
   disabled?: boolean;
 }) {
   const styles: Record<string, React.CSSProperties> = {
-    primary: { background: "#0d0e10", color: "white", border: "none", boxShadow: "none" },
-    secondary: { background: "white", color: "#646f79", border: "1px solid #e7e7e7" },
-    danger: { background: "#fef2f2", color: "#b42318", border: "1px solid #fbd5d5" },
+    primary: { background: "var(--ds-accent)", color: "white", border: "none", boxShadow: "none" },
+    secondary: { background: "white", color: "var(--ds-text-secondary)", border: "1px solid var(--ds-border)" },
+    danger: { background: "var(--ds-error-subtle)", color: "var(--ds-error)", border: "1px solid var(--ds-error-border)" },
   };
   return (
     <button
@@ -344,24 +344,24 @@ export function ActionButton({
         if (variant === "primary") {
           e.currentTarget.style.filter = "brightness(1.05)";
         } else if (variant === "danger") {
-          e.currentTarget.style.background = "#fef2f2";
-          e.currentTarget.style.borderColor = "#fbd5d5";
+          e.currentTarget.style.background = "var(--ds-error-subtle)";
+          e.currentTarget.style.borderColor = "var(--ds-error-border)";
         } else {
-          e.currentTarget.style.background = "#f3f3f3";
-          e.currentTarget.style.borderColor = "#d0d4d8";
+          e.currentTarget.style.background = "var(--ds-surface)";
+          e.currentTarget.style.borderColor = "var(--ds-border-strong)";
         }
       }}
       onMouseLeave={(e) => {
         e.currentTarget.style.filter = "";
         if (variant === "primary") {
-          e.currentTarget.style.background = "#0d0e10";
+          e.currentTarget.style.background = "var(--ds-accent)";
           e.currentTarget.style.borderColor = "transparent";
         } else if (variant === "danger") {
-          e.currentTarget.style.background = "#fef2f2";
-          e.currentTarget.style.borderColor = "#fbd5d5";
+          e.currentTarget.style.background = "var(--ds-error-subtle)";
+          e.currentTarget.style.borderColor = "var(--ds-error-border)";
         } else {
           e.currentTarget.style.background = "white";
-          e.currentTarget.style.borderColor = "#e7e7e7";
+          e.currentTarget.style.borderColor = "var(--ds-border)";
         }
       }}
       style={{
@@ -399,12 +399,12 @@ export function IconButton({
         width: "30px",
         height: "30px",
         borderRadius: "8px",
-        background: variant === "danger" ? "#fef2f2" : "white",
-        border: `1px solid ${variant === "danger" ? "#fbd5d5" : "#e7e7e7"}`,
+        background: variant === "danger" ? "var(--ds-error-subtle)" : "white",
+        border: `1px solid ${variant === "danger" ? "var(--ds-error-border)" : "var(--ds-border)"}`,
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        color: variant === "danger" ? "#b42318" : "#646f79",
+        color: variant === "danger" ? "var(--ds-error)" : "var(--ds-text-secondary)",
         cursor: "pointer",
         transition: "all 0.15s",
       }}
@@ -441,7 +441,7 @@ export function StatusBadge({ status }: { status: string }) {
 export function EmptyTableRow({ colSpan, children }: { colSpan: number; children: React.ReactNode }) {
   return (
     <tr>
-      <td colSpan={colSpan} data-empty-state style={{ ...tdStyle, color: "#646f79", fontSize: "13px" }}>
+      <td colSpan={colSpan} data-empty-state style={{ ...tdStyle, color: "var(--ds-text-secondary)", fontSize: "13px" }}>
         {children}
       </td>
     </tr>
@@ -459,12 +459,12 @@ export function ActiveBadge({ active }: { active: boolean }) {
         borderRadius: "4px",
         fontSize: "11.5px",
         fontWeight: 600,
-        background: active ? "#ecfdf5" : "#f3f3f3",
-        color: active ? "#2e7d4f" : "#646f79",
-        border: `1px solid ${active ? "#bbf0d9" : "#e7e7e7"}`,
+        background: active ? "var(--ds-success-subtle)" : "var(--ds-surface)",
+        color: active ? "var(--ds-success)" : "var(--ds-text-secondary)",
+        border: `1px solid ${active ? "var(--ds-success-border)" : "var(--ds-border)"}`,
       }}
     >
-      <span style={{ width: "5px", height: "5px", borderRadius: "50%", background: active ? "#2e7d4f" : "#646f79" }} />
+      <span style={{ width: "5px", height: "5px", borderRadius: "50%", background: active ? "var(--ds-success)" : "var(--ds-text-secondary)" }} />
       {active ? "Active" : "Inactive"}
     </span>
   );

@@ -48,10 +48,10 @@ export function RecommendationRulesTab() {
             </EmptyTableRow>
           )}
           {rules.map((r) => (
-            <tr key={r.id} style={{ transition: "background 0.13s" }} onMouseEnter={(e) => { e.currentTarget.style.background = "#f3f3f3"; }} onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}>
-              <td data-label="Rating label" style={{ ...tdStyle, fontWeight: 600, color: "#0d0d0d" }}>{r.rating_label}</td>
+            <tr key={r.id} style={{ transition: "background 0.13s" }} onMouseEnter={(e) => { e.currentTarget.style.background = "var(--ds-surface)"; }} onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}>
+              <td data-label="Rating label" style={{ ...tdStyle, fontWeight: 600, color: "var(--ds-text-primary)" }}>{r.rating_label}</td>
               <td data-label="Recommendation" style={tdStyle}>{r.recommendation}</td>
-              <td data-label="Description" style={{ ...tdStyle, color: "#646f79" }}>{r.description ?? "—"}</td>
+              <td data-label="Description" style={{ ...tdStyle, color: "var(--ds-text-secondary)" }}>{r.description ?? "—"}</td>
               <td data-label="Status" style={tdStyle}><ActiveBadge active={r.active} /></td>
               <td data-label="Actions" style={tdStyle}>
                 <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>

@@ -10,10 +10,10 @@ import { WorkplanStatusInline, WorkplanStatusSummary, workplanAssessment } from 
 import { midyearStatusLabel } from "./MidyearReviewBanner";
 
 const STATUS_STYLES: Record<string, { bg: string; border: string; text: string; dot: string; label: string }> = {
-  ON_TRACK: { bg: "#ecfdf5", border: "#bbf0d9", text: "#2e7d4f", dot: "#34d399", label: "On track" },
-  AT_RISK: { bg: "#fffbeb", border: "#fbe3a1", text: "#8a5a00", dot: "#fbbf24", label: "At risk" },
-  BEHIND: { bg: "#fef2f2", border: "#fbd5d5", text: "#b42318", dot: "#f87171", label: "Behind" },
-  COMPLETE: { bg: "#ecfdf5", border: "#bbf0d9", text: "#2e7d4f", dot: "#34d399", label: "Complete" },
+  ON_TRACK: { bg: "var(--ds-success-subtle)", border: "var(--ds-success-border)", text: "var(--ds-success)", dot: "var(--ds-mint)", label: "On track" },
+  AT_RISK: { bg: "var(--ds-warning-subtle)", border: "var(--ds-warning-border)", text: "var(--ds-warning)", dot: "var(--ds-amber)", label: "At risk" },
+  BEHIND: { bg: "var(--ds-error-subtle)", border: "var(--ds-error-border)", text: "var(--ds-error)", dot: "var(--ds-coral)", label: "Behind" },
+  COMPLETE: { bg: "var(--ds-success-subtle)", border: "var(--ds-success-border)", text: "var(--ds-success)", dot: "var(--ds-mint)", label: "Complete" },
 };
 
 const formatDate = (s: string | null) => formatCheckInDate(s) ?? "—";
@@ -40,7 +40,7 @@ function TypeBadge({ type }: { type: string }) {
 
 function StatusBadge({ status }: { status: string | null }) {
   if (!status) return null;
-  const style = STATUS_STYLES[status] ?? { bg: "#f3f3f3", border: "#e7e7e7", text: "#646f79", label: status };
+  const style = STATUS_STYLES[status] ?? { bg: "var(--ds-surface)", border: "var(--ds-border)", text: "var(--ds-text-secondary)", label: status };
   return (
     <span
       className="inline-flex px-2 py-0.5 rounded-ds-badge text-[9px] font-semibold"
@@ -53,10 +53,10 @@ function StatusBadge({ status }: { status: string | null }) {
 
 function deriveOverallOutcome(responses: CheckInResponse[]): { label: string; color: string } {
   const statuses = responses.map((r) => r.mgr_status_override ?? r.employee_status);
-  if (statuses.includes("BEHIND")) return { label: "Behind", color: "#b42318" };
-  if (statuses.includes("AT_RISK")) return { label: "At risk", color: "#8a5a00" };
-  if (statuses.every((s) => s === "COMPLETE")) return { label: "Complete", color: "#2e7d4f" };
-  return { label: "On track", color: "#2e7d4f" };
+  if (statuses.includes("BEHIND")) return { label: "Behind", color: "var(--ds-error)" };
+  if (statuses.includes("AT_RISK")) return { label: "At risk", color: "var(--ds-warning)" };
+  if (statuses.every((s) => s === "COMPLETE")) return { label: "Complete", color: "var(--ds-success)" };
+  return { label: "On track", color: "var(--ds-success)" };
 }
 
 interface HistoryCheckInCardProps {
@@ -83,7 +83,7 @@ export function HistoryCheckInCard({ checkIn, ratingScale }: HistoryCheckInCardP
   const cardContent = isCancelled ? (
     <div className="flex items-center gap-4 px-5 py-4">
       <div className="w-9 h-9 rounded-ds-panel flex items-center justify-center flex-shrink-0 bg-ds-surface border border-ds-border">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#646f79" strokeWidth="2">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--ds-text-secondary)" strokeWidth="2">
           <circle cx="12" cy="12" r="10" />
           <line x1="18" y1="6" x2="6" y2="18" />
           <line x1="6" y1="6" x2="18" y2="18" />
@@ -112,7 +112,7 @@ export function HistoryCheckInCard({ checkIn, ratingScale }: HistoryCheckInCardP
           height="15"
           viewBox="0 0 24 24"
           fill="none"
-          stroke={checkIn.status === "COMPLETE" ? "#2e7d4f" : "#646f79"}
+          stroke={checkIn.status === "COMPLETE" ? "var(--ds-success)" : "var(--ds-text-secondary)"}
           strokeWidth="2"
         >
           <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
@@ -142,7 +142,7 @@ export function HistoryCheckInCard({ checkIn, ratingScale }: HistoryCheckInCardP
       </div>
       <WorkplanStatusInline statuses={statuses} className="mr-2 max-w-[45%]" />
       <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-ds-badge bg-ds-success-subtle border border-ds-success-border text-[10px] font-semibold text-ds-success flex-shrink-0">
-        <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#2e7d4f" strokeWidth="2.5">
+        <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="var(--ds-success)" strokeWidth="2.5">
           <polyline points="20 6 9 17 4 12" />
         </svg>
         Complete
@@ -165,7 +165,7 @@ export function HistoryCheckInCard({ checkIn, ratingScale }: HistoryCheckInCardP
     <div
       className="rounded-ds-panel bg-white overflow-hidden transition-colors"
       style={{
-        border: `0.5px solid ${hover ? "#0d0e10" : "#e7e7e7"}`,
+        border: `0.5px solid ${hover ? "var(--ds-accent)" : "var(--ds-border)"}`,
         borderRadius: 8,
         boxShadow: "none",
       }}

@@ -124,7 +124,7 @@ export default function EQTakePage() {
         <div className="flex items-start gap-4">
           <div
             className="flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-ds-panel"
-            style={{ background: "#f3f3f3" }}
+            style={{ background: "var(--ds-surface)" }}
           >
             <svg className="h-6 w-6 text-ds-accent" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
               <circle cx="12" cy="12" r="10" />

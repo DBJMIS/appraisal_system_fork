@@ -32,7 +32,7 @@ export function AdminTabs() {
           display: "flex",
           flexWrap: "wrap",
           gap: 0,
-          borderBottom: "1px solid #e7e7e7",
+          borderBottom: "1px solid var(--ds-border)",
           marginBottom: "24px",
         }}
       >
@@ -49,10 +49,10 @@ export function AdminTabs() {
               fontSize: "12px",
               fontWeight: 600,
               border: "none",
-              borderBottom: active === tab.id ? "2px solid #0d0e10" : "2px solid transparent",
+              borderBottom: active === tab.id ? "2px solid var(--ds-accent)" : "2px solid transparent",
               marginBottom: active === tab.id ? "-1px" : "-1px",
               background: "none",
-              color: active === tab.id ? "#0d0d0d" : "#646f79",
+              color: active === tab.id ? "var(--ds-text-primary)" : "var(--ds-text-secondary)",
               cursor: "pointer",
               whiteSpace: "nowrap",
               transition: "color 0.15s, border-color 0.15s",

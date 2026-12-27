@@ -68,7 +68,7 @@ export function IdentityCard({ fullName, email, employeeId, jobTitle }: Identity
       >
         <div
           className="flex h-8 w-8 items-center justify-center rounded-[9px]"
-          style={{ backgroundColor: "#f3f3f3" }}
+          style={{ backgroundColor: "var(--ds-surface)" }}
         >
           <span style={{ color: "var(--accent)" }}>
             <BadgeIcon />
@@ -103,7 +103,7 @@ export function IdentityCard({ fullName, email, employeeId, jobTitle }: Identity
           <code
             className="rounded-[5px] px-2 py-0.5 text-[11.5px] font-mono"
             style={{
-              backgroundColor: "#f3f3f3",
+              backgroundColor: "var(--ds-surface)",
               border: "1px solid var(--border-color)",
             }}
           >

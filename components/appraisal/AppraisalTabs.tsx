@@ -775,9 +775,9 @@ export function AppraisalTabs({
         <div
           className="mb-4 w-full rounded-ds-panel px-4 py-3 text-[13px]"
           style={{
-            background: "#f3f3f3",
+            background: "var(--ds-surface)",
             borderLeft: "2px solid var(--ds-lavender)",
-            color: "#2b2d31",
+            color: "var(--ds-accent-hover)",
           }}
         >
           You are acting as a delegate for {delegatedByName ?? appraisal.managerName ?? "the supervisor"}. You can enter supervisor results, ratings and comments. Approving the workplan, sending the appraisal for signature and signing remain with the supervisor.
@@ -963,7 +963,7 @@ export function AppraisalTabs({
         <div
           className="flex items-center gap-3 px-5 py-3 bg-ds-warning-subtle border border-ds-warning-border rounded-ds-panel mb-4"
         >
-          <svg width={16} height={16} viewBox="0 0 24 24" fill="currentColor" style={{ color: "#8a5a00" }} aria-hidden>
+          <svg width={16} height={16} viewBox="0 0 24 24" fill="currentColor" style={{ color: "var(--ds-warning)" }} aria-hidden>
             <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 15h2v-6h-2v6zm0-8h2V7h-2v2z" />
           </svg>
           <p className="text-[12px] font-semibold text-ds-warning">Sign-off sent via Adobe Sign</p>
@@ -1147,9 +1147,9 @@ export function AppraisalTabs({
       {managerReviewRecallModalOpen && typeof document !== "undefined" && createPortal(
         <div style={{ position: "fixed", inset: 0, width: "100vw", height: "100vh", background: "rgba(0,0,0,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 10000 }}>
           <div style={{ background: "white", borderRadius: "8px", width: "100%", maxWidth: "400px", boxShadow: "var(--ds-shadow-dialog)" }}>
-            <div style={{ padding: "20px 24px", borderBottom: "1px solid #e7e7e7" }}>
-              <h3 style={{ fontFamily: "var(--ds-font-sans)", fontSize: "18px", fontWeight: 600, color: "#0d0d0d", margin: 0 }}>Recall submission?</h3>
-              <p style={{ fontSize: "13px", color: "#646f79", marginTop: "8px", marginBottom: 0 }}>You can edit and resubmit. Recall is only possible until your supervisor starts the review.</p>
+            <div style={{ padding: "20px 24px", borderBottom: "1px solid var(--ds-border)" }}>
+              <h3 style={{ fontFamily: "var(--ds-font-sans)", fontSize: "18px", fontWeight: 600, color: "var(--ds-text-primary)", margin: 0 }}>Recall submission?</h3>
+              <p style={{ fontSize: "13px", color: "var(--ds-text-secondary)", marginTop: "8px", marginBottom: 0 }}>You can edit and resubmit. Recall is only possible until your supervisor starts the review.</p>
             </div>
             <div style={{ padding: "16px 24px", display: "flex", justifyContent: "flex-end", gap: "10px" }}>
               <button
@@ -1159,10 +1159,10 @@ export function AppraisalTabs({
                   padding: "9px 20px",
                   borderRadius: "8px",
                   background: "white",
-                  border: "1px solid #e7e7e7",
+                  border: "1px solid var(--ds-border)",
                   fontSize: "13px",
                   fontWeight: 500,
-                  color: "#646f79",
+                  color: "var(--ds-text-secondary)",
                   cursor: "pointer",
                 }}
               >
@@ -1188,7 +1188,7 @@ export function AppraisalTabs({
                 style={{
                   padding: "9px 20px",
                   borderRadius: "8px",
-                  background: "#0d0e10",
+                  background: "var(--ds-accent)",
                   border: "none",
                   fontSize: "13px",
                   fontWeight: 600,
@@ -1285,8 +1285,8 @@ export function AppraisalTabs({
                 aria-describedby="start-final-review-help"
                 className="inline-flex h-10 items-center gap-1.5 rounded-ds-button px-4 text-[13px] font-medium"
                 style={{
-                  background: startFinalReviewBlocker ? "#e7e7e7" : "#0d0e10",
-                  color: startFinalReviewBlocker ? "#646f79" : "white",
+                  background: startFinalReviewBlocker ? "var(--ds-border)" : "var(--ds-accent)",
+                  color: startFinalReviewBlocker ? "var(--ds-text-secondary)" : "white",
                   border: "none",
                   cursor: startFinalReviewBlocker ? "not-allowed" : "pointer",
                 }}
@@ -1307,8 +1307,8 @@ export function AppraisalTabs({
               disabled={submitSelfAssessmentSubmitting || selfAssessmentCanSubmit !== true}
               className="inline-flex h-10 items-center gap-1.5 rounded-ds-button px-4 text-[13px] font-medium"
               style={{
-                background: !submitSelfAssessmentSubmitting && selfAssessmentCanSubmit === true ? "#0d0e10" : "#e7e7e7",
-                color: !submitSelfAssessmentSubmitting && selfAssessmentCanSubmit === true ? "white" : "#646f79",
+                background: !submitSelfAssessmentSubmitting && selfAssessmentCanSubmit === true ? "var(--ds-accent)" : "var(--ds-border)",
+                color: !submitSelfAssessmentSubmitting && selfAssessmentCanSubmit === true ? "white" : "var(--ds-text-secondary)",
                 border: "none",
                 cursor: !submitSelfAssessmentSubmitting && selfAssessmentCanSubmit === true ? "pointer" : "not-allowed",
               }}

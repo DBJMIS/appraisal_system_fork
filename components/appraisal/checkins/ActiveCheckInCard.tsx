@@ -40,10 +40,10 @@ const MANAGER_SUBMIT_BLOCKED_HELP = "Complete the required supervisor items befo
 
 const CARD_STYLE = { borderRadius: 8, boxShadow: "none" };
 const STATUS_STYLES: Record<string, { bg: string; border: string; text: string; dot: string; label: string }> = {
-  ON_TRACK: { bg: "#ecfdf5", border: "#bbf0d9", text: "#2e7d4f", dot: "#34d399", label: "On track" },
-  AT_RISK: { bg: "#fffbeb", border: "#fbe3a1", text: "#8a5a00", dot: "#fbbf24", label: "At risk" },
-  BEHIND: { bg: "#fef2f2", border: "#fbd5d5", text: "#b42318", dot: "#f87171", label: "Behind" },
-  COMPLETE: { bg: "#ecfdf5", border: "#bbf0d9", text: "#2e7d4f", dot: "#34d399", label: "Complete" },
+  ON_TRACK: { bg: "var(--ds-success-subtle)", border: "var(--ds-success-border)", text: "var(--ds-success)", dot: "var(--ds-mint)", label: "On track" },
+  AT_RISK: { bg: "var(--ds-warning-subtle)", border: "var(--ds-warning-border)", text: "var(--ds-warning)", dot: "var(--ds-amber)", label: "At risk" },
+  BEHIND: { bg: "var(--ds-error-subtle)", border: "var(--ds-error-border)", text: "var(--ds-error)", dot: "var(--ds-coral)", label: "Behind" },
+  COMPLETE: { bg: "var(--ds-success-subtle)", border: "var(--ds-success-border)", text: "var(--ds-success)", dot: "var(--ds-mint)", label: "Complete" },
 };
 
 const formatDate = (s: string | null) => formatCheckInDate(s) ?? "—";
@@ -135,7 +135,7 @@ function renderProgressInput(
               })
             }
             placeholder="0"
-            className="w-[90px] border border-ds-border rounded-[8px] px-3 py-2 text-[13px] font-semibold text-ds-text-primary text-center focus:border-ds-accent focus:ring-2 focus:ring-[#0d0e10]/10 outline-none bg-white"
+            className="w-[90px] border border-ds-border rounded-[8px] px-3 py-2 text-[13px] font-semibold text-ds-text-primary text-center focus:border-ds-accent focus:ring-2 focus:ring-[var(--ds-accent)]/10 outline-none bg-white"
           />
           <span className="text-[12px] text-ds-text-secondary">of {target}</span>
           {draft.progress_actual != null && target > 0 && (
@@ -164,7 +164,7 @@ function renderProgressInput(
             value={progress}
             onChange={(e) => onChange({ progress_pct: Number(e.target.value) })}
             className="w-[180px] flex-shrink-0 h-2 rounded-full appearance-none bg-ds-border [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-4 [&::-webkit-slider-thumb]:h-4 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-ds-accent"
-            style={{ accentColor: "#0d0e10" }}
+            style={{ accentColor: "var(--ds-accent)" }}
           />
           <div className="w-[120px] h-[4px] rounded-full bg-ds-border overflow-hidden flex-shrink-0">
             <div
@@ -198,7 +198,7 @@ function renderProgressInput(
             data-checkin-completion-date
             value={draft.completion_date ?? ""}
             onChange={(e) => onChange({ completion_date: e.target.value || null })}
-            className="border border-ds-border rounded-[8px] px-3 py-2 text-[12px] text-ds-text-primary focus:border-ds-accent focus:ring-2 focus:ring-[#0d0e10]/10 outline-none"
+            className="border border-ds-border rounded-[8px] px-3 py-2 text-[12px] text-ds-text-primary focus:border-ds-accent focus:ring-2 focus:ring-[var(--ds-accent)]/10 outline-none"
           />
           <span data-checkin-date-note className="text-[11px] text-ds-text-secondary">
             Saved with this check-in. Your annual result is entered in your self-assessment.
@@ -762,13 +762,13 @@ export function ActiveCheckInCard({
 
   // State A: OPEN, MANAGER
   if (status === "OPEN" && isManager) {
-    const borderStyle = { border: "1.5px solid #0d0e10" };
+    const borderStyle = { border: "1.5px solid var(--ds-accent)" };
     return (
       <>
       <div className="rounded-ds-panel overflow-hidden bg-white" style={{ ...CARD_STYLE, ...borderStyle }}>
         <div className="flex items-center gap-3 px-5 py-3.5 bg-ds-surface border-b border-ds-border-strong">
           <div className="w-8 h-8 rounded-[8px] bg-ds-surface border border-ds-border-strong flex items-center justify-center flex-shrink-0">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0d0e10" strokeWidth="2">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--ds-accent)" strokeWidth="2">
               <circle cx="12" cy="12" r="10" />
               <polyline points="12 6 12 12 16 14" />
             </svg>
@@ -875,7 +875,7 @@ export function ActiveCheckInCard({
         <div className="flex items-center justify-between gap-3 px-5 py-4 bg-ds-warning-subtle border-b border-ds-warning-border">
           <div className="flex items-center gap-3">
             <div className="w-8 h-8 rounded-[9px] bg-white border border-ds-warning-border flex items-center justify-center flex-shrink-0">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8a5a00" strokeWidth="2">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--ds-warning)" strokeWidth="2">
                 <circle cx="12" cy="12" r="10" />
                 <polyline points="12 6 12 12 16 14" />
               </svg>
@@ -894,7 +894,7 @@ export function ActiveCheckInCard({
         </div>
         {checkIn.note_to_employee && (
           <div className="flex items-start gap-3 mx-5 mt-4 px-4 py-3 bg-ds-warning-subtle border border-ds-warning-border rounded-ds-panel">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8a5a00" strokeWidth="2" className="flex-shrink-0 mt-0.5">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--ds-warning)" strokeWidth="2" className="flex-shrink-0 mt-0.5">
               <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" />
             </svg>
             <div>
@@ -933,9 +933,9 @@ export function ActiveCheckInCard({
                     <span
                       className="inline-flex items-center px-2.5 py-1 rounded-ds-badge text-[10px] font-semibold flex-shrink-0"
                       style={{
-                        background: STATUS_STYLES[curr.employee_status]?.bg ?? "#f3f3f3",
-                        border: `1px solid ${STATUS_STYLES[curr.employee_status]?.border ?? "#e7e7e7"}`,
-                        color: STATUS_STYLES[curr.employee_status]?.text ?? "#646f79",
+                        background: STATUS_STYLES[curr.employee_status]?.bg ?? "var(--ds-surface)",
+                        border: `1px solid ${STATUS_STYLES[curr.employee_status]?.border ?? "var(--ds-border)"}`,
+                        color: STATUS_STYLES[curr.employee_status]?.text ?? "var(--ds-text-secondary)",
                       }}
                     >
                       {STATUS_STYLES[curr.employee_status]?.label ?? curr.employee_status}
@@ -971,7 +971,7 @@ export function ActiveCheckInCard({
                     value={curr.employee_comment ?? ""}
                     onChange={(e) => updateDraft({ employee_comment: e.target.value || null })}
                     placeholder="Describe your progress, any blockers, or context for your supervisor..."
-                    className="w-full border border-ds-border rounded-[8px] px-3 py-2.5 text-[12px] text-ds-text-primary bg-white resize-none outline-none placeholder:text-ds-border-strong leading-relaxed focus:border-ds-accent focus:ring-2 focus:ring-[#0d0e10]/10 transition-colors"
+                    className="w-full border border-ds-border rounded-[8px] px-3 py-2.5 text-[12px] text-ds-text-primary bg-white resize-none outline-none placeholder:text-ds-border-strong leading-relaxed focus:border-ds-accent focus:ring-2 focus:ring-[var(--ds-accent)]/10 transition-colors"
                   />
                 </div>
               </div>
@@ -1036,13 +1036,13 @@ export function ActiveCheckInCard({
 
   // State C: EMPLOYEE_SUBMITTED, MANAGER
   if (status === "EMPLOYEE_SUBMITTED" && isManager) {
-    const borderStyle = { border: "1.5px solid #0d0e10" };
+    const borderStyle = { border: "1.5px solid var(--ds-accent)" };
     return (
       <>
       <div className="rounded-ds-panel overflow-hidden bg-white" style={{ ...CARD_STYLE, ...borderStyle }}>
         <div className="flex items-center gap-3 px-5 py-3.5 bg-ds-surface border-b border-ds-border-strong">
           <div className="w-8 h-8 rounded-[8px] bg-ds-surface border border-ds-border-strong flex items-center justify-center flex-shrink-0">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0d0e10" strokeWidth="2">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--ds-accent)" strokeWidth="2">
               <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
               <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
             </svg>
@@ -1067,7 +1067,7 @@ export function ActiveCheckInCard({
             const wp = r.workplan_item;
             const curr = getResponse(r);
             const empStatus = r.employee_status;
-            const empStyle = empStatus ? STATUS_STYLES[empStatus] : { bg: "#f3f3f3", border: "#e7e7e7", text: "#646f79", label: "—" };
+            const empStyle = empStatus ? STATUS_STYLES[empStatus] : { bg: "var(--ds-surface)", border: "var(--ds-border)", text: "var(--ds-text-secondary)", label: "—" };
             return (
               <div key={r.id} className="grid grid-cols-1 md:grid-cols-2 gap-4 pb-6 border-b border-ds-border last:border-0 last:pb-0">
                 <div>
@@ -1103,9 +1103,9 @@ export function ActiveCheckInCard({
                         }
                         className="px-2.5 py-1 rounded text-[10px] font-semibold transition-colors"
                         style={{
-                          background: curr.mgr_status_override == null ? "#ecfdf5" : "#f3f3f3",
-                          border: `1px solid ${curr.mgr_status_override == null ? "#bbf0d9" : "#e7e7e7"}`,
-                          color: curr.mgr_status_override == null ? "#2e7d4f" : "#646f79",
+                          background: curr.mgr_status_override == null ? "var(--ds-success-subtle)" : "var(--ds-surface)",
+                          border: `1px solid ${curr.mgr_status_override == null ? "var(--ds-success-border)" : "var(--ds-border)"}`,
+                          color: curr.mgr_status_override == null ? "var(--ds-success)" : "var(--ds-text-secondary)",
                         }}
                       >
                         Agree
@@ -1125,9 +1125,9 @@ export function ActiveCheckInCard({
                             }
                             className="px-2.5 py-1 rounded text-[10px] font-semibold transition-colors"
                             style={{
-                              background: selected ? style.bg : "#f3f3f3",
-                              border: `1px solid ${selected ? style.border : "#e7e7e7"}`,
-                              color: selected ? style.text : "#646f79",
+                              background: selected ? style.bg : "var(--ds-surface)",
+                              border: `1px solid ${selected ? style.border : "var(--ds-border)"}`,
+                              color: selected ? style.text : "var(--ds-text-secondary)",
                             }}
                           >
                             {style.label}
@@ -1145,7 +1145,7 @@ export function ActiveCheckInCard({
                       }
                       placeholder="Add your comments or guidance..."
                       rows={2}
-                      className="w-full px-3 py-2 rounded-[8px] border border-ds-border text-[12px] text-ds-text-primary focus:border-ds-accent focus:ring-2 focus:ring-[#0d0e10]/10 outline-none resize-y"
+                      className="w-full px-3 py-2 rounded-[8px] border border-ds-border text-[12px] text-ds-text-primary focus:border-ds-accent focus:ring-2 focus:ring-[var(--ds-accent)]/10 outline-none resize-y"
                     />
                   </div>
                 </div>
@@ -1160,7 +1160,7 @@ export function ActiveCheckInCard({
               onChange={(e) => setManagerOverallNotes(e.target.value)}
               placeholder="Summary comments visible to the employee after you complete this check-in..."
               rows={3}
-              className="w-full px-3 py-2 rounded-[8px] border border-ds-border text-[12px] text-ds-text-primary focus:border-ds-accent focus:ring-2 focus:ring-[#0d0e10]/10 outline-none resize-y"
+              className="w-full px-3 py-2 rounded-[8px] border border-ds-border text-[12px] text-ds-text-primary focus:border-ds-accent focus:ring-2 focus:ring-[var(--ds-accent)]/10 outline-none resize-y"
             />
           </div>
         </div>
@@ -1223,7 +1223,7 @@ export function ActiveCheckInCard({
           {responses.map((r) => {
             const wp = r.workplan_item;
             const empStatus = r.employee_status;
-            const empStyle = empStatus ? STATUS_STYLES[empStatus] : { bg: "#f3f3f3", border: "#e7e7e7", text: "#646f79", label: "—" };
+            const empStyle = empStatus ? STATUS_STYLES[empStatus] : { bg: "var(--ds-surface)", border: "var(--ds-border)", text: "var(--ds-text-secondary)", label: "—" };
             return (
               <div key={r.id} className="pb-4 border-b border-ds-border last:border-0 last:pb-0">
                 <p className="text-[12px] font-semibold text-ds-text-primary">{wp?.major_task ?? "Objective"}</p>

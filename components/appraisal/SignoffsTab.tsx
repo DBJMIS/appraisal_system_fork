@@ -598,7 +598,7 @@ export function SignoffsTab({
               minRows={3}
               aria-labelledby="signoff-comments-heading"
               placeholder="Add overall comments for this appraisal…"
-              className="w-full resize-none overflow-y-auto rounded-[8px] border border-ds-border bg-white px-3 py-2 text-[12px] leading-relaxed text-ds-text-primary outline-none transition-colors duration-150 focus:border-ds-accent focus:ring-2 focus:ring-[#0d0e10]/10"
+              className="w-full resize-none overflow-y-auto rounded-[8px] border border-ds-border bg-white px-3 py-2 text-[12px] leading-relaxed text-ds-text-primary outline-none transition-colors duration-150 focus:border-ds-accent focus:ring-2 focus:ring-[var(--ds-accent)]/10"
             />
           </section>
         </>
@@ -898,7 +898,7 @@ export function SignoffsTab({
                 onChange={(e) => setCancelReason(e.target.value)}
                 rows={3}
                 placeholder="e.g. Workplan targets need revision before sign-off..."
-                className="w-full border border-ds-border rounded-[8px] px-3 py-2.5 text-[12px] resize-none outline-none focus:border-ds-accent focus:ring-2 focus:ring-[#0d0e10]/10"
+                className="w-full border border-ds-border rounded-[8px] px-3 py-2.5 text-[12px] resize-none outline-none focus:border-ds-accent focus:ring-2 focus:ring-[var(--ds-accent)]/10"
               />
             </div>
             <div className="flex justify-end gap-2 px-5 py-3.5 border-t border-ds-border">

@@ -113,7 +113,7 @@ export function NewCheckInModal({
       >
         <div className="flex items-center gap-3 px-5 py-4 border-b border-ds-border bg-ds-surface">
           <div className="w-8 h-8 rounded-ds-panel bg-ds-surface border border-ds-border-strong flex items-center justify-center flex-shrink-0">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0d0e10" strokeWidth="2">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ds-accent)" strokeWidth="2">
               <path d="M9 11l3 3L22 4" />
               <path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11" />
             </svg>
@@ -148,9 +148,9 @@ export function NewCheckInModal({
                   onClick={() => handleTypeChange(t)}
                   className="px-3 py-2 rounded-[8px] border text-[12px] font-semibold transition-colors"
                   style={{
-                    background: checkInType === t ? "#0d0d0d" : "#f3f3f3",
-                    borderColor: checkInType === t ? "#0d0d0d" : "#e7e7e7",
-                    color: checkInType === t ? "white" : "#646f79",
+                    background: checkInType === t ? "var(--ds-text-primary)" : "var(--ds-surface)",
+                    borderColor: checkInType === t ? "var(--ds-text-primary)" : "var(--ds-border)",
+                    color: checkInType === t ? "white" : "var(--ds-text-secondary)",
                   }}
                 >
                   {t === "MIDYEAR" ? (formalEnabled ? "Mid-Year Review" : "Mid-year") : t === "QUARTERLY" ? "Quarterly" : "Ad hoc"}
@@ -178,7 +178,7 @@ export function NewCheckInModal({
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="e.g. Mid-year check-in 2025/2026"
-                className="w-full px-3 py-2.5 rounded-[8px] border border-ds-border text-[12px] text-ds-text-primary focus:border-ds-accent focus:ring-2 focus:ring-[#0d0e10]/10 outline-none"
+                className="w-full px-3 py-2.5 rounded-[8px] border border-ds-border text-[12px] text-ds-text-primary focus:border-ds-accent focus:ring-2 focus:ring-[var(--ds-accent)]/10 outline-none"
               />
             )}
           </div>
@@ -196,7 +196,7 @@ export function NewCheckInModal({
                 type="date"
                 value={dueDate}
                 onChange={(e) => setDueDate(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-[8px] border border-ds-border text-[12px] text-ds-text-primary focus:border-ds-accent focus:ring-2 focus:ring-[#0d0e10]/10 outline-none"
+                className="w-full px-3 py-2.5 rounded-[8px] border border-ds-border text-[12px] text-ds-text-primary focus:border-ds-accent focus:ring-2 focus:ring-[var(--ds-accent)]/10 outline-none"
               />
             )}
           </div>
@@ -210,7 +210,7 @@ export function NewCheckInModal({
               onChange={(e) => setNoteToEmployee(e.target.value)}
               placeholder="e.g. Please focus on the Cyber Security Policy progress and flag any blockers..."
               rows={3}
-              className="w-full px-3 py-2.5 rounded-[8px] border border-ds-border text-[12px] text-ds-text-primary resize-y focus:border-ds-accent focus:ring-2 focus:ring-[#0d0e10]/10 outline-none"
+              className="w-full px-3 py-2.5 rounded-[8px] border border-ds-border text-[12px] text-ds-text-primary resize-y focus:border-ds-accent focus:ring-2 focus:ring-[var(--ds-accent)]/10 outline-none"
             />
           </div>
 
@@ -220,7 +220,7 @@ export function NewCheckInModal({
             </label>
             <div
               className="rounded-ds-panel border p-3 max-h-40 overflow-y-auto"
-              style={{ background: "#f3f3f3", borderColor: "#d0d4d8" }}
+              style={{ background: "var(--ds-surface)", borderColor: "var(--ds-border-strong)" }}
             >
               {workplanItems.length === 0 ? (
                 <p className="text-[12px] text-ds-warning">No approved workplan found — check-in cannot be created</p>
@@ -228,7 +228,7 @@ export function NewCheckInModal({
                 <>
                   <div className="flex items-center justify-between gap-2 mb-2">
                     <div className="flex items-center gap-2">
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0d0e10" strokeWidth="2" className="flex-shrink-0">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--ds-accent)" strokeWidth="2" className="flex-shrink-0">
                         <path d="M9 11l3 3L22 4" />
                         <path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11" />
                       </svg>
@@ -239,7 +239,7 @@ export function NewCheckInModal({
                   <ul className="space-y-2">
                     {workplanItems.map((wi) => (
                       <li key={wi.id} className="flex items-start gap-2 text-[12px] text-ds-text-primary">
-                        <span className="w-2 h-2 rounded-full flex-shrink-0 mt-1.5" style={{ background: "#2e7d4f" }} />
+                        <span className="w-2 h-2 rounded-full flex-shrink-0 mt-1.5" style={{ background: "var(--ds-success)" }} />
                         <span>{wi.major_task || wi.key_output || "Objective"}</span>
                       </li>
                     ))}

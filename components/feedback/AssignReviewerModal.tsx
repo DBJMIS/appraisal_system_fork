@@ -113,7 +113,7 @@ export function AssignReviewerModal({
       >
         <div className="flex items-center gap-3 px-5 py-4 border-b border-ds-border bg-ds-surface">
           <div className="w-8 h-8 rounded-ds-panel bg-ds-surface border border-ds-border-strong flex items-center justify-center flex-shrink-0">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0d0e10" strokeWidth="2">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--ds-accent)" strokeWidth="2">
               <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" />
               <circle cx="9" cy="7" r="4" />
               <line x1="19" y1="8" x2="19" y2="14" />
@@ -146,7 +146,7 @@ export function AssignReviewerModal({
                 <p className="text-[12px] font-semibold text-ds-text-primary truncate">{participant.participant_name}</p>
                 <p className="text-[10px] text-ds-text-secondary truncate">{participant.participant_department_name ?? "—"}</p>
               </div>
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#646f79" strokeWidth="2" className="flex-shrink-0">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="var(--ds-text-secondary)" strokeWidth="2" className="flex-shrink-0">
                 <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
               </svg>
             </div>
@@ -183,7 +183,7 @@ export function AssignReviewerModal({
               value={reviewerEmployeeId}
               onChange={(e) => setReviewerEmployeeId(e.target.value)}
               disabled={loading}
-              className="w-full border border-ds-border rounded-[8px] px-3 py-2.5 text-[12px] text-ds-text-primary outline-none bg-white focus:border-ds-accent focus:ring-2 focus:ring-[#0d0e10]/10 disabled:opacity-70"
+              className="w-full border border-ds-border rounded-[8px] px-3 py-2.5 text-[12px] text-ds-text-primary outline-none bg-white focus:border-ds-accent focus:ring-2 focus:ring-[var(--ds-accent)]/10 disabled:opacity-70"
             >
               <option value="">
                 {loading ? "Loading…" : "Select reviewer…"}

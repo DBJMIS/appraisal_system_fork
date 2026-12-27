@@ -24,7 +24,7 @@ const SECTION_LABELS: Record<CompetencySection, string> = {
 /** Small column caption; the desktop grids show a header row instead. */
 export const MIDYEAR_CAPTION = "text-[10px] font-medium uppercase tracking-[.06em] text-ds-text-muted";
 export const MIDYEAR_CONTROL =
-  "h-7 rounded-[6px] border border-ds-border bg-white px-2 text-[12px] text-ds-text-primary outline-none transition-colors focus:border-ds-accent focus:ring-2 focus:ring-[#0d0e10]/10";
+  "h-7 rounded-[6px] border border-ds-border bg-white px-2 text-[12px] text-ds-text-primary outline-none transition-colors focus:border-ds-accent focus:ring-2 focus:ring-[var(--ds-accent)]/10";
 export const MIDYEAR_TABLE = "rounded-[8px] border border-ds-border bg-white";
 export const MIDYEAR_TABLE_HEAD =
   "border-b border-ds-border bg-ds-surface px-3 py-1.5 text-[11px] font-medium text-ds-text-secondary";
@@ -73,7 +73,7 @@ export function CompactTextarea({
       ref={ref}
       rows={minRows}
       value={value}
-      className={`block w-full resize-none rounded-[6px] border border-ds-border bg-white px-2 py-[4px] text-[12px] leading-[18px] text-ds-text-primary outline-none transition-colors placeholder:text-ds-text-muted focus:border-ds-accent focus:ring-2 focus:ring-[#0d0e10]/10 ${className}`}
+      className={`block w-full resize-none rounded-[6px] border border-ds-border bg-white px-2 py-[4px] text-[12px] leading-[18px] text-ds-text-primary outline-none transition-colors placeholder:text-ds-text-muted focus:border-ds-accent focus:ring-2 focus:ring-[var(--ds-accent)]/10 ${className}`}
       {...rest}
     />
   );
@@ -133,7 +133,7 @@ export function SegmentedControl<T extends string | null>({
             type="button"
             aria-pressed={selected}
             onClick={() => onChange(o.value)}
-            className={`h-6 min-w-0 flex-1 whitespace-nowrap rounded-[4px] px-1.5 text-[11px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[#0d0e10]/30 ${
+            className={`h-6 min-w-0 flex-1 whitespace-nowrap rounded-[4px] px-1.5 text-[11px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[var(--ds-accent)]/30 ${
               selected
                 ? `font-semibold ${SEGMENT_SELECTED[o.tone] ?? "bg-ds-text-primary text-white"}`
                 : "font-medium text-ds-text-secondary hover:bg-ds-surface hover:text-ds-text-primary"
@@ -468,7 +468,7 @@ export function MidyearBlockers({ title, blockers }: { title: string; blockers: 
   if (blockers.length === 0) return null;
   return (
     <details data-midyear-blockers className="group min-w-0 text-[12px]">
-      <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 rounded-[6px] px-1 py-0.5 font-medium text-ds-warning outline-none hover:bg-ds-warning-subtle focus-visible:ring-2 focus-visible:ring-[#0d0e10]/30 [&::-webkit-details-marker]:hidden">
+      <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 rounded-[6px] px-1 py-0.5 font-medium text-ds-warning outline-none hover:bg-ds-warning-subtle focus-visible:ring-2 focus-visible:ring-[var(--ds-accent)]/30 [&::-webkit-details-marker]:hidden">
         <span className="h-1.5 w-1.5 flex-shrink-0 rounded-full bg-ds-amber" aria-hidden />
         <span data-midyear-blocker-count>
           {blockers.length} {blockers.length === 1 ? "requirement" : "requirements"} remaining

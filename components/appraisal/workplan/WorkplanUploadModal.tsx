@@ -437,7 +437,7 @@ export function WorkplanUploadModal({
                 />
                 <label htmlFor="workplan-excel-upload" className="cursor-pointer block">
                   <div className="w-12 h-12 rounded-ds-panel bg-ds-surface border border-ds-border flex items-center justify-center mx-auto mb-3">
-                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#646f79" strokeWidth="1.5">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--ds-text-secondary)" strokeWidth="1.5">
                       <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
                       <polyline points="14 2 14 8 20 8" />
                       <line x1="12" y1="18" x2="12" y2="12" />
@@ -677,7 +677,7 @@ export function WorkplanUploadModal({
                           {isDupMember && (
                             <span
                               className="rounded px-1.5 py-0.5 text-[10px] font-semibold leading-none"
-                              style={{ backgroundColor: "#fffbeb", color: "#8a5a00" }}
+                              style={{ backgroundColor: "var(--ds-warning-subtle)", color: "var(--ds-warning)" }}
                             >
                               Duplicate
                             </span>

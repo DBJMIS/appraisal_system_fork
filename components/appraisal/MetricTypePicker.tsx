@@ -95,7 +95,7 @@ export function MetricTypePicker({ current, onSelect, onClose }: MetricTypePicke
   const content = (
     <>
       <div
-        className="fixed inset-0 z-[9998] bg-[#0d0d0d]/40 backdrop-blur-sm"
+        className="fixed inset-0 z-[9998] bg-[var(--ds-text-primary)]/40 backdrop-blur-sm"
         aria-hidden
       />
       <div

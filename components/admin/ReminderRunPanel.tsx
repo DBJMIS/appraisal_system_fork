@@ -125,8 +125,8 @@ export function ReminderRunPanel() {
       title="Appraisal reminders"
       subtitle="Reminders run automatically once a day. Preview what today's run would send, or run the check now. Each reminder is sent at most once."
       icon={<BellIcon />}
-      iconBg="#f1f4f7"
-      iconColor="#3d5a78"
+      iconBg="var(--ds-info-subtle)"
+      iconColor="var(--ds-info)"
     >
       <div className="space-y-5 px-6 py-5" data-reminder-run>
         <div className="flex flex-wrap items-center gap-3">

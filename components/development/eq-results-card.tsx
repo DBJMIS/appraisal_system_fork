@@ -31,29 +31,29 @@ function getStatus(score: number) {
   if (score >= 35)
     return {
       label: "Strength",
-      color: "#2b2d31",
-      bg: "#f3f3f3",
-      stroke: "#0d0e10",
+      color: "var(--ds-accent-hover)",
+      bg: "var(--ds-surface)",
+      stroke: "var(--ds-accent)",
     };
   if (score >= 18)
     return {
       label: "Needs attention",
-      color: "#8a5a00",
-      bg: "#fffbeb",
-      stroke: "#8a5a00",
+      color: "var(--ds-warning)",
+      bg: "var(--ds-warning-subtle)",
+      stroke: "var(--ds-warning)",
     };
   return {
     label: "Dev. priority",
-    color: "#b42318",
-    bg: "#fef2f2",
-    stroke: "#b42318",
+    color: "var(--ds-error)",
+    bg: "var(--ds-error-subtle)",
+    stroke: "var(--ds-error)",
   };
 }
 
 function getOverallBand(total: number) {
-  if (total >= 175) return { label: "High EQ", color: "#2b2d31", bg: "#f3f3f3" };
-  if (total >= 90) return { label: "Developing EQ", color: "#8a5a00", bg: "#fffbeb" };
-  return { label: "Building EQ", color: "#b42318", bg: "#fef2f2" };
+  if (total >= 175) return { label: "High EQ", color: "var(--ds-accent-hover)", bg: "var(--ds-surface)" };
+  if (total >= 90) return { label: "Developing EQ", color: "var(--ds-warning)", bg: "var(--ds-warning-subtle)" };
+  return { label: "Building EQ", color: "var(--ds-error)", bg: "var(--ds-error-subtle)" };
 }
 
 function MiniArc({ score, stroke, delay }: { score: number; stroke: string; delay: number }) {
@@ -81,7 +81,7 @@ function MiniArc({ score, stroke, delay }: { score: number; stroke: string; dela
       height="48"
       style={{ transform: "rotate(-90deg)", display: "block", margin: "0 auto 6px" }}
     >
-      <circle cx="24" cy="24" r={r} fill="none" stroke="var(--color-border-tertiary, #e7e7e7)" strokeWidth="5" />
+      <circle cx="24" cy="24" r={r} fill="none" stroke="var(--color-border-tertiary, var(--ds-border))" strokeWidth="5" />
       <circle
         ref={circleRef}
         cx="24"
@@ -120,7 +120,7 @@ function MainRing({ total }: { total: number }) {
   return (
     <div style={{ position: "relative", flexShrink: 0, width: 130, height: 130 }}>
       <svg viewBox="0 0 130 130" width="130" height="130" style={{ transform: "rotate(-90deg)" }}>
-        <circle cx="65" cy="65" r={r} fill="none" stroke="var(--color-border-tertiary, #e7e7e7)" strokeWidth="10" />
+        <circle cx="65" cy="65" r={r} fill="none" stroke="var(--color-border-tertiary, var(--ds-border))" strokeWidth="10" />
         <circle
           ref={circleRef}
           cx="65"
@@ -175,8 +175,8 @@ export function EqResultsCard({ result, onViewFull, daysUntilRetake = 90 }: Prop
   return (
     <div
       style={{
-        background: "var(--color-background-primary, #fff)",
-        border: "0.5px solid var(--color-border-tertiary, #e7e7e7)",
+        background: "var(--color-background-primary, var(--ds-background))",
+        border: "0.5px solid var(--color-border-tertiary, var(--ds-border))",
         borderRadius: 8,
         overflow: "hidden",
       }}
@@ -268,7 +268,7 @@ export function EqResultsCard({ result, onViewFull, daysUntilRetake = 90 }: Prop
                       style={{
                         width: 80,
                         height: 4,
-                        background: "var(--color-border-tertiary, #e7e7e7)",
+                        background: "var(--color-border-tertiary, var(--ds-border))",
                         borderRadius: 2,
                         overflow: "hidden",
                       }}
@@ -306,7 +306,7 @@ export function EqResultsCard({ result, onViewFull, daysUntilRetake = 90 }: Prop
         style={{
           display: "grid",
           gridTemplateColumns: "repeat(5, 1fr)",
-          borderTop: "0.5px solid var(--color-border-tertiary, #e7e7e7)",
+          borderTop: "0.5px solid var(--color-border-tertiary, var(--ds-border))",
         }}
       >
         {COMPETENCIES.map(({ key, label }, i) => {
@@ -319,7 +319,7 @@ export function EqResultsCard({ result, onViewFull, daysUntilRetake = 90 }: Prop
               style={{
                 padding: "14px 8px",
                 textAlign: "center",
-                borderRight: isLast ? "none" : "0.5px solid var(--color-border-tertiary, #e7e7e7)",
+                borderRight: isLast ? "none" : "0.5px solid var(--color-border-tertiary, var(--ds-border))",
               }}
             >
               <MiniArc score={score} stroke={stroke} delay={300 + i * 100} />
@@ -368,7 +368,7 @@ export function EqResultsCard({ result, onViewFull, daysUntilRetake = 90 }: Prop
       <div
         style={{
           padding: "11px 20px",
-          borderTop: "0.5px solid var(--color-border-tertiary, #e7e7e7)",
+          borderTop: "0.5px solid var(--color-border-tertiary, var(--ds-border))",
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
@@ -384,7 +384,7 @@ export function EqResultsCard({ result, onViewFull, daysUntilRetake = 90 }: Prop
             style={{
               fontSize: 11,
               fontWeight: 600,
-              color: "#2b2d31",
+              color: "var(--ds-accent-hover)",
               background: "none",
               border: "none",
               cursor: "pointer",

@@ -51,13 +51,13 @@ function TypeBadge({ type }: { type: string }) {
 
 function StatusBadge({ status }: { status: string }) {
   const map: Record<string, { label: string; dot: string; className: string }> = {
-    SUBMITTED: { label: "Submitted", dot: "#34d399", className: "bg-ds-success-subtle border-ds-success-border text-ds-success" },
-    PENDING: { label: "Pending", dot: "#fbbf24", className: "bg-ds-warning-subtle border-ds-warning-border text-ds-warning" },
-    IN_PROGRESS: { label: "In progress", dot: "#a78bfa", className: "bg-ds-lavender-subtle border-ds-lavender-border text-ds-lavender-text" },
-    COMPLETED: { label: "Completed", dot: "#34d399", className: "bg-ds-success-subtle border-ds-success-border text-ds-success" },
-    DRAFT: { label: "Draft", dot: "#646f79", className: "bg-ds-surface border-ds-border text-ds-text-secondary" },
-    Active: { label: "Active", dot: "#34d399", className: "bg-ds-success-subtle border-ds-success-border text-ds-success" },
-    Closed: { label: "Closed", dot: "#646f79", className: "bg-ds-surface border-ds-border text-ds-text-secondary" },
+    SUBMITTED: { label: "Submitted", dot: "var(--ds-mint)", className: "bg-ds-success-subtle border-ds-success-border text-ds-success" },
+    PENDING: { label: "Pending", dot: "var(--ds-amber)", className: "bg-ds-warning-subtle border-ds-warning-border text-ds-warning" },
+    IN_PROGRESS: { label: "In progress", dot: "var(--ds-lavender)", className: "bg-ds-lavender-subtle border-ds-lavender-border text-ds-lavender-text" },
+    COMPLETED: { label: "Completed", dot: "var(--ds-mint)", className: "bg-ds-success-subtle border-ds-success-border text-ds-success" },
+    DRAFT: { label: "Draft", dot: "var(--ds-text-secondary)", className: "bg-ds-surface border-ds-border text-ds-text-secondary" },
+    Active: { label: "Active", dot: "var(--ds-mint)", className: "bg-ds-success-subtle border-ds-success-border text-ds-success" },
+    Closed: { label: "Closed", dot: "var(--ds-text-secondary)", className: "bg-ds-surface border-ds-border text-ds-text-secondary" },
   };
   const s = map[status] ?? map.PENDING;
   return (
@@ -262,7 +262,7 @@ export default async function FeedbackCyclePage({
       <div className="bg-white border border-ds-border rounded-ds-panel overflow-hidden mb-4">
         <div className="flex flex-wrap items-center gap-3 px-5 py-4 border-b border-ds-border">
           <div className="w-9 h-9 rounded-ds-panel bg-ds-info-subtle border border-ds-info-border flex items-center justify-center flex-shrink-0">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#3d5a78" strokeWidth="2">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ds-info)" strokeWidth="2">
               <circle cx="12" cy="12" r="4" />
               <path d="M16 8v5a3 3 0 006 0v-1a10 10 0 10-3.92 7.94" />
             </svg>
@@ -343,7 +343,7 @@ export default async function FeedbackCyclePage({
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ds-border px-5 py-3.5">
           <p className="text-[13px] font-medium text-ds-text-secondary">Reviewers</p>
           <div className="flex items-center gap-1.5">
-            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#646f79" strokeWidth="2">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="var(--ds-text-secondary)" strokeWidth="2">
               <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
               <path d="M7 11V7a5 5 0 0110 0v4" />
             </svg>
@@ -389,7 +389,7 @@ export default async function FeedbackCyclePage({
                     <div className="flex items-center gap-2.5">
                       {!showIdentity ? (
                         <div className="w-8 h-8 rounded-full bg-ds-surface border border-ds-border flex items-center justify-center flex-shrink-0">
-                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#646f79" strokeWidth="2">
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--ds-text-secondary)" strokeWidth="2">
                             <path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2" />
                             <circle cx="12" cy="7" r="4" />
                           </svg>

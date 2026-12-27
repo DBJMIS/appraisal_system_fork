@@ -103,30 +103,30 @@ function formatDueDate(date: string | null | undefined): string {
 function statusPillStyle(status: string, isCycle = false): React.CSSProperties {
   const s = (status || "").toLowerCase();
   if (isCycle) {
-    if (s === "active") return { background: "#ecfdf5", color: "#2e7d4f", border: "1px solid #bbf0d9" };
-    return { background: "#f3f3f3", color: "#646f79", border: "1px solid #e7e7e7" };
+    if (s === "active") return { background: "var(--ds-success-subtle)", color: "var(--ds-success)", border: "1px solid var(--ds-success-border)" };
+    return { background: "var(--ds-surface)", color: "var(--ds-text-secondary)", border: "1px solid var(--ds-border)" };
   }
-  if (s === "completed") return { background: "#ecfdf5", color: "#2e7d4f", border: "1px solid #bbf0d9" };
-  if (s === "in progress") return { background: "#f5f3ff", color: "#6d28d9", border: "1px solid #e2d9fd" };
-  if (s === "pending") return { background: "#fffbeb", color: "#8a5a00", border: "1px solid #fbe3a1" };
-  return { background: "#f3f3f3", color: "#646f79", border: "1px solid #e7e7e7" };
+  if (s === "completed") return { background: "var(--ds-success-subtle)", color: "var(--ds-success)", border: "1px solid var(--ds-success-border)" };
+  if (s === "in progress") return { background: "var(--ds-lavender-subtle)", color: "var(--ds-lavender-text)", border: "1px solid var(--ds-lavender-border)" };
+  if (s === "pending") return { background: "var(--ds-warning-subtle)", color: "var(--ds-warning)", border: "1px solid var(--ds-warning-border)" };
+  return { background: "var(--ds-surface)", color: "var(--ds-text-secondary)", border: "1px solid var(--ds-border)" };
 }
 
 function typePillStyle(type: string): React.CSSProperties {
   const t = (type || "").toUpperCase();
-  if (t === "SELF") return { background: "#f3f3f3", color: "#2b2d31", border: "1px solid #e7e7e7" };
-  if (t === "PEER") return { background: "#f3f3f3", color: "#2b2d31", border: "1px solid #e7e7e7" };
-  if (t === "DIRECT_REPORT") return { background: "#f3f3f3", color: "#2b2d31", border: "1px solid #e7e7e7" };
-  if (t === "MANAGER") return { background: "#f3f3f3", color: "#2b2d31", border: "1px solid #e7e7e7" };
-  return { background: "#f3f3f3", color: "#646f79", border: "1px solid #e7e7e7" };
+  if (t === "SELF") return { background: "var(--ds-surface)", color: "var(--ds-accent-hover)", border: "1px solid var(--ds-border)" };
+  if (t === "PEER") return { background: "var(--ds-surface)", color: "var(--ds-accent-hover)", border: "1px solid var(--ds-border)" };
+  if (t === "DIRECT_REPORT") return { background: "var(--ds-surface)", color: "var(--ds-accent-hover)", border: "1px solid var(--ds-border)" };
+  if (t === "MANAGER") return { background: "var(--ds-surface)", color: "var(--ds-accent-hover)", border: "1px solid var(--ds-border)" };
+  return { background: "var(--ds-surface)", color: "var(--ds-text-secondary)", border: "1px solid var(--ds-border)" };
 }
 
 function reviewerChipColor(status: string): string {
   const s = (status || "").toLowerCase();
-  if (s === "completed") return "#2e7d4f";
-  if (s === "in progress") return "#0d0e10";
-  if (s === "pending") return "#8a5a00";
-  return "#646f79";
+  if (s === "completed") return "var(--ds-success)";
+  if (s === "in progress") return "var(--ds-accent)";
+  if (s === "pending") return "var(--ds-warning)";
+  return "var(--ds-text-secondary)";
 }
 
 
@@ -186,9 +186,9 @@ function StatusPill({ status }: { status: string }) {
 }
 
 function scoreBarColor(score: number): string {
-  if (score >= 4) return "#2e7d4f";
-  if (score >= 3) return "#0d0e10";
-  return "#8a5a00";
+  if (score >= 4) return "var(--ds-success)";
+  if (score >= 3) return "var(--ds-accent)";
+  return "var(--ds-warning)";
 }
 
 const thStyle: React.CSSProperties = {
@@ -198,9 +198,9 @@ const thStyle: React.CSSProperties = {
   fontWeight: 600,
   letterSpacing: "0.07em",
   textTransform: "uppercase",
-  color: "#646f79",
-  background: "#f3f3f3",
-  borderBottom: "1px solid #e7e7e7",
+  color: "var(--ds-text-secondary)",
+  background: "var(--ds-surface)",
+  borderBottom: "1px solid var(--ds-border)",
   whiteSpace: "nowrap",
 };
 
@@ -208,7 +208,7 @@ const tdStyle: React.CSSProperties = {
   padding: "12px 16px",
   fontSize: "13.5px",
   verticalAlign: "middle",
-  borderBottom: "1px solid #e7e7e7",
+  borderBottom: "1px solid var(--ds-border)",
 };
 
 export default function Admin360Page() {
@@ -698,14 +698,14 @@ export default function Admin360Page() {
             gap: "12px",
             padding: "14px 16px",
             borderRadius: "8px",
-            background: "#fef2f2",
-            border: "1px solid #fbd5d5",
+            background: "var(--ds-error-subtle)",
+            border: "1px solid var(--ds-error-border)",
             marginBottom: 0,
           }}
         >
           <div>
-            <div style={{ fontWeight: 600, fontSize: "13px", color: "#b42318" }}>Error</div>
-            <div style={{ fontSize: "13px", color: "#b42318" }}>{error}</div>
+            <div style={{ fontWeight: 600, fontSize: "13px", color: "var(--ds-error)" }}>Error</div>
+            <div style={{ fontSize: "13px", color: "var(--ds-error)" }}>{error}</div>
           </div>
         </div>
       )}
@@ -717,14 +717,14 @@ export default function Admin360Page() {
             gap: "12px",
             padding: "14px 16px",
             borderRadius: "8px",
-            background: "#ecfdf5",
-            border: "1px solid #bbf0d9",
+            background: "var(--ds-success-subtle)",
+            border: "1px solid var(--ds-success-border)",
             marginBottom: 0,
           }}
         >
           <div>
-            <div style={{ fontWeight: 600, fontSize: "13px", color: "#2e7d4f" }}>Success</div>
-            <div style={{ fontSize: "13px", color: "#2e7d4f" }}>{success}</div>
+            <div style={{ fontWeight: 600, fontSize: "13px", color: "var(--ds-success)" }}>Success</div>
+            <div style={{ fontSize: "13px", color: "var(--ds-success)" }}>{success}</div>
           </div>
         </div>
       )}
@@ -1086,7 +1086,7 @@ export default function Admin360Page() {
             style={{
               background: "white",
               borderRadius: "8px",
-              border: "1px solid #e7e7e7",
+              border: "1px solid var(--ds-border)",
               boxShadow: "var(--ds-shadow-dialog)",
               maxWidth: "700px",
               width: "100%",
@@ -1105,7 +1105,7 @@ export default function Admin360Page() {
                 zIndex: 1,
                 background: "white",
                 padding: "20px 24px",
-                borderBottom: "1px solid #e7e7e7",
+                borderBottom: "1px solid var(--ds-border)",
                 display: "flex",
                 alignItems: "flex-start",
                 justifyContent: "space-between",
@@ -1130,13 +1130,13 @@ export default function Admin360Page() {
                   {getInitials(detailParticipant.participant_name, detailParticipant.participant_employee_id)}
                 </div>
                 <div style={{ minWidth: 0 }}>
-                  <h2 id="detail-modal-title" className="font-display" style={{ fontSize: "18px", fontWeight: 600, color: "#0d0d0d", margin: 0 }}>
+                  <h2 id="detail-modal-title" className="font-display" style={{ fontSize: "18px", fontWeight: 600, color: "var(--ds-text-primary)", margin: 0 }}>
                     {detailParticipant.participant_name}
                   </h2>
-                  <p style={{ fontSize: "13px", color: "#646f79", marginTop: "2px" }}>
+                  <p style={{ fontSize: "13px", color: "var(--ds-text-secondary)", marginTop: "2px" }}>
                     {[detailParticipant.participant_job_title, detailParticipant.participant_department_name].filter(Boolean).join(" · ") || "—"}
                   </p>
-                  <p style={{ fontSize: "12px", color: "#646f79", marginTop: "6px" }}>
+                  <p style={{ fontSize: "12px", color: "var(--ds-text-secondary)", marginTop: "6px" }}>
                     {cycles.find((c) => c.id === detailCycleId)?.cycle_name ?? ""}
                     {cycles.find((c) => c.id === detailCycleId)?.status && (
                       <span
@@ -1167,17 +1167,17 @@ export default function Admin360Page() {
                   borderRadius: "8px",
                   cursor: "pointer",
                   background: "transparent",
-                  color: "#646f79",
+                  color: "var(--ds-text-secondary)",
                   border: "none",
                   flexShrink: 0,
                 }}
                 onMouseEnter={(e) => {
-                  e.currentTarget.style.background = "#f3f3f3";
-                  e.currentTarget.style.color = "#0d0d0d";
+                  e.currentTarget.style.background = "var(--ds-surface)";
+                  e.currentTarget.style.color = "var(--ds-text-primary)";
                 }}
                 onMouseLeave={(e) => {
                   e.currentTarget.style.background = "transparent";
-                  e.currentTarget.style.color = "#646f79";
+                  e.currentTarget.style.color = "var(--ds-text-secondary)";
                 }}
               >
                 <X size={20} />
@@ -1191,7 +1191,7 @@ export default function Admin360Page() {
                 style={{
                   fontSize: "11px",
                   fontWeight: 600,
-                  color: "#646f79",
+                  color: "var(--ds-text-secondary)",
                   marginBottom: "10px",
                   textTransform: "uppercase",
                   letterSpacing: "0.06em",
@@ -1202,7 +1202,7 @@ export default function Admin360Page() {
               {detailResultsLoading ? (
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "12px", marginBottom: "24px" }}>
                   {[1, 2, 3].map((i) => (
-                    <div key={i} style={{ height: "80px", borderRadius: "8px", background: "#f3f3f3" }} />
+                    <div key={i} style={{ height: "80px", borderRadius: "8px", background: "var(--ds-surface)" }} />
                   ))}
                 </div>
               ) : detailResults ? (
@@ -1224,19 +1224,19 @@ export default function Admin360Page() {
                           style={{
                             padding: "14px 16px",
                             borderRadius: "8px",
-                            background: card.empty ? "#f3f3f3" : "white",
-                            border: "1px solid #e7e7e7",
+                            background: card.empty ? "var(--ds-surface)" : "white",
+                            border: "1px solid var(--ds-border)",
                             opacity: card.empty ? 0.85 : 1,
                           }}
                         >
-                          <div style={{ fontSize: "10px", fontWeight: 600, color: "#646f79", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: "8px" }}>
+                          <div style={{ fontSize: "10px", fontWeight: 600, color: "var(--ds-text-secondary)", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: "8px" }}>
                             {card.label}
                           </div>
                           {card.empty ? (
-                            <span style={{ fontSize: "15px", color: "#646f79" }}>—</span>
+                            <span style={{ fontSize: "15px", color: "var(--ds-text-secondary)" }}>—</span>
                           ) : (
                             <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                              <div style={{ width: "48px", height: "6px", borderRadius: "3px", background: "#e7e7e7", overflow: "hidden" }}>
+                              <div style={{ width: "48px", height: "6px", borderRadius: "3px", background: "var(--ds-border)", overflow: "hidden" }}>
                                 <div
                                   style={{
                                     width: `${((card.value ?? 0) / 5) * 100}%`,
@@ -1257,9 +1257,9 @@ export default function Admin360Page() {
               ) : (
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "12px", marginBottom: "24px" }}>
                   {["Self", "Peer avg", "Direct reports avg"].map((label) => (
-                    <div key={label} style={{ padding: "14px 16px", borderRadius: "8px", background: "#f3f3f3", border: "1px solid #e7e7e7" }}>
-                      <div style={{ fontSize: "10px", fontWeight: 600, color: "#646f79", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: "8px" }}>{label}</div>
-                      <span style={{ fontSize: "15px", color: "#646f79" }}>—</span>
+                    <div key={label} style={{ padding: "14px 16px", borderRadius: "8px", background: "var(--ds-surface)", border: "1px solid var(--ds-border)" }}>
+                      <div style={{ fontSize: "10px", fontWeight: 600, color: "var(--ds-text-secondary)", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: "8px" }}>{label}</div>
+                      <span style={{ fontSize: "15px", color: "var(--ds-text-secondary)" }}>—</span>
                     </div>
                   ))}
                 </div>
@@ -1272,7 +1272,7 @@ export default function Admin360Page() {
                   style={{
                     fontSize: "11px",
                     fontWeight: 600,
-                    color: "#646f79",
+                    color: "var(--ds-text-secondary)",
                     margin: 0,
                     textTransform: "uppercase",
                     letterSpacing: "0.06em",
@@ -1281,21 +1281,21 @@ export default function Admin360Page() {
                   Reviewers
                 </h3>
                 {detailParticipant.reviewers.length > 0 && (
-                  <span style={{ fontSize: "12px", color: "#646f79" }}>
+                  <span style={{ fontSize: "12px", color: "var(--ds-text-secondary)" }}>
                     {detailParticipant.reviewers.filter((r) => (r.status || "").toLowerCase() === "completed").length}/{detailParticipant.reviewers.length} completed
                   </span>
                 )}
               </div>
               {cycles.find((c) => c.id === detailCycleId)?.status === "Active" && (
-                <div style={{ marginBottom: "16px", padding: "14px", background: "#f3f3f3", borderRadius: "8px", border: "1px solid #e7e7e7" }}>
+                <div style={{ marginBottom: "16px", padding: "14px", background: "var(--ds-surface)", borderRadius: "8px", border: "1px solid var(--ds-border)" }}>
                   <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", alignItems: "flex-end" }}>
                     <div>
-                      <label style={{ display: "block", fontSize: "11px", color: "#646f79", marginBottom: "4px" }}>Employee ID</label>
+                      <label style={{ display: "block", fontSize: "11px", color: "var(--ds-text-secondary)", marginBottom: "4px" }}>Employee ID</label>
                       <select
                         value={modalAddReviewerEmployeeId}
                         onChange={(e) => setModalAddReviewerEmployeeId(e.target.value)}
                         disabled={modalEligibleLoading}
-                        style={{ padding: "6px 10px", borderRadius: "6px", border: "1px solid #e7e7e7", fontSize: "13px", minWidth: "200px" }}
+                        style={{ padding: "6px 10px", borderRadius: "6px", border: "1px solid var(--ds-border)", fontSize: "13px", minWidth: "200px" }}
                       >
                         <option value="">{modalEligibleLoading ? "Loading…" : "Select reviewer…"}</option>
                         {modalEligibleEmployees.map((emp) => (
@@ -1306,14 +1306,14 @@ export default function Admin360Page() {
                       </select>
                     </div>
                     <div>
-                      <label style={{ display: "block", fontSize: "11px", color: "#646f79", marginBottom: "4px" }}>Type</label>
+                      <label style={{ display: "block", fontSize: "11px", color: "var(--ds-text-secondary)", marginBottom: "4px" }}>Type</label>
                       <select
                         value={modalAddReviewerType}
                         onChange={(e) => {
                           setModalAddReviewerType(e.target.value as "PEER" | "DIRECT_REPORT" | "MANAGER");
                           setModalAddReviewerEmployeeId("");
                         }}
-                        style={{ padding: "6px 10px", borderRadius: "6px", border: "1px solid #e7e7e7", fontSize: "13px" }}
+                        style={{ padding: "6px 10px", borderRadius: "6px", border: "1px solid var(--ds-border)", fontSize: "13px" }}
                       >
                         <option value="PEER">Peer</option>
                         <option value="DIRECT_REPORT">Direct Report</option>
@@ -1330,7 +1330,7 @@ export default function Admin360Page() {
                         fontSize: "13px",
                         fontWeight: 500,
                         cursor: modalAddSubmitting ? "not-allowed" : "pointer",
-                        background: "#3d5a78",
+                        background: "var(--ds-info)",
                         color: "white",
                         border: "none",
                       }}
@@ -1340,7 +1340,7 @@ export default function Admin360Page() {
                   </div>
                 </div>
               )}
-              <table style={{ width: "100%", borderCollapse: "collapse", border: "1px solid #e7e7e7", borderRadius: "8px", overflow: "hidden" }}>
+              <table style={{ width: "100%", borderCollapse: "collapse", border: "1px solid var(--ds-border)", borderRadius: "8px", overflow: "hidden" }}>
                 <thead>
                   <tr>
                     <th style={thStyle}>Reviewer</th>
@@ -1371,7 +1371,7 @@ export default function Admin360Page() {
                           </div>
                           <div>
                             <div style={{ fontWeight: 500 }}>{r.reviewer_name}</div>
-                            <div style={{ fontSize: "11px", color: "#646f79" }}>{r.reviewer_employee_id}</div>
+                            <div style={{ fontSize: "11px", color: "var(--ds-text-secondary)" }}>{r.reviewer_employee_id}</div>
                           </div>
                         </div>
                       </td>
@@ -1422,7 +1422,7 @@ export default function Admin360Page() {
                                     fontWeight: 500,
                                     cursor: reopenLoading === r.id ? "not-allowed" : "pointer",
                                     background: "none",
-                                    color: "#0d0e10",
+                                    color: "var(--ds-accent)",
                                     border: "none",
                                   }}
                                 >
@@ -1440,7 +1440,7 @@ export default function Admin360Page() {
                                     fontWeight: 500,
                                     cursor: removeResponseLoading === r.id ? "not-allowed" : "pointer",
                                     background: "none",
-                                    color: "#8a5a00",
+                                    color: "var(--ds-warning)",
                                     border: "none",
                                   }}
                                 >
@@ -1456,14 +1456,14 @@ export default function Admin360Page() {
                                   fontWeight: 500,
                                   cursor: "pointer",
                                   background: "none",
-                                  color: "#b42318",
+                                  color: "var(--ds-error)",
                                   border: "none",
                                 }}
                                 onMouseEnter={(e) => {
-                                  e.currentTarget.style.color = "#b42318";
+                                  e.currentTarget.style.color = "var(--ds-error)";
                                 }}
                                 onMouseLeave={(e) => {
-                                  e.currentTarget.style.color = "#b42318";
+                                  e.currentTarget.style.color = "var(--ds-error)";
                                 }}
                               >
                                 Remove
@@ -1477,7 +1477,7 @@ export default function Admin360Page() {
                 </tbody>
               </table>
               {detailParticipant.reviewers.length === 0 && (
-                <p style={{ textAlign: "center", fontSize: "13px", color: "#646f79", padding: "16px 0" }}>No reviewers assigned.</p>
+                <p style={{ textAlign: "center", fontSize: "13px", color: "var(--ds-text-secondary)", padding: "16px 0" }}>No reviewers assigned.</p>
               )}
             </div>
           </div>

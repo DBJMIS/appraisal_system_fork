@@ -10,6 +10,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
 
 export interface ConfirmNoteField {
   label: string;
@@ -106,7 +108,7 @@ export function ConfirmActionDialog({
               {note.label}
               {minLength > 0 ? <span className="text-ds-error"> *</span> : <span className="font-normal text-ds-text-secondary"> (optional)</span>}
             </label>
-            <textarea
+            <Textarea
               id={noteId}
               required={minLength > 0}
               aria-required={minLength > 0}
@@ -119,7 +121,7 @@ export function ConfirmActionDialog({
                 setNoteValue(e.target.value);
                 if (error) setError(null);
               }}
-              className="w-full rounded-[8px] border border-ds-border px-3 py-2 text-[13px] text-ds-text-primary focus:outline-none focus:ring-2 focus:ring-ds-accent/30"
+              className="min-h-0 text-[13px]"
             />
             {minLength > 0 && trimmed.length < minLength && (
               <p className="text-[11px] text-ds-text-secondary">At least {minLength} characters.</p>
@@ -138,17 +140,15 @@ export function ConfirmActionDialog({
           >
             {cancelLabel}
           </AlertDialogCancel>
-          <button
+          <Button
             type="button"
             data-confirm-dialog-confirm
+            variant={destructive ? "destructive" : "default"}
             disabled={busy || confirmDisabled || noteShort}
             onClick={confirm}
-            className={`h-auto rounded-[8px] px-4 py-2 text-[12px] font-semibold text-white disabled:opacity-50 ${
-              destructive ? "bg-ds-error hover:opacity-90" : "bg-ds-accent hover:bg-ds-accent-hover"
-            }`}
           >
             {busy ? busyLabel : confirmLabel}
-          </button>
+          </Button>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

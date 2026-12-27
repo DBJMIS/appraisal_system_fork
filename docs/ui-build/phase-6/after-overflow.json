@@ -1,0 +1,121 @@
+{
+  "report": [
+    {
+      "slug": "login",
+      "width": 1440,
+      "overflow": 0,
+      "text": "v0.3.0 Development Bank of Jamaica Performance Management System Welcome back Sign in with your work account to continue. Sign in with Microsoft Test account access UAT testing For HR UAT only. Production staff should use Microsoft sign-in above. Email Password Sign in with test ",
+      "manager": false
+    },
+    {
+      "slug": "dashboard-employee",
+      "width": 1440,
+      "overflow": 0,
+      "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Home Dashboard SE SYNTHETIC Employee Employee Dashboard What needs your action, then your appraisal. Needs your action · 1 Your appraisal(1) Complete and submit your workplan Agree objectives, weigh",
+      "manager": false
+    },
+    {
+      "slug": "draft-workplan",
+      "width": 1440,
+      "overflow": 0,
+      "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History My Appraisals Appraisal details SE SYNTHETIC Employee Employee Back to Appraisals SYNTHETIC Employee One Status: Draft Review Annual Review Cycle SYNTHETIC UAT-2041 Mid-Year Period 1 Apr 2041 – 31 M",
+      "manager": false
+    },
+    {
+      "slug": "dashboard-supervisor",
+      "width": 1440,
+      "overflow": 0,
+      "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Home Dashboard SS SYNTHETIC Supervisor Supervisor Dashboard What needs your action, then your appraisal. Needs your action · 2 Your team(2) Assess SYNTHETIC Awaiting Assessment's results Verify each",
+      "manager": true
+    },
+    {
+      "slug": "review-workplan",
+      "width": 1440,
+      "overflow": 0,
+      "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History My Appraisals Appraisal details SS SYNTHETIC Supervisor Supervisor Back to Appraisals SYNTHETIC Awaiting Assessment Status: Supervisor Review Review Annual Review Cycle SYNTHETIC UAT-2041 Mid-Year P",
+      "manager": false
+    },
+    {
+      "slug": "department",
+      "width": 1440,
+      "overflow": 0,
+      "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Department overview Home Department overview SH SYNTHETIC Head of Department Department head Department overview Appraisals in the departments you head, for SYNTHETIC UAT-2041 Mid-Year. Read-only: o",
+      "manager": true
+    },
+    {
+      "slug": "dashboard-hr",
+      "width": 1440,
+      "overflow": 0,
+      "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Department overview HR HR operations HR review All Appraisals Workflow exceptions Performance analytics All 360 Reviews HR Administration Home Dashboard SH SYNTHETIC HR HR Dashboard What needs your ",
+      "manager": false
+    },
+    {
+      "slug": "admin-cycles",
+      "width": 1440,
+      "overflow": 0,
+      "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Department overview HR HR operations HR review All Appraisals Workflow exceptions Performance analytics All 360 Reviews HR Administration Home HR Administration SH SYNTHETIC HR HR HR Administration ",
+      "manager": false
+    },
+    {
+      "slug": "login",
+      "width": 390,
+      "overflow": 0,
+      "text": "v0.3.0 Development Bank of Jamaica Performance Management System Welcome back Sign in with your work account to continue. Sign in with Microsoft Test account access UAT testing For HR UAT only. Production staff should use Microsoft sign-in above. Email Password Sign in with test ",
+      "manager": false
+    },
+    {
+      "slug": "dashboard-employee",
+      "width": 390,
+      "overflow": 0,
+      "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Home Dashboard SE Dashboard What needs your action, then your appraisal. Needs your action · 1 Your appraisal(1) Complete and submit your workplan Agree objectives, weights and competencies, then su",
+      "manager": false
+    },
+    {
+      "slug": "draft-workplan",
+      "width": 390,
+      "overflow": 0,
+      "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History My Appraisals Appraisal details SE Back to Appraisals SYNTHETIC Employee One Status: Draft Review Annual Review Cycle SYNTHETIC UAT-2041 Mid-Year Period 1 Apr 2041 – 31 Mar 2042 Supervisor SYNTHETIC",
+      "manager": false
+    },
+    {
+      "slug": "dashboard-supervisor",
+      "width": 390,
+      "overflow": 0,
+      "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Home Dashboard SS Dashboard What needs your action, then your appraisal. Needs your action · 2 Your team(2) Assess SYNTHETIC Awaiting Assessment's results Verify each result, rate the competencies a",
+      "manager": true
+    },
+    {
+      "slug": "review-workplan",
+      "width": 390,
+      "overflow": 0,
+      "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History My Appraisals Appraisal details SS Back to Appraisals SYNTHETIC Awaiting Assessment Status: Supervisor Review Review Annual Review Cycle SYNTHETIC UAT-2041 Mid-Year Period 1 Apr 2041 – 31 Mar 2042 S",
+      "manager": false
+    },
+    {
+      "slug": "department",
+      "width": 390,
+      "overflow": 0,
+      "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Department overview Home Department overview SH Department overview Appraisals in the departments you head, for SYNTHETIC UAT-2041 Mid-Year. Read-only: open an appraisal to see it in full. Cycle SYN",
+      "manager": true
+    },
+    {
+      "slug": "dashboard-hr",
+      "width": 390,
+      "overflow": 0,
+      "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Department overview HR HR operations HR review All Appraisals Workflow exceptions Performance analytics All 360 Reviews HR Administration Home Dashboard SH Dashboard What needs your action, then you",
+      "manager": false
+    },
+    {
+      "slug": "admin-cycles",
+      "width": 390,
+      "overflow": 0,
+      "text": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Department overview HR HR operations HR review All Appraisals Workflow exceptions Performance analytics All 360 Reviews HR Administration Home HR Administration SH HR Administration Configure the ap",
+      "manager": false
+    }
+  ],
+  "inactive": {
+    "path": "/login",
+    "alert": "Sign in failed. Please check your email and password."
+  },
+  "department": "Main Dashboard My Appraisals 360 Feedback Development Profile Performance History Department overview Home Department overview SH SYNTHETIC Head of Department Department head Department overview Appraisals in the departments you head, for SYNTHETIC UAT-2041 Mid-Year. Read-only: open an appraisal to see it in full. Cycle SYNTHETIC UAT-2041 Mid-Year (open) SYNTHETIC UAT-2041 Plain (open) SYNTHETIC UAT-2040 Historical (open) Apply Appraisals 10 Completed 0 (0.0%) No appraisal in this cycle 3 Departments 1 By stage Planning: 3 Workplan awaiting approval: 1 In progress: 3 Self-assessment: 0 Supervisor review: 1 Sign-off: 1 HR review: 1 Complete: 0 People · 13 Employee Supervisor Status Official grade Action SYNTHETIC Awaiting Assessment SYNTHETIC Supervisor Finance Supervisor Review — Open SYNTHETIC Awaiting HR SYNTHETIC Supervisor Finance HR Review — Open SYNTHETIC Awaiting Signature SYNTHETIC Supervisor Finance Pending Sign-off — Open SYNTHETIC Direct Report SYNTHETIC Manager Track In progress — Open SYNTHETIC Employee One SYNTHETIC Supervisor Finance Draft — Open SYNTHETIC Historical Employee — No appraisal yet — SYNTHETIC Inactive Employee(no longer active) SYNTHETIC Supervisor Fina"
+}

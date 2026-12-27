@@ -305,13 +305,13 @@ describe("Start Final Review", () => {
 
   it("workflow-transition actions keep the dark primary treatment; the bottom Save is the neutral outline", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ canSubmit: true, blockers: [] }) })));
-    const dark = "rgb(13, 14, 16)";
+    const dark = "var(--ds-accent)";
     await renderTabs("IN_PROGRESS", { employee: true });
     expect(startButton()!.style.background).toBe(dark);
     await renderTabs("SELF_ASSESSMENT", { employee: true });
     const submit = [...container.querySelectorAll("button")].find((b) => b.textContent?.includes("Submit Self-Assessment"))!;
     expect(submit.style.background).toBe(dark);
-    expect(submit.style.color).toBe("white");
+    expect(submit.style.color).toMatch(/^(white|var\(--ds-on-primary\))$/);
     const tabs = read("components/appraisal/AppraisalTabs.tsx");
     const saveBlock = tabs.slice(tabs.indexOf("data-bottom-save"), tabs.indexOf("data-bottom-save") + 400);
     expect(saveBlock).toContain("border-ds-border-strong");
