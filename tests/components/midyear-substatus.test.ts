@@ -199,9 +199,9 @@ describe("Mid-Year sub-status mapping", () => {
     expect(dot().className).toContain("bg-ds-lavender");
   });
 
-  it("EMPLOYEE_SUBMITTED: Manager review (amber)", async () => {
+  it("EMPLOYEE_SUBMITTED: Supervisor review (amber)", async () => {
     await render(subStatus({ status: "EMPLOYEE_SUBMITTED", review_mode: "FORMAL" }));
-    expect(pillText()).toBe("Mid-Year · Manager review");
+    expect(pillText()).toBe("Mid-Year · Supervisor review");
     expect(dot().className).toContain("bg-ds-amber");
   });
 
@@ -243,7 +243,7 @@ describe("Mid-Year sub-status mapping", () => {
     act(() => root.unmount());
     root = createRoot(container);
     await render(subStatus({ status: "EMPLOYEE_SUBMITTED", review_mode: "FORMAL_SCORED" }, false));
-    expect(pillText()).toBe("Mid-Year · Scored · Manager review");
+    expect(pillText()).toBe("Mid-Year · Scored · Supervisor review");
   });
 
   it("follows the check-ins tab without a page refresh", async () => {

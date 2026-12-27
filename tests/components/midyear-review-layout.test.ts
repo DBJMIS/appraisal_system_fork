@@ -359,7 +359,7 @@ describe("employee editable view", () => {
 
   it("shows the manager's note compactly", async () => {
     await render(checkIn({ note_to_employee: "Please focus on the backlog." }), "EMPLOYEE");
-    expect(text("[data-midyear-note]")).toBe("Note from your manager: Please focus on the backlog.");
+    expect(text("[data-midyear-note]")).toBe("Note from your supervisor: Please focus on the backlog.");
   });
 });
 
@@ -372,7 +372,7 @@ describe("manager editable view", () => {
 
   it("shows the employee's values beside the manager inputs", async () => {
     await render(submitted(), "MANAGER");
-    expect(text("[data-midyear-header-status]")).toBe("Manager review");
+    expect(text("[data-midyear-header-status]")).toBe("Supervisor review");
     expect(text("[data-midyear-header-detail]")).toBe("Submitted by Jane Brown on 12 Oct 2026");
     const row = $("[data-midyear-workplan-row='wi-num']")!;
     expect(text("[data-midyear-employee-status]", row)).toBe("EmployeeOn track");
@@ -420,12 +420,12 @@ describe("read-only and completed views", () => {
     await render(reviewed(), "EMPLOYEE");
     const table = $("[data-midyear-workplan-table]")!;
     expect(table.dataset.midyearWorkplanTable).toBe("readonly");
-    expect(headColumns(table)).toEqual(["Objective", "Target", "Employee", "Manager"]);
+    expect(headColumns(table)).toEqual(["Objective", "Target", "Employee", "Supervisor"]);
     const row = $("[data-midyear-workplan-row='wi-num']")!;
     expect(text("[data-midyear-party='employee'] [data-midyear-summary]", row)).toBe("Actual: 8 · Result: 80%");
     expect(text("[data-midyear-party='manager'] [data-midyear-summary]", row)).toBe("Actual: 7 · Result: 70%");
     expect(text("[data-midyear-party='manager'] [data-midyear-status-tag]", row)).toBe("At risk");
-    expect(headColumns($("[data-midyear-competencies]")!)).toEqual(["Competency", "Weight", "Employee", "Manager"]);
+    expect(headColumns($("[data-midyear-competencies]")!)).toEqual(["Competency", "Weight", "Employee", "Supervisor"]);
     expect(document.body.textContent).toContain("Solid half-year.");
     expect(document.querySelectorAll("input, select, textarea")).toHaveLength(0);
     expect($("[data-midyear-action-bar]")).toBeNull();
@@ -442,14 +442,14 @@ describe("read-only and completed views", () => {
     await act(async () => root.render(createElement(HistoryCheckInCard, { checkIn: ci, ratingScale: scale })));
     await act(async () => (document.querySelector(".cursor-pointer") as HTMLElement).click());
     const history = $("[data-midyear-history]")!;
-    expect(headColumns($("[data-midyear-workplan-table]", history)!)).toEqual(["Objective", "Target", "Employee", "Manager"]);
+    expect(headColumns($("[data-midyear-workplan-table]", history)!)).toEqual(["Objective", "Target", "Employee", "Supervisor"]);
     expect($("[data-midyear-competencies]", history)!.dataset.midyearCompetencyGrid).toBe("readonly");
     expect(history.querySelectorAll("input, select, textarea")).toHaveLength(0);
   });
 });
 
 describe("sticky action bar", () => {
-  it("employee: Save draft on the left, Submit to manager on the right, pinned to the bottom", async () => {
+  it("employee: Save draft on the left, Submit to supervisor on the right, pinned to the bottom", async () => {
     await render(checkIn(), "EMPLOYEE");
     const bar = $("[data-midyear-action-bar]")!;
     expect(bar.className).toContain("sticky");
@@ -457,13 +457,13 @@ describe("sticky action bar", () => {
     expect(bar.className).toContain("bg-white");
     const [left, right] = [...bar.firstElementChild!.children] as HTMLElement[];
     expect(button("Save draft", left)).toBeDefined();
-    expect(button("Submit to manager", right)).toBeDefined();
+    expect(button("Submit to supervisor", right)).toBeDefined();
     expect(bar.parentElement!.lastElementChild).toBe(bar);
   });
 
   it("keeps the submit confirmation step", async () => {
     await render(completedCheckIn(), "EMPLOYEE");
-    await act(async () => button("Submit to manager").click());
+    await act(async () => button("Submit to supervisor").click());
     expect(document.body.textContent).toContain("Once submitted you cannot edit.");
     await act(async () => button("Confirm submit").click());
     expect(lastBody().action).toBe("EMPLOYEE_SUBMIT");
@@ -471,7 +471,7 @@ describe("sticky action bar", () => {
 
   it("manager actions and the complete action live in the same bar", async () => {
     await render({ ...checkIn(), status: "EMPLOYEE_SUBMITTED" }, "MANAGER");
-    expect(button("Submit manager review ✓", $("[data-midyear-action-bar]")!)).toBeDefined();
+    expect(button("Submit supervisor review ✓", $("[data-midyear-action-bar]")!)).toBeDefined();
     act(() => root.unmount());
     root = createRoot(container);
     await render({ ...checkIn(), status: "MANAGER_REVIEWED" }, "MANAGER");
@@ -482,7 +482,7 @@ describe("sticky action bar", () => {
     await render(checkIn(), "MANAGER");
     const bar = $("[data-midyear-action-bar]")!;
     expect($("[data-cancel-checkin]", bar)).not.toBeNull();
-    expect(button("Add manager response", bar).disabled).toBe(true);
+    expect(button("Add supervisor response", bar).disabled).toBe(true);
     expect(text("[data-midyear-header-detail]")).toBe("Awaiting employee input from Jane Brown");
   });
 });

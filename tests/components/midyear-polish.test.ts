@@ -215,7 +215,7 @@ describe("completed Mid-Year Review", () => {
     expect(text('[data-midyear-party="manager"] [data-midyear-summary]', row)).toBe("Actual: 7 · Result: 70%");
     expect(text("[data-midyear-employee-rating]", history)).toContain("7 · Meets expectations well");
     expect(text("[data-midyear-manager-rating]", history)).toContain("8 · Exceeds expectations");
-    expect(text("[data-midyear-times]", history)).toBe("Manager review submitted: 20 Oct 2026, 10:00 AM·Completed: 22 Oct 2026, 10:00 AM");
+    expect(text("[data-midyear-times]", history)).toBe("Supervisor review submitted: 20 Oct 2026, 10:00 AM·Completed: 22 Oct 2026, 10:00 AM");
   });
 
   it("the stored Mid-Year score shows with its grade", async () => {
@@ -284,18 +284,18 @@ describe("manager review timestamps", () => {
 
   it("initial manager submission only: no Last revised", async () => {
     await renderActive(stamped(T.submitted, { status: "MANAGER_REVIEWED", manager_reviewed_at: T.submitted, updated_at: T.submitted }));
-    expect(times()).toEqual({ submitted: "Manager review submitted: 20 Oct 2026, 10:00 AM" });
+    expect(times()).toEqual({ submitted: "Supervisor review submitted: 20 Oct 2026, 10:00 AM" });
   });
 
   it("the employee's earlier saves never count as manager revisions", async () => {
     await renderActive(stamped(T.employee, { status: "MANAGER_REVIEWED", manager_reviewed_at: T.submitted, updated_at: T.submitted }));
-    expect(times()).toEqual({ submitted: "Manager review submitted: 20 Oct 2026, 10:00 AM" });
+    expect(times()).toEqual({ submitted: "Supervisor review submitted: 20 Oct 2026, 10:00 AM" });
   });
 
   it("manager edits after submission add Last revised and keep the submission time", async () => {
     await renderActive(stamped(T.revised, { status: "MANAGER_REVIEWED", manager_reviewed_at: T.submitted, updated_at: T.revised }));
     expect(times()).toEqual({
-      submitted: "Manager review submitted: 20 Oct 2026, 10:00 AM",
+      submitted: "Supervisor review submitted: 20 Oct 2026, 10:00 AM",
       revised: "Last revised: 21 Oct 2026, 2:30 PM",
     });
     await renderActive(stamped(T.submitted, { status: "MANAGER_REVIEWED", manager_reviewed_at: T.submitted, updated_at: T.revised }));
@@ -305,7 +305,7 @@ describe("manager review timestamps", () => {
   it("a completed review shows submission, last revision and completion", async () => {
     await renderHistory(stamped(T.revised, { status: "COMPLETE", manager_reviewed_at: T.submitted, updated_at: T.completed }));
     expect(times()).toEqual({
-      submitted: "Manager review submitted: 20 Oct 2026, 10:00 AM",
+      submitted: "Supervisor review submitted: 20 Oct 2026, 10:00 AM",
       revised: "Last revised: 21 Oct 2026, 2:30 PM",
       completed: "Completed: 22 Oct 2026, 10:00 AM",
     });
@@ -315,7 +315,7 @@ describe("manager review timestamps", () => {
   it("a completed review without later edits omits Last revised", async () => {
     await renderHistory(stamped(T.submitted, { status: "COMPLETE", manager_reviewed_at: T.submitted, updated_at: T.completed }));
     expect(times()).toEqual({
-      submitted: "Manager review submitted: 20 Oct 2026, 10:00 AM",
+      submitted: "Supervisor review submitted: 20 Oct 2026, 10:00 AM",
       completed: "Completed: 22 Oct 2026, 10:00 AM",
     });
   });
@@ -324,7 +324,7 @@ describe("manager review timestamps", () => {
     const reopened = { status: "EMPLOYEE_SUBMITTED" as const, manager_reviewed_at: T.submitted, updated_at: T.reopened, midyear_revisions: [revision(null)] };
     await renderActive(stamped(T.revised, reopened));
     expect(times()).toEqual({
-      submitted: "Manager review submitted: 20 Oct 2026, 10:00 AM",
+      submitted: "Supervisor review submitted: 20 Oct 2026, 10:00 AM",
       revised: "Last revised: 21 Oct 2026, 2:30 PM",
     });
     await renderActive(stamped(T.draft, { ...reopened, updated_at: T.draft }));
@@ -340,7 +340,7 @@ describe("manager review timestamps", () => {
       })
     );
     expect(times()).toEqual({
-      submitted: "Manager review submitted: 20 Oct 2026, 10:00 AM",
+      submitted: "Supervisor review submitted: 20 Oct 2026, 10:00 AM",
       revised: "Last revised: 4 Nov 2026, 10:00 AM",
     });
   });
@@ -356,7 +356,7 @@ describe("manager review timestamps", () => {
       })
     );
     expect(times()).toEqual({
-      submitted: "Manager review submitted: 20 Oct 2026, 10:00 AM",
+      submitted: "Supervisor review submitted: 20 Oct 2026, 10:00 AM",
       revised: "Last revised: 4 Nov 2026, 10:00 AM",
       completed: "Revised review completed: 5 Nov 2026, 10:00 AM",
     });

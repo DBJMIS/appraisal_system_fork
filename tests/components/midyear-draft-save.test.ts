@@ -261,7 +261,7 @@ describe("the save request is unchanged", () => {
   it("submit keeps its existing error handling", async () => {
     fetchMock.mockResolvedValueOnce({ ok: false, json: async () => ({ error: "Incomplete." }) });
     await render(checkIn(), "EMPLOYEE");
-    await act(async () => button("Submit to manager").click());
+    await act(async () => button("Submit to supervisor").click());
     await act(async () => button("Confirm submit").click());
     expect(alertMock).toHaveBeenCalledWith("Incomplete.");
     expect(toast()).toBeNull();

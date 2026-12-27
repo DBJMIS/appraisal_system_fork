@@ -167,12 +167,12 @@ function deferred() {
   return { promise, resolve };
 }
 
-describe("Submit to manager on a scored Mid-Year Review", () => {
+describe("Submit to supervisor on a scored Mid-Year Review", () => {
   it("is visible but disabled while required employee items are missing", async () => {
     await render(incompleteReview());
     const btn = submitButton()!;
     expect(btn).not.toBeNull();
-    expect(btn.textContent).toContain("Submit to manager");
+    expect(btn.textContent).toContain("Submit to supervisor");
     expect(btn.disabled).toBe(true);
     expect(btn.classList.contains("bg-ds-surface")).toBe(true);
     expect(btn.classList.contains("text-ds-text-muted")).toBe(true);
@@ -307,7 +307,7 @@ describe("requirements follow the current form values", () => {
   });
 });
 
-const MANAGER_HELP = "Complete the required manager items before submitting.";
+const MANAGER_HELP = "Complete the required supervisor items before submitting.";
 const managerSubmit = () => document.querySelector<HTMLButtonElement>("[data-midyear-manager-submit]")!;
 const rating = (id: string) => document.querySelector<HTMLSelectElement>(`[data-midyear-rating="${id}"]`)!;
 
@@ -335,7 +335,7 @@ describe("Submit manager review on a scored Mid-Year Review", () => {
   it("is visible but disabled, with neutral styling and an accessible tooltip, while manager items are missing", async () => {
     await render(managerIncomplete(), "MANAGER");
     const btn = managerSubmit();
-    expect(btn.textContent).toBe("Submit manager review ✓");
+    expect(btn.textContent).toBe("Submit supervisor review ✓");
     expect(btn.disabled).toBe(true);
     expect(btn.classList.contains("bg-ds-surface")).toBe(true);
     expect(btn.classList.contains("bg-ds-accent")).toBe(false);
@@ -361,7 +361,7 @@ describe("Submit manager review on a scored Mid-Year Review", () => {
     expect(btn.classList.contains("bg-ds-accent")).toBe(true);
     expect(btn.hasAttribute("aria-describedby")).toBe(false);
     expect(btn.parentElement!.hasAttribute("title")).toBe(false);
-    expect(document.querySelector("[data-midyear-ready]")!.textContent).toContain("All required manager items complete");
+    expect(document.querySelector("[data-midyear-ready]")!.textContent).toContain("All required supervisor items complete");
   });
 
   it("completing the missing rating enables it without saving", async () => {
@@ -461,7 +461,7 @@ describe("Submit manager review on a scored Mid-Year Review", () => {
     await act(async () => pending.resolve(ok()));
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(onUpdate).toHaveBeenCalledTimes(1);
-    expect(managerSubmit().textContent).toBe("Submit manager review ✓");
+    expect(managerSubmit().textContent).toBe("Submit supervisor review ✓");
   });
 
   it("a server 422 is still reported and the button recovers", async () => {
@@ -474,7 +474,7 @@ describe("Submit manager review on a scored Mid-Year Review", () => {
     expect(alertMock).toHaveBeenCalledWith("The Mid-Year Review is incomplete.\n• Core competencies: 1 manager rating(s) missing.");
     expect(onUpdate).not.toHaveBeenCalled();
     expect(managerSubmit().disabled).toBe(false);
-    expect(managerSubmit().textContent).toBe("Submit manager review ✓");
+    expect(managerSubmit().textContent).toBe("Submit supervisor review ✓");
   });
 });
 

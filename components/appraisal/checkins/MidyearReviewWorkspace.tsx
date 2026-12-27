@@ -68,7 +68,7 @@ function Sep() {
 function headerDetail(view: MidyearWorkspaceView, checkIn: CheckInWithResponses, employeeName: string) {
   switch (view) {
     case "EMPLOYEE_EDIT":
-      return "Your manager is waiting for your input";
+      return "Your supervisor is waiting for your input";
     case "MANAGER_WAITING":
       return `Awaiting employee input from ${employeeName}`;
     case "MANAGER_EDIT": {
@@ -80,8 +80,8 @@ function headerDetail(view: MidyearWorkspaceView, checkIn: CheckInWithResponses,
       return checkIn.status === "OPEN"
         ? "Awaiting employee input"
         : checkIn.status === "EMPLOYEE_SUBMITTED"
-          ? "Awaiting manager review"
-          : "Manager reviewed — awaiting completion";
+          ? "Awaiting supervisor review"
+          : "Supervisor reviewed — awaiting completion";
   }
 }
 
@@ -134,7 +134,7 @@ export function MidyearReviewTimes({ checkIn, className = "" }: { checkIn: Check
   const timeline = midyearReviewTimeline(checkIn);
   if (!timeline) return null;
   const items = [
-    ["submitted", "Manager review submitted", timeline.managerSubmittedAt],
+    ["submitted", "Supervisor review submitted", timeline.managerSubmittedAt],
     ["revised", "Last revised", timeline.lastRevisedAt],
     ["completed", timeline.revisedCompletion ? "Revised review completed" : "Completed", timeline.completedAt],
   ].filter((item): item is [string, string, string] => item[2] != null);
@@ -178,7 +178,7 @@ function MidyearRevisionNotice({ checkIn, view }: { checkIn: CheckInWithResponse
       </p>
       <p className="text-ds-text-secondary">
         {view === "MANAGER_EDIT"
-          ? "Update your assessment and submit the manager review again. The employee's submitted inputs are unchanged."
+          ? "Update your assessment and submit the supervisor review again. The employee's submitted inputs are unchanged."
           : "The employee's submitted inputs are unchanged. A new Mid-Year score is recorded when the revised review is completed."}
       </p>
     </div>
@@ -343,7 +343,7 @@ const WORKPLAN_GRID = {
   readonlyBoth: {
     row: "md:grid md:grid-cols-[minmax(0,1.2fr)_84px_minmax(0,1fr)_minmax(0,1fr)] md:items-start md:gap-4",
     head: "hidden md:grid md:grid-cols-[minmax(0,1.2fr)_84px_minmax(0,1fr)_minmax(0,1fr)] md:gap-4",
-    columns: ["Objective", "Target", "Employee", "Manager"],
+    columns: ["Objective", "Target", "Employee", "Supervisor"],
   },
   readonlyEmployee: {
     row: "md:grid md:grid-cols-[minmax(0,1.2fr)_84px_minmax(0,2fr)] md:items-start md:gap-4",
@@ -366,7 +366,7 @@ function PartyCell({ response, party }: { response: CheckInResponse; party: "emp
   const useEmployee = employee || agreedWithEmployee;
   return (
     <div data-midyear-party={party} className="min-w-0">
-      <p className={`${MIDYEAR_CAPTION} mb-1 md:hidden`}>{employee ? "Employee" : "Manager"}</p>
+      <p className={`${MIDYEAR_CAPTION} mb-1 md:hidden`}>{employee ? "Employee" : "Supervisor"}</p>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <StatusTag status={employee ? response.employee_status : response.mgr_status_override} agreed={!employee} />
         {wp && (
@@ -727,7 +727,7 @@ export function MidyearReviewWorkspace({
           data-midyear-note
           className="whitespace-pre-wrap rounded-[8px] border border-ds-lavender-border bg-ds-lavender-subtle px-3 py-2 text-[12px] leading-[18px] text-ds-text-primary"
         >
-          <span className="font-semibold text-ds-lavender-text">Note from your manager: </span>
+          <span className="font-semibold text-ds-lavender-text">Note from your supervisor: </span>
           {checkIn.note_to_employee}
         </p>
       )}
@@ -787,7 +787,7 @@ export function MidyearReviewWorkspace({
         </MidyearSection>
       )}
       {readOnly && showManager && checkIn.manager_overall_notes && (
-        <MidyearSection id="overall-notes" title="Manager overall notes">
+        <MidyearSection id="overall-notes" title="Supervisor overall notes">
           <p className="whitespace-pre-wrap rounded-[8px] border border-ds-border px-3 py-2 text-[12px] leading-[18px] text-ds-text-primary">
             {checkIn.manager_overall_notes}
           </p>

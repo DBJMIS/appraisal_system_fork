@@ -54,8 +54,8 @@ describe("Mid-Year banner", () => {
     const informal = { ...review("OPEN", "INFORMAL"), id: "q2" } as CheckInWithResponses;
     expect(render([informal]).status).toBe("Not started");
     expect(render([review("OPEN")]).status).toBe("Awaiting employee input");
-    expect(render([review("EMPLOYEE_SUBMITTED")]).status).toBe("Awaiting manager review");
-    expect(render([review("MANAGER_REVIEWED")]).status).toBe("Manager reviewed – awaiting completion");
+    expect(render([review("EMPLOYEE_SUBMITTED")]).status).toBe("Awaiting supervisor review");
+    expect(render([review("MANAGER_REVIEWED")]).status).toBe("Supervisor reviewed – awaiting completion");
     expect(render([review("COMPLETE")]).status).toBe("Complete");
     expect(render([review("CANCELLED")]).status).toBe("Cancelled – can be restarted");
   });

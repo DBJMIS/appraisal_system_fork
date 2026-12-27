@@ -225,7 +225,7 @@ export function HistoryCheckInCard({ checkIn, ratingScale }: HistoryCheckInCardP
             )}
             {checkIn.manager_overall_notes && (
               <section className="space-y-2">
-                <h4 className="text-[13px] font-semibold text-ds-text-primary">Manager overall notes</h4>
+                <h4 className="text-[13px] font-semibold text-ds-text-primary">Supervisor overall notes</h4>
                 <p className="whitespace-pre-wrap rounded-[8px] border border-ds-border px-3 py-2 text-[12px] leading-[18px] text-ds-text-primary">
                   {checkIn.manager_overall_notes}
                 </p>
@@ -257,7 +257,7 @@ export function HistoryCheckInCard({ checkIn, ratingScale }: HistoryCheckInCardP
                   ` · Target: ${response.workplan_item.metric_target}`}
                 · Weight: {response.workplan_item?.weight ?? 0}%
               </p>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 <div>
                   <p className="text-[9px] font-semibold uppercase tracking-[.07em] text-ds-text-secondary mb-2">Employee</p>
                   <div className="bg-ds-surface border border-ds-border rounded-[8px] p-3">
@@ -276,7 +276,7 @@ export function HistoryCheckInCard({ checkIn, ratingScale }: HistoryCheckInCardP
                 </div>
                 <div>
                   <p className="text-[9px] font-semibold uppercase tracking-[.07em] text-ds-accent mb-2">
-                    Manager response
+                    Supervisor response
                   </p>
                   <div className="bg-ds-surface border border-ds-border-strong rounded-[8px] p-3">
                     <div className="flex items-center gap-2 mb-2">
@@ -299,14 +299,14 @@ export function HistoryCheckInCard({ checkIn, ratingScale }: HistoryCheckInCardP
           {checkIn.manager_overall_notes && (
             <div className="px-5 py-3 border-t border-ds-border bg-ds-surface">
               <p className="text-[9px] font-semibold uppercase tracking-[.07em] text-ds-accent mb-1.5">
-                Manager overall notes
+                Supervisor overall notes
               </p>
               <p className="text-[12px] text-ds-text-primary leading-relaxed">{checkIn.manager_overall_notes}</p>
             </div>
           )}
           <div className="flex items-center justify-between px-5 py-3 border-t border-ds-border bg-ds-surface">
             <span className="text-[11px] text-ds-text-secondary">
-              Reviewed by manager · {formatDate(checkIn.manager_reviewed_at)}
+              Reviewed by supervisor · {formatDate(checkIn.manager_reviewed_at)}
             </span>
             <span className="text-[11px] text-ds-text-secondary">
               Overall outcome: <strong style={{ color: overallOutcomeColor }}>{overallOutcomeLabel}</strong>

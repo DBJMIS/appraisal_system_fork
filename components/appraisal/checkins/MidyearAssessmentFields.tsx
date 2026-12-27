@@ -280,7 +280,7 @@ function RatingValue({
       {...(party === "employee" ? { "data-midyear-employee-rating": "" } : { "data-midyear-manager-rating": "" })}
       className="min-w-0 text-[12px] leading-[18px]"
     >
-      <span className={`${MIDYEAR_CAPTION} mr-1.5 ${captionClass}`}>{party === "employee" ? "Employee" : "Manager"}</span>
+      <span className={`${MIDYEAR_CAPTION} mr-1.5 ${captionClass}`}>{party === "employee" ? "Employee" : "Supervisor"}</span>
       <span className={code ? "text-ds-text-primary" : "text-ds-text-muted"}>{ratingText(code, scale)}</span>
       {comment && <p className="mt-0.5 whitespace-pre-wrap break-words text-[11px] text-ds-text-secondary">{comment}</p>}
     </div>
@@ -319,7 +319,7 @@ const COMPETENCY_GRID: Record<GridMode, GridClasses> = {
   readonly: {
     row: "md:grid md:grid-cols-[minmax(0,1.3fr)_56px_minmax(0,1fr)_minmax(0,1fr)] md:items-start md:gap-3",
     head: "hidden md:grid md:grid-cols-[minmax(0,1.3fr)_56px_minmax(0,1fr)_minmax(0,1fr)] md:gap-3",
-    columns: ["Competency", "Weight", "Employee", "Manager"],
+    columns: ["Competency", "Weight", "Employee", "Supervisor"],
     ...MD_BREAK,
   },
 };

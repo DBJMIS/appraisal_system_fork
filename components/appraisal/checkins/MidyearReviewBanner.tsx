@@ -6,8 +6,8 @@ import { isMidyearScored, openMidyearRevision, pickCurrentFormalReview } from "@
 
 const STATUS_LABELS: Record<string, string> = {
   OPEN: "Awaiting employee input",
-  EMPLOYEE_SUBMITTED: "Awaiting manager review",
-  MANAGER_REVIEWED: "Manager reviewed – awaiting completion",
+  EMPLOYEE_SUBMITTED: "Awaiting supervisor review",
+  MANAGER_REVIEWED: "Supervisor reviewed – awaiting completion",
   COMPLETE: "Complete",
 };
 

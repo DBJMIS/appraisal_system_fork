@@ -99,7 +99,7 @@ export default function EQTakePage() {
 
   if (loadingDraft) {
     return (
-      <main className="flex-1 overflow-auto p-6 md:p-8" style={{ backgroundColor: "var(--surface)" }}>
+      <main className="flex-1 overflow-auto bg-ds-canvas p-4 md:p-8">
         <div className="mx-auto max-w-3xl pt-20 flex flex-col items-center gap-3">
           <div className="w-8 h-8 border-2 border-ds-accent border-t-transparent rounded-full animate-spin" />
           <p className="text-[13px] text-ds-text-secondary">Loading your progress...</p>
@@ -109,7 +109,7 @@ export default function EQTakePage() {
   }
 
   return (
-    <main className="flex-1 overflow-auto p-6 md:p-8" style={{ backgroundColor: "var(--surface)" }}>
+    <main className="flex-1 overflow-auto bg-ds-canvas p-4 md:p-8">
       <div className="space-y-5">
         <Link
           href="/development"
@@ -173,7 +173,7 @@ export default function EQTakePage() {
                     {q.competency}
                   </span>
                 </div>
-                <div className="flex items-center gap-2 ml-8">
+                <div className="ml-0 flex flex-wrap items-center gap-2 md:ml-8">
                   {[1, 2, 3, 4, 5].map((val) => (
                     <button
                       key={val}
@@ -193,26 +193,54 @@ export default function EQTakePage() {
             ))}
           </div>
 
-          <div className="px-6 py-4 bg-ds-surface border-t border-ds-border flex items-center justify-between">
-            <button
-              onClick={() => setPage((p) => p - 1)}
-              disabled={page === 0}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-[8px] border border-ds-border text-[12px] font-semibold text-ds-text-secondary hover:text-ds-text-primary hover:border-ds-text-secondary transition-colors disabled:opacity-40 disabled:cursor-not-allowed bg-white"
-            >
-              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                <polyline points="15 18 9 12 15 6" />
-              </svg>
-              Previous
-            </button>
+          <div className="flex flex-col gap-3 border-t border-ds-border bg-ds-surface px-4 py-4 md:flex-row md:items-center md:justify-between md:px-6">
+            <div className="flex items-center justify-between gap-3">
+              <button
+                onClick={() => setPage((p) => p - 1)}
+                disabled={page === 0}
+                className="flex items-center gap-1.5 rounded-[8px] border border-ds-border bg-white px-4 py-2 text-[12px] font-semibold text-ds-text-secondary transition-colors hover:border-ds-text-secondary hover:text-ds-text-primary disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                  <polyline points="15 18 9 12 15 6" />
+                </svg>
+                Previous
+              </button>
+              {!isLast ? (
+                <button
+                  onClick={() => setPage((p) => p + 1)}
+                  disabled={!pageComplete}
+                  className={`flex items-center gap-1.5 rounded-[8px] px-5 py-2 font-sans text-[12px] font-semibold transition-colors md:hidden ${
+                    pageComplete ? "bg-ds-accent text-white hover:bg-ds-accent-hover" : "cursor-not-allowed bg-ds-border text-ds-text-secondary"
+                  }`}
+                >
+                  Next
+                  <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                    <polyline points="9 18 15 12 9 6" />
+                  </svg>
+                </button>
+              ) : (
+                <button
+                  onClick={handleSubmit}
+                  disabled={totalAnswered < 50 || submitting}
+                  className={`flex items-center gap-2 rounded-[8px] px-5 py-2 font-sans text-[12px] font-semibold transition-colors md:hidden ${
+                    totalAnswered === 50 && !submitting
+                      ? "bg-ds-accent text-white hover:bg-ds-accent-hover"
+                      : "cursor-not-allowed bg-ds-border text-ds-text-secondary"
+                  }`}
+                >
+                  {submitting ? "Submitting…" : "Submit assessment"}
+                </button>
+              )}
+            </div>
 
-            <span className="text-[10px] text-ds-text-secondary">{totalAnswered > 0 ? "Progress saved automatically" : ""}</span>
+            <span className="text-center text-[10px] text-ds-text-secondary md:text-left">{totalAnswered > 0 ? "Progress saved automatically" : ""}</span>
 
-            <div className="flex gap-1.5 items-center">
+            <div className="flex items-center justify-center gap-1.5">
               {Array.from({ length: PAGES }).map((_, i) => (
                 <div
                   key={i}
                   className={`rounded-full transition-all ${
-                    i < page ? "w-5 h-1.5 bg-ds-accent" : i === page ? "w-5 h-1.5 bg-ds-text-primary" : "w-1.5 h-1.5 bg-ds-border"
+                    i < page ? "h-1.5 w-5 bg-ds-accent" : i === page ? "h-1.5 w-5 bg-ds-text-primary" : "h-1.5 w-1.5 bg-ds-border"
                   }`}
                 />
               ))}
@@ -222,12 +250,12 @@ export default function EQTakePage() {
               <button
                 onClick={() => setPage((p) => p + 1)}
                 disabled={!pageComplete}
-                className={`flex items-center gap-1.5 px-5 py-2 rounded-[8px] text-[12px] font-sans font-semibold transition-colors ${
-                  pageComplete ? "bg-ds-accent text-white hover:bg-ds-accent-hover" : "bg-ds-border text-ds-text-secondary cursor-not-allowed"
+                className={`hidden items-center gap-1.5 rounded-[8px] px-5 py-2 font-sans text-[12px] font-semibold transition-colors md:flex ${
+                  pageComplete ? "bg-ds-accent text-white hover:bg-ds-accent-hover" : "cursor-not-allowed bg-ds-border text-ds-text-secondary"
                 }`}
               >
                 Next
-                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
                   <polyline points="9 18 15 12 9 6" />
                 </svg>
               </button>
@@ -235,10 +263,10 @@ export default function EQTakePage() {
               <button
                 onClick={handleSubmit}
                 disabled={totalAnswered < 50 || submitting}
-                className={`flex items-center gap-2 px-5 py-2 rounded-[8px] text-[12px] font-sans font-semibold transition-colors ${
+                className={`hidden items-center gap-2 rounded-[8px] px-5 py-2 font-sans text-[12px] font-semibold transition-colors md:flex ${
                   totalAnswered === 50 && !submitting
                     ? "bg-ds-accent text-white hover:bg-ds-accent-hover"
-                    : "bg-ds-border text-ds-text-secondary cursor-not-allowed"
+                    : "cursor-not-allowed bg-ds-border text-ds-text-secondary"
                 }`}
               >
                 {submitting ? "Submitting…" : "Submit assessment"}

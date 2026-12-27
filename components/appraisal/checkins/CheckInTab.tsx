@@ -221,7 +221,7 @@ export function CheckInTab({
             <line x1="12" y1="16" x2="12.01" y2="16" />
           </svg>
           <p className="text-[12px] text-ds-warning">
-            Check-ins are available once the workplan has been approved by the manager.
+            Check-ins are available once the workplan has been approved by the supervisor.
           </p>
         </div>
       )}
@@ -320,7 +320,7 @@ export function CheckInTab({
                 ? "No check-ins were recorded during the in-progress stage"
                 : canCreateCheckin
                 ? "Use the button above to initiate a check-in"
-                : "Managers can initiate a check-in at any time during the in-progress stage"}
+                : "Supervisors can initiate a check-in at any time during the in-progress stage"}
             </p>
           </div>
         )

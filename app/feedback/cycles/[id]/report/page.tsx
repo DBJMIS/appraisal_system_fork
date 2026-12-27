@@ -5,25 +5,13 @@ import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { loadGapAnalysisForParticipant } from "@/lib/feedback-gap-analysis";
 import { GapAnalysisCard } from "@/components/feedback/gap-analysis-card";
+import { formatDisplayDate } from "@/lib/display-date";
 
 function getSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) throw new Error("Supabase config required");
   return createClient(url, key);
-}
-
-function formatDate(dateStr: string | null): string {
-  if (!dateStr) return "—";
-  try {
-    return new Date(dateStr).toLocaleDateString(undefined, {
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-    });
-  } catch {
-    return dateStr;
-  }
 }
 
 export default async function FeedbackReportPage({
@@ -34,7 +22,7 @@ export default async function FeedbackReportPage({
   const user = await getCurrentUser();
   if (!user?.id) {
     return (
-      <div className="w-full px-7 py-6">
+      <div className="w-full px-4 py-6 md:px-7">
         <div className="rounded-ds-panel border border-ds-border bg-white p-6">
           <p className="text-[13px] text-ds-text-secondary">Please sign in to view your feedback report.</p>
         </div>
@@ -76,7 +64,7 @@ export default async function FeedbackReportPage({
     employeeId ? await loadGapAnalysisForParticipant(supabase, id, employeeId) : [];
 
   return (
-    <div className="w-full px-7 py-6 space-y-6">
+    <div className="w-full bg-ds-canvas px-4 py-6 md:px-7 space-y-6">
       <div className="mb-5">
         <Link
           href="/feedback"
@@ -89,7 +77,7 @@ export default async function FeedbackReportPage({
       <div className="mb-6 border-b border-ds-border pb-5">
         <p className="m-0 mb-1 text-xs font-medium text-ds-text-secondary">360 Feedback Report</p>
         <h1 className="m-0 text-ds-page-title text-ds-text-primary">{cycle.cycle_name}</h1>
-        <p className="m-0 mt-1 text-[13px] text-ds-text-secondary">Closed {formatDate(cycle.end_date)}</p>
+        <p className="m-0 mt-1 text-[13px] text-ds-text-secondary">{cycle.status} · {formatDisplayDate(cycle.end_date)}</p>
       </div>
       {employeeId && (
         <div className="mb-6">

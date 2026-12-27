@@ -102,12 +102,12 @@ export type MidyearSubStatusState = "NOT_STARTED" | "EMPLOYEE_INPUT" | "MANAGER_
 export const MIDYEAR_SUB_STATUS: Record<MidyearSubStatusState, { label: string; tone: StatusTone }> = {
   NOT_STARTED: { label: "Not started", tone: "neutral" },
   EMPLOYEE_INPUT: { label: "Employee input", tone: "progress" },
-  MANAGER_REVIEW: { label: "Manager review", tone: "warning" },
+  MANAGER_REVIEW: { label: "Supervisor review", tone: "warning" },
   COMPLETE: { label: "Complete", tone: "success" },
 };
 
 /**
- * MANAGER_REVIEWED still waits on the manager (completion), so it stays in Manager review.
+ * MANAGER_REVIEWED still waits on the supervisor (completion), so it stays in Supervisor review.
  * A cancelled review is not in effect and has to be started again, so it reads as Not started.
  */
 export function midyearSubStatusState(review: FormalReviewLike | null): MidyearSubStatusState {

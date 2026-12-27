@@ -129,7 +129,7 @@ describe("formal Mid-Year — manager", () => {
     await act(async () => setValue(document.querySelector<HTMLInputElement>("[data-midyear-actual]")!, "6"));
     await act(async () => setValue(document.querySelector<HTMLSelectElement>('[data-midyear-rating="cr-tech"]')!, "7"));
 
-    await act(async () => button("Submit manager review ✓").click());
+    await act(async () => button("Submit supervisor review ✓").click());
     const body = lastBody();
     expect(body.action).toBe("MANAGER_COMPLETE");
     expect(body.responses[0]).toMatchObject({ mgr_actual_raw: 6 });

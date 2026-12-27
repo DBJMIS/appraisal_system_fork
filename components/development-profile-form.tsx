@@ -95,9 +95,9 @@ function FieldGroup({
 }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <p className="text-[11px] font-semibold uppercase tracking-[.06em] text-text-muted">
+      <p className="text-[13px] font-medium text-ds-text-secondary">
         {label}
-        {questionRef && <span className="ml-1 text-[#646f79]/80">({questionRef})</span>}
+        {questionRef && <span className="ml-1 text-ds-text-secondary">({questionRef})</span>}
       </p>
       {children}
     </div>
@@ -105,7 +105,7 @@ function FieldGroup({
 }
 
 const inp =
-  "border-[1.5px] border-ds-border rounded-[8px] px-3 py-2 text-[13px] text-ds-text-primary outline-none transition-colors focus:border-ds-accent focus:ring-2 focus:ring-[#0d0e10]/10 disabled:bg-ds-surface disabled:text-ds-text-secondary disabled:cursor-not-allowed w-full font-sans";
+  "border-[1.5px] border-ds-border-control rounded-[8px] px-3 py-2 text-[13px] text-ds-text-primary outline-none transition-colors focus:border-ds-accent focus:ring-2 focus:ring-[#0d0e10]/10 disabled:bg-ds-surface disabled:text-ds-text-secondary disabled:cursor-not-allowed w-full font-sans";
 
 const STATUS_ORDER: ("planned" | "inprog" | "done")[] = ["planned", "inprog", "done"];
 const STATUS_LABELS: Record<string, string> = { planned: "Planned", inprog: "In Progress", done: "Completed" };
@@ -284,7 +284,7 @@ export function DevelopmentProfileForm({
   const currentFiscalYear = typeof window !== "undefined" ? new Date().getFullYear() : new Date().getFullYear();
 
   return (
-    <div className="flex flex-col gap-0">
+    <div className="flex min-w-0 flex-col gap-0 pb-32">
       {activeAppraisal && isOwner && (
         <div className="flex items-center gap-3 px-4 py-3 rounded-[8px] bg-ds-surface border border-ds-border-strong mb-5">
           <span className="w-2 h-2 rounded-full bg-ds-accent animate-pulse flex-shrink-0" />
@@ -316,7 +316,7 @@ export function DevelopmentProfileForm({
         </div>
       ) : (
         <div className="rounded-ds-panel border border-ds-border bg-white overflow-hidden mb-5">
-          <div className="px-5 py-4 bg-ds-surface border-b border-ds-border flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ds-border px-5 py-4">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-[8px] bg-ds-surface border border-ds-border-strong flex items-center justify-center text-ds-accent">
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
@@ -423,8 +423,7 @@ export function DevelopmentProfileForm({
       )}
 
       <div className="rounded-ds-panel border border-ds-border bg-white overflow-hidden mb-5">
-        <div className="px-6 py-4 border-b border-ds-border flex items-center gap-3"
-          style={{ background: "var(--surface, #f3f3f3)" }}>
+        <div className="flex items-center gap-3 border-b border-ds-border px-4 py-4 md:px-6">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg"
             style={{ background: "#f3f3f3" }}>
             <svg className="w-5 h-5" style={{ color: "#0d0e10" }} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
@@ -433,13 +432,13 @@ export function DevelopmentProfileForm({
           </div>
           <div>
             <h2 className="font-display text-[15px] font-semibold text-text-primary">Employee Improvement Plan</h2>
-            <p className="text-[12px] text-text-muted mt-0.5">Section C — Learning & Development · FY {currentFiscalYear}/{String(currentFiscalYear + 1).slice(-2)}</p>
+            <p className="text-[12px] text-ds-text-secondary mt-0.5">Section C — Learning & Development · FY {currentFiscalYear}/{String(currentFiscalYear + 1).slice(-2)}</p>
           </div>
         </div>
         <div className="p-5">
-          <div className="grid grid-cols-2 gap-7 mb-5">
+          <div className="mb-5 grid grid-cols-1 gap-7 md:grid-cols-2">
             <div className="flex flex-col gap-1.5">
-              <p className="text-[11px] font-semibold uppercase tracking-[.06em] text-text-muted">Has an EIP been issued for FY 25/26?</p>
+              <p className="text-[13px] font-medium text-ds-text-secondary">Has an EIP been issued for FY 25/26?</p>
               <p className="text-[11px] text-ds-text-secondary leading-relaxed">If applicable, please attach documentation.</p>
               <div className="flex gap-2 mt-1 items-center flex-wrap">
                 {["Yes", "No"].map((opt) => (
@@ -462,13 +461,13 @@ export function DevelopmentProfileForm({
                     <svg className="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
                     </svg>
-                    Set by manager
+                    Set by supervisor
                   </span>
                 )}
               </div>
             </div>
             <div className="flex flex-col gap-1.5">
-              <p className="text-[11px] font-semibold uppercase tracking-[.06em] text-text-muted">EIP planned for next FY?</p>
+              <p className="text-[13px] font-medium text-ds-text-secondary">EIP planned for next FY?</p>
               <div className="flex gap-2 mt-1 items-center flex-wrap">
                 {["Yes", "No"].map((opt) => (
                   <button
@@ -490,16 +489,16 @@ export function DevelopmentProfileForm({
                     <svg className="w-2.5 h-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
                     </svg>
-                    Set by manager
+                    Set by supervisor
                   </span>
                 )}
               </div>
             </div>
           </div>
           <hr className="border-t border-ds-border my-5" />
-          <div className="grid grid-cols-2 gap-5">
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
             <div className="flex flex-col gap-1.5">
-              <p className="text-[11px] font-semibold uppercase tracking-[.06em] text-text-muted">Employee — L&D Comments</p>
+              <p className="text-[13px] font-medium text-ds-text-secondary">Employee — L&D Comments</p>
               <textarea
                 value={employeeLdComments}
                 onChange={(e) => setEmployeeLdComments(e.target.value)}
@@ -507,22 +506,22 @@ export function DevelopmentProfileForm({
                 rows={5}
                 placeholder="Describe your development priorities and goals..."
                 className={cn(
-                  "w-full border-[1.5px] border-ds-border rounded-[8px] p-3 font-sans text-[13px] text-ds-text-primary resize-none outline-none transition-colors",
+                  "w-full border-[1.5px] border-ds-border-control rounded-[8px] p-3 font-sans text-[13px] text-ds-text-primary resize-none outline-none transition-colors",
                   isOwner ? "focus:border-ds-accent focus:ring-2 focus:ring-[#0d0e10]/10" : "bg-ds-surface text-ds-text-secondary cursor-not-allowed"
                 )}
               />
             </div>
             <div className="flex flex-col gap-1.5">
-              <p className="text-[11px] font-semibold uppercase tracking-[.06em] text-text-muted flex items-center gap-1.5">
-                Manager — L&D Notes
-                <span className="px-1.5 py-0.5 rounded bg-ds-info-subtle text-ds-info text-[8px] font-semibold">MANAGER ONLY</span>
+              <p className="flex flex-wrap items-center gap-1.5 text-[13px] font-medium text-ds-text-secondary">
+                Supervisor — L&D Notes
+                <span className="px-1.5 py-0.5 rounded bg-ds-info-subtle text-ds-info text-[8px] font-semibold">Supervisor only</span>
               </p>
               <textarea
                 value={managerLdNotes}
                 onChange={(e) => setManagerLdNotes(e.target.value)}
                 disabled={!isManager}
                 rows={5}
-                placeholder={isManager ? "Add your L&D notes and recommendations..." : "Set by manager"}
+                placeholder={isManager ? "Add your L&D notes and recommendations..." : "Set by supervisor"}
                 className={cn(
                   "w-full border-[1.5px] rounded-[8px] p-3 font-sans text-[13px] text-ds-text-primary resize-none outline-none transition-colors",
                   isManager ? "border-ds-info-border focus:border-ds-info focus:ring-2 focus:ring-[#3d5a78]/10" : "border-ds-border bg-ds-surface text-ds-text-secondary cursor-not-allowed"
@@ -537,9 +536,8 @@ export function DevelopmentProfileForm({
       </div>
 
       <div className="rounded-ds-panel border border-ds-border bg-white overflow-hidden mb-5">
-        <div className="px-6 py-4 border-b border-ds-border flex items-center justify-between"
-          style={{ background: "var(--surface, #f3f3f3)" }}>
-          <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ds-border px-4 py-4 md:px-6">
+          <div className="flex min-w-0 items-center gap-3">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg"
               style={{ background: "#f3f3f3" }}>
               <svg className="w-5 h-5" style={{ color: "#0d0e10" }} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
@@ -548,14 +546,14 @@ export function DevelopmentProfileForm({
             </div>
             <div>
               <h2 className="font-display text-[15px] font-semibold text-text-primary">Skills & Competencies to Enhance</h2>
-              <p className="text-[12px] text-text-muted mt-0.5">Track development actions and status</p>
+              <p className="text-[12px] text-ds-text-secondary mt-0.5">Track development actions and status</p>
             </div>
           </div>
           {isOwner && (
             <button
               type="button"
               onClick={addSkill}
-              className="flex items-center gap-2 px-4 py-2 rounded-[8px] bg-ds-accent text-white font-sans text-[12px] font-semibold hover:bg-ds-accent-hover transition-colors"
+              className="flex shrink-0 items-center gap-2 whitespace-nowrap rounded-[8px] bg-ds-accent px-4 py-2 font-sans text-[12px] font-semibold text-white transition-colors hover:bg-ds-accent-hover"
             >
               <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
                 <line x1="12" y1="5" x2="12" y2="19" />
@@ -578,25 +576,25 @@ export function DevelopmentProfileForm({
               <p className="text-[12px] text-ds-text-secondary mt-1">Click &apos;Add Skill&apos; to start tracking development goals.</p>
             </div>
           ) : (
-            <table className="w-full border-collapse">
+            <table data-stack-table className="w-full border-collapse">
               <thead>
                 <tr className="bg-ds-surface border-b border-ds-border">
-                  <th className="px-3 py-2.5 text-left text-[10px] font-semibold uppercase tracking-wider text-ds-text-secondary">#</th>
-                  <th className="px-3 py-2.5 text-left text-[10px] font-semibold uppercase tracking-wider text-ds-text-secondary" style={{ width: "30%" }}>Skill / Competency</th>
-                  <th className="px-3 py-2.5 text-left text-[10px] font-semibold uppercase tracking-wider text-ds-text-secondary">Development Action / Remarks</th>
-                  <th className="px-3 py-2.5 text-center text-[10px] font-semibold uppercase tracking-wider text-ds-text-secondary" style={{ width: "11%" }}>Status</th>
+                  <th className="px-3 py-2.5 text-left text-[13px] font-medium text-ds-text-secondary">#</th>
+                  <th className="px-3 py-2.5 text-left text-[13px] font-medium text-ds-text-secondary" style={{ width: "30%" }}>Skill / Competency</th>
+                  <th className="px-3 py-2.5 text-left text-[13px] font-medium text-ds-text-secondary">Development Action / Remarks</th>
+                  <th className="px-3 py-2.5 text-center text-[13px] font-medium text-ds-text-secondary" style={{ width: "11%" }}>Status</th>
                   <th className="px-3 py-2.5 w-10" />
                 </tr>
               </thead>
               <tbody>
                 {skills.map((skill, index) => (
                   <tr key={skill.id} className="border-b border-ds-border hover:bg-ds-surface transition-colors">
-                    <td className="px-3 py-2.5">
+                    <td data-label="#" className="px-3 py-2.5">
                       <span className="w-[22px] h-[22px] rounded-[6px] bg-ds-surface border border-ds-border inline-flex items-center justify-center text-[10px] font-semibold text-ds-text-secondary">
                         {index + 1}
                       </span>
                     </td>
-                    <td className="px-3 py-2.5" style={{ width: "30%" }}>
+                    <td data-label="Skill / Competency" className="px-3 py-2.5" style={{ width: "30%" }}>
                       <input
                         type="text"
                         value={skill.skill}
@@ -606,7 +604,7 @@ export function DevelopmentProfileForm({
                         className="w-full border-none outline-none bg-transparent text-[13px] text-ds-text-primary disabled:text-ds-text-secondary placeholder:text-ds-text-secondary"
                       />
                     </td>
-                    <td className="px-3 py-2.5">
+                    <td data-label="Development Action / Remarks" className="px-3 py-2.5">
                       <input
                         type="text"
                         value={skill.action}
@@ -616,7 +614,7 @@ export function DevelopmentProfileForm({
                         className="w-full border-none outline-none bg-transparent text-[13px] text-ds-text-primary disabled:text-ds-text-secondary placeholder:text-ds-text-secondary"
                       />
                     </td>
-                    <td className="px-3 py-2.5 text-center" style={{ width: "11%" }}>
+                    <td data-label="Status" className="px-3 py-2.5 text-center" style={{ width: "11%" }}>
                       <button
                         type="button"
                         disabled={!isOwner}
@@ -632,7 +630,7 @@ export function DevelopmentProfileForm({
                         {STATUS_LABELS[skill.status] ?? skill.status}
                       </button>
                     </td>
-                    <td className="px-3 py-2.5">
+                    <td data-label="Remove" className="px-3 py-2.5">
                       {isOwner && (
                         <button
                           type="button"
@@ -661,8 +659,7 @@ export function DevelopmentProfileForm({
       </div>
 
       <div className="rounded-ds-panel border border-ds-border bg-white overflow-hidden mb-5">
-        <div className="px-6 py-4 border-b border-ds-border flex items-center gap-3"
-          style={{ background: "var(--surface, #f3f3f3)" }}>
+        <div className="flex items-center gap-3 border-b border-ds-border px-4 py-4 md:px-6">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg"
             style={{ background: "#fffbeb" }}>
             <svg className="w-5 h-5" style={{ color: "#8a5a00" }} fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
@@ -671,11 +668,11 @@ export function DevelopmentProfileForm({
           </div>
           <div>
             <h2 className="font-display text-[15px] font-semibold text-text-primary">Career Aspirations</h2>
-            <p className="text-[12px] text-text-muted mt-0.5">Role, expertise, secondment and relocation</p>
+            <p className="text-[12px] text-ds-text-secondary mt-0.5">Role, expertise, secondment and relocation</p>
           </div>
         </div>
         <div className="p-5 flex flex-col gap-5">
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <FieldGroup label="Type of role / area interested in" questionRef="Q4">
               <input
                 className={inp}
@@ -695,7 +692,7 @@ export function DevelopmentProfileForm({
               />
             </FieldGroup>
           </div>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <FieldGroup label="Main areas of expertise relevant to desired move" questionRef="Q5">
               <input
                 className={inp}
@@ -716,7 +713,7 @@ export function DevelopmentProfileForm({
             </FieldGroup>
           </div>
           <hr className="border-t border-ds-border" />
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <FieldGroup label="Interested in secondment or loan opportunities?" questionRef="Q6">
               <YesNoPills value={secondment} onChange={(v) => setSecondment(v)} disabled={!isOwner} />
             </FieldGroup>
@@ -727,7 +724,7 @@ export function DevelopmentProfileForm({
         </div>
       </div>
 
-      <div className="sticky bottom-0 left-0 right-0 z-10 flex items-center justify-between px-6 py-3.5 bg-white border-t border-ds-border shadow-[0_-4px_16px_rgba(13,13,13,0.06)]">
+      <div className="sticky bottom-0 left-0 right-0 z-10 flex flex-col gap-3 border-t border-ds-border bg-white px-4 py-3.5 md:flex-row md:items-center md:justify-between md:px-6">
         <span className="text-[11px] text-ds-text-secondary flex items-center gap-1.5">
           {lastSaved ? (
             <>
@@ -751,7 +748,7 @@ export function DevelopmentProfileForm({
               <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4" />
               </svg>
-              {savingManager ? "Saving…" : "Save Manager Notes"}
+              {savingManager ? "Saving…" : "Save supervisor notes"}
             </button>
           )}
           {isOwner && (
@@ -845,7 +842,7 @@ export function DevelopmentProfileLoader({ userId }: { userId: string }) {
 
   return (
     <div style={{ animation: "fadeUp 0.4s ease both" }}>
-      <div className="flex items-start justify-between mb-5">
+      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-4 mb-6">
           <div className="flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-ds-panel"
             style={{ background: "#f3f3f3" }}>
@@ -860,7 +857,7 @@ export function DevelopmentProfileLoader({ userId }: { userId: string }) {
               style={{ letterSpacing: "-0.02em" }}>
               Development Profile
             </h1>
-            <p className="mt-0.5 text-[13.5px] text-text-muted">
+            <p className="mt-0.5 text-[13.5px] text-ds-text-secondary">
               {employeeName ?? "Unknown"} · Persistent across all appraisal cycles
             </p>
           </div>

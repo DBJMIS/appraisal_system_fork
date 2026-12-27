@@ -282,7 +282,7 @@ describe("while the review is being revised", () => {
   it("the manager gets the editable manager portion again", async () => {
     await renderTab(revising({ currentUser: MANAGER, access: { ...noAccess, hasManagerAccess: true } }));
     expect(document.querySelector('[data-midyear-workspace="MANAGER_EDIT"]')).not.toBeNull();
-    expect(document.querySelector("[data-midyear-revision-notice]")?.textContent).toContain("Update your assessment and submit the manager review again.");
+    expect(document.querySelector("[data-midyear-revision-notice]")?.textContent).toContain("Update your assessment and submit the supervisor review again.");
   });
 
   it("the employee's view stays read-only", async () => {

@@ -20,7 +20,7 @@ export default async function FeedbackReviewPage({
   const user = await getCurrentUser();
   if (!user?.id || !user?.employee_id) {
     return (
-      <div className="w-full px-7 py-6">
+      <div className="w-full px-4 py-6 md:px-7">
         <div className="rounded-ds-panel border border-ds-border bg-white p-6">
           <p className="text-[13px] text-ds-text-secondary">Please sign in to complete this review.</p>
         </div>
@@ -109,7 +109,7 @@ export default async function FeedbackReviewPage({
       : undefined;
 
   return (
-    <div className="w-full px-7 py-6">
+    <div className="w-full px-4 py-6 pb-28 md:px-7">
       <div className="mb-5">
         <Link
           href="/feedback"

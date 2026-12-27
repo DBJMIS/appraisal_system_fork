@@ -136,14 +136,14 @@ export function FeedbackReviewForm({
   const allowEdit = !isSubmitted || cycleStatus === "Active";
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6 pb-28">
       {/* Page header */}
-      <div className="flex items-start justify-between mb-6">
-        <div>
+      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0">
           <p className="text-[10px] font-semibold uppercase tracking-[.1em] text-ds-text-secondary mb-1">
             {reviewerType === "SELF" ? "Self-Assessment" : "Peer Review"}
           </p>
-          <h1 className="font-sans text-[20px] font-semibold text-ds-text-primary">
+          <h1 className="break-words font-sans text-[20px] font-semibold text-ds-text-primary">
             {reviewerType === "SELF" ? cycleName : `Reviewing: ${reviewee?.full_name ?? "Unknown"}`}
           </h1>
           <p className="text-[13px] text-ds-text-secondary mt-1">
@@ -162,7 +162,7 @@ export function FeedbackReviewForm({
           </p>
         </div>
         {allowEdit && totalCount > 0 && (
-          <div className="flex flex-col items-end gap-1">
+          <div className="flex flex-col items-start gap-1 sm:items-end">
             <span className="text-[11px] font-semibold text-ds-text-secondary">
               {answeredCount} of {totalCount} answered
             </span>
@@ -178,7 +178,7 @@ export function FeedbackReviewForm({
 
       {/* Reviewee identity card (peer/direct report) */}
       {reviewee && reviewerType !== "SELF" && (
-        <div className="flex items-center gap-4 p-4 mb-6 bg-white border border-ds-border rounded-ds-panel">
+        <div className="mb-6 flex flex-wrap items-center gap-4 rounded-ds-panel border border-ds-border bg-white p-4">
           <div
             className="w-11 h-11 rounded-ds-panel flex items-center justify-center text-[13px] font-semibold flex-shrink-0"
             style={avatarAccent(reviewee.full_name).style}
@@ -191,7 +191,7 @@ export function FeedbackReviewForm({
               {[reviewee.job_title, reviewee.department].filter(Boolean).join(" · ") || "—"}
             </p>
           </div>
-          <div className="ml-auto">
+          <div className="sm:ml-auto">
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-ds-badge bg-ds-info-subtle border border-ds-info-border text-ds-info text-[10px] font-semibold">
               <UserCheck className="w-3 h-3" />
               Peer Review
@@ -231,12 +231,12 @@ export function FeedbackReviewForm({
                         <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-ds-info-subtle border border-ds-info-border text-[10px] font-semibold text-ds-info flex-shrink-0 mt-0.5">
                           {questionIndex + 1}
                         </span>
-                        <p className="text-[14px] font-medium text-ds-text-primary leading-relaxed">{q.question_text}</p>
+                        <p className="min-w-0 break-words text-[14px] font-medium text-ds-text-primary leading-relaxed">{q.question_text}</p>
                       </div>
                     </div>
-                    <div className="px-5 py-4 grid grid-cols-[240px_1fr] gap-4">
+                    <div className="grid min-w-0 grid-cols-1 gap-4 px-4 py-4 md:grid-cols-[240px_1fr] md:px-5">
                       <div className="flex flex-col gap-2">
-                        <p className="text-[10px] font-semibold uppercase tracking-[.07em] text-ds-text-secondary">Rating</p>
+                        <p className="text-[12px] font-medium text-ds-text-secondary">Rating</p>
                         {!allowEdit ? (
                           <p className="text-[13px] text-ds-text-secondary">
                             {score != null && scale.find((s) => s.value === score)
@@ -270,8 +270,8 @@ export function FeedbackReviewForm({
                         )}
                       </div>
                       <div className="flex flex-col gap-2">
-                        <p className="text-[10px] font-semibold uppercase tracking-[.07em] text-ds-text-secondary">
-                          Comment <span className="font-normal normal-case">(optional)</span>
+                        <p className="text-[12px] font-medium text-ds-text-secondary">
+                          Comment <span className="font-normal">(optional)</span>
                         </p>
                         {!allowEdit ? (
                           <p className="text-[13px] text-ds-text-secondary">{comment || "—"}</p>
@@ -295,11 +295,11 @@ export function FeedbackReviewForm({
       ))}
 
       {allowEdit && (
-        <div className="sticky bottom-0 left-0 right-0 z-10 bg-white border-t border-ds-border shadow-[0_-4px_16px_rgba(13,13,13,0.06)] flex items-center justify-between px-6 py-3.5">
+        <div className="sticky bottom-0 left-0 right-0 z-10 flex flex-col gap-3 border-t border-ds-border bg-white px-4 py-3.5 md:flex-row md:items-center md:justify-between md:px-6">
           <span className="text-[11px] text-ds-text-secondary">
             {answeredCount} of {totalCount} questions answered
           </span>
-          <div className="flex gap-3">
+          <div className="flex flex-wrap gap-3">
             <button
               type="button"
               onClick={saveDraft}

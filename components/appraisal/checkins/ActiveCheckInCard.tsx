@@ -25,7 +25,7 @@ import { useDraftSaveFeedback, type DraftSaveResult, type DraftSaveState } from 
 const MIDYEAR_DRAFT_SAVED = { title: "Draft saved", description: "Your Mid-Year Review progress has been saved." };
 const DRAFT_BUTTON_LABEL: Record<DraftSaveState, string> = { idle: "Save draft", saving: "Saving…", saved: "Saved ✓" };
 const SUBMIT_BLOCKED_HELP = "Complete the required items before submitting.";
-const MANAGER_SUBMIT_BLOCKED_HELP = "Complete the required manager items before submitting.";
+const MANAGER_SUBMIT_BLOCKED_HELP = "Complete the required supervisor items before submitting.";
 
 const CARD_STYLE = { borderRadius: 8, boxShadow: "none" };
 const STATUS_STYLES: Record<string, { bg: string; border: string; text: string; dot: string; label: string }> = {
@@ -494,7 +494,7 @@ export function ActiveCheckInCard({
               aria-describedby={submitBlocked ? submitHelpId : undefined}
               className={submitButtonClass}
             >
-              Submit to manager
+              Submit to supervisor
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
                 <line x1="5" y1="12" x2="19" y2="12" />
                 <polyline points="12 5 19 12 12 19" />
@@ -610,7 +610,7 @@ export function ActiveCheckInCard({
       blockers = {
         title: "Required before you can submit your review",
         items: reviewBlockers,
-        ready: "All required manager items complete",
+        ready: "All required supervisor items complete",
       };
       actions = {
         left: (
@@ -642,7 +642,7 @@ export function ActiveCheckInCard({
               aria-describedby={reviewBlocked ? submitHelpId : undefined}
               className={reviewBlocked ? `${MIDYEAR_BUTTON.disabled} gap-2` : MIDYEAR_BUTTON.primary}
             >
-              {submitting ? "Submitting…" : "Submit manager review ✓"}
+              {submitting ? "Submitting…" : "Submit supervisor review ✓"}
             </button>
             {reviewBlocked && (
               <span id={submitHelpId} className="sr-only">
@@ -667,7 +667,7 @@ export function ActiveCheckInCard({
         ),
         right: (
           <button type="button" disabled title="Available after employee submits" className={MIDYEAR_BUTTON.disabled}>
-            Add manager response
+            Add supervisor response
           </button>
         ),
       };
@@ -789,7 +789,7 @@ export function ActiveCheckInCard({
             title="Available after employee submits"
             className="px-4 py-2 rounded-[8px] bg-ds-border text-[12px] font-semibold text-ds-text-secondary cursor-not-allowed"
           >
-            Add manager response
+            Add supervisor response
           </button>
         </div>
         <CancelCheckInDialog
@@ -841,7 +841,7 @@ export function ActiveCheckInCard({
             <div>
               <p className="font-sans text-[13px] font-semibold text-ds-warning">{dedupeFiscalYearPrefix(checkIn.title)}</p>
               <p className="text-[11px] text-ds-warning mt-0.5">
-                {formatType(checkIn.check_in_type)} · Due {formatDate(checkIn.due_date)} · Your manager is waiting for your input
+                {formatType(checkIn.check_in_type)} · Due {formatDate(checkIn.due_date)} · Your supervisor is waiting for your input
               </p>
             </div>
           </div>
@@ -856,7 +856,7 @@ export function ActiveCheckInCard({
               <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" />
             </svg>
             <div>
-              <p className="text-[10px] font-semibold text-ds-warning uppercase tracking-[.07em] mb-1">Note from your manager</p>
+              <p className="text-[10px] font-semibold text-ds-warning uppercase tracking-[.07em] mb-1">Note from your supervisor</p>
               <p className="text-[12px] text-ds-warning leading-relaxed">{checkIn.note_to_employee}</p>
             </div>
           </div>
@@ -928,7 +928,7 @@ export function ActiveCheckInCard({
                     rows={3}
                     value={curr.employee_comment ?? ""}
                     onChange={(e) => updateDraft({ employee_comment: e.target.value || null })}
-                    placeholder="Describe your progress, any blockers, or context for your manager..."
+                    placeholder="Describe your progress, any blockers, or context for your supervisor..."
                     className="w-full border border-ds-border rounded-[8px] px-3 py-2.5 text-[12px] text-ds-text-primary bg-white resize-none outline-none placeholder:text-ds-border-strong leading-relaxed focus:border-ds-accent focus:ring-2 focus:ring-[#0d0e10]/10 transition-colors"
                   />
                 </div>
@@ -952,7 +952,7 @@ export function ActiveCheckInCard({
               disabled={loading}
               className="inline-flex items-center gap-2 px-5 py-2 rounded-[8px] bg-ds-accent text-white text-[12px] font-semibold hover:bg-ds-accent-hover disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
             >
-              Submit to manager
+              Submit to supervisor
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
                 <line x1="5" y1="12" x2="19" y2="12" />
                 <polyline points="12 5 19 12 12 19" />
@@ -1168,7 +1168,7 @@ export function ActiveCheckInCard({
             </p>
           </div>
           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-ds-badge border text-[10px] font-semibold bg-ds-surface border-ds-border-strong text-ds-info">
-            Submitted — awaiting manager review
+            Submitted — awaiting supervisor review
           </span>
         </div>
         <div className="p-5 space-y-4">

@@ -164,14 +164,14 @@ export function PerformanceHistoryView({
       {viewMode === "table" && (
         <Card>
           <div className="overflow-x-auto">
-            <Table>
+            <Table data-stack-table>
               <TableHeader>
                 <TableRow>
                   <TableHead className="w-9" aria-label="Expand" />
                   <TableHead>Cycle</TableHead>
                   <TableHead className="text-right">Total Score</TableHead>
                   <TableHead>Rating</TableHead>
-                  <TableHead>Manager Comments</TableHead>
+                  <TableHead>Supervisor comments</TableHead>
                   <TableHead>HR Decision</TableHead>
                   <TableHead>Record</TableHead>
                 </TableRow>
@@ -189,14 +189,14 @@ export function PerformanceHistoryView({
                           setExpandedId(isExpanded ? null : item.appraisal_id)
                         }
                       >
-                        <TableCell className="w-9">
+                        <TableCell data-label="Details" className="w-9">
                           {isExpanded ? (
                             <ChevronDown className="h-4 w-4 text-muted-foreground" />
                           ) : (
                             <ChevronRight className="h-4 w-4 text-muted-foreground" />
                           )}
                         </TableCell>
-                        <TableCell className="font-medium">
+                        <TableCell data-label="Cycle" className="font-medium">
                           {item.cycle_name}
                           <span className="block text-xs text-muted-foreground font-normal">
                             {fiscalYearLabel(item.fiscal_year) ?? item.fiscal_year}
@@ -205,19 +205,19 @@ export function PerformanceHistoryView({
                               : ""}
                           </span>
                         </TableCell>
-                        <TableCell className="text-right tabular-nums">
+                        <TableCell data-label="Total score" className="text-right tabular-nums">
                           {pctText(item.total_score)}
                         </TableCell>
-                        <TableCell>
+                        <TableCell data-label="Rating">
                           {item.final_rating ?? "—"}
                         </TableCell>
-                        <TableCell className="max-w-[180px] text-muted-foreground">
+                        <TableCell data-label="Supervisor comments" className="max-w-[180px] text-muted-foreground">
                           {truncate(comments, 50)}
                         </TableCell>
-                        <TableCell className="max-w-[140px] text-muted-foreground">
+                        <TableCell data-label="HR decision" className="max-w-[140px] text-muted-foreground">
                           {truncate(item.hr_final_decision, 40)}
                         </TableCell>
-                        <TableCell>
+                        <TableCell data-label="Record">
                           <RecordFlags item={item} />
                         </TableCell>
                       </TableRow>
@@ -231,7 +231,7 @@ export function PerformanceHistoryView({
                             <div className="grid gap-4 sm:grid-cols-2 text-sm">
                               <div>
                                 <p className="font-medium text-foreground mb-1">
-                                  Manager comments
+                                  Supervisor comments
                                 </p>
                                 <p className="text-muted-foreground whitespace-pre-wrap">
                                   {comments ?? "—"}
@@ -344,7 +344,7 @@ export function PerformanceHistoryView({
                         {comments && (
                           <div>
                             <p className="font-medium text-foreground mb-0.5">
-                              Manager comments
+                              Supervisor comments
                             </p>
                             <p className="text-muted-foreground whitespace-pre-wrap">
                               {comments}

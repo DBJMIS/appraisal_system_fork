@@ -5,7 +5,7 @@ import type { CompetencyGap } from "@/lib/feedback-gap-analysis";
 
 const ROLE_LABELS: Record<string, string> = {
   self: "Self",
-  manager: "Manager",
+  manager: "Supervisor",
   peer: "Peer",
   direct_report: "Direct reports",
 };

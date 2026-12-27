@@ -13,6 +13,7 @@ import {
   type FeedbackCycleResultRow,
 } from "@/lib/feedback-cycle-results";
 import { cn } from "@/lib/utils";
+import { formatDisplayDate } from "@/lib/display-date";
 import { avatarAccent } from "@/lib/avatar-accent";
 
 function getSupabase() {
@@ -34,14 +35,15 @@ function getInitials(name: string) {
 function formatDate(date: string | null) {
   if (!date) return "—";
   try {
-    return new Date(date).toLocaleDateString("en-GB", {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-    });
+    return formatDisplayDate(date);
   } catch {
     return date;
   }
+}
+
+function relationshipLabel(type: string) {
+  if (type === "MANAGER") return "Supervisor";
+  return type.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
 function RelationshipPill({ type }: { type: string }) {
@@ -51,7 +53,7 @@ function RelationshipPill({ type }: { type: string }) {
     PEER: "bg-ds-success-subtle border-ds-success-border text-ds-success",
     SELF: "bg-ds-info-subtle border-ds-info-border text-ds-info",
   };
-  const label = type.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+  const label = relationshipLabel(type);
   return (
     <span
       className={cn(
@@ -73,7 +75,7 @@ function TypeBadgeClosed({ type }: { type: string }) {
     MANAGER: "bg-ds-warning-subtle border-ds-warning-border text-ds-warning",
     SELF: "bg-ds-success-subtle border-ds-success-border text-ds-success",
   };
-  const label = type.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+  const label = relationshipLabel(type);
   return (
     <span
       className={cn(
@@ -273,7 +275,7 @@ export default async function FeedbackPage() {
   const user = await getCurrentUser();
   if (!user?.id) {
     return (
-      <div className="w-full bg-ds-surface px-7 py-6">
+      <div className="w-full bg-ds-canvas px-4 py-6 md:px-7">
         <div className="rounded-ds-panel border border-ds-border bg-white p-5">
           <p className="text-sm text-ds-text-secondary">Please sign in to view 360 Feedback.</p>
         </div>
@@ -541,7 +543,7 @@ export default async function FeedbackPage() {
   };
 
   return (
-    <div className="min-h-screen w-full bg-ds-surface px-7 py-6">
+    <div className="min-h-screen w-full bg-ds-canvas px-4 py-6 md:px-7">
       <div className="mb-8">
         <h1 className="text-xl font-semibold text-ds-text-primary">My 360 reviews</h1>
         <p className="mt-1 text-sm text-ds-text-secondary">
@@ -566,7 +568,7 @@ export default async function FeedbackPage() {
           >
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
-                <p className="text-xs font-medium uppercase tracking-wide text-ds-text-secondary">Your review</p>
+                <p className="text-xs font-medium tracking-wide text-ds-text-secondary">Your review</p>
                 <h2 className="mt-1 text-lg font-semibold text-ds-text-primary">{h.cycle.cycle_name}</h2>
                 <p className="mt-1 text-sm text-ds-text-secondary">Due {formatDate(h.cycle.end_date)}</p>
               </div>
@@ -578,7 +580,7 @@ export default async function FeedbackPage() {
 
             <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
               <BreakdownCell
-                label="Manager"
+                label="Supervisor"
                 entry={rs?.manager ?? null}
                 completion={h.completionByType.MANAGER}
               />
@@ -652,13 +654,13 @@ export default async function FeedbackPage() {
             </div>
 
             <div className="overflow-hidden rounded-ds-panel border border-ds-border bg-white">
-              <table className="w-full border-collapse">
+              <table data-stack-table className="w-full border-collapse">
                 <thead>
                   <tr className="bg-ds-surface">
                     {["Employee", "Relationship", "Score visible", "My progress", "Action"].map((col) => (
                       <th
                         key={col}
-                        className="border-b border-ds-surface px-4 py-2.5 text-left text-[10px] font-semibold uppercase tracking-wide text-ds-text-secondary"
+                        className="border-b border-ds-surface px-4 py-2.5 text-left text-[13px] font-medium text-ds-text-secondary"
                       >
                         {col}
                       </th>
@@ -684,7 +686,7 @@ export default async function FeedbackPage() {
                         key={row.id}
                         className="border-b border-ds-surface transition-colors hover:bg-ds-surface"
                       >
-                        <td className="px-4 py-3">
+                        <td data-label="Employee" className="px-4 py-3">
                           <div className="flex items-center gap-2.5">
                             <div
                               className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full text-[11px] font-semibold"
@@ -692,13 +694,13 @@ export default async function FeedbackPage() {
                             >
                               {getInitials(row.participantName)}
                             </div>
-                            <p className="text-[12px] font-semibold text-ds-text-primary">{row.participantName}</p>
+                            <p className="min-w-0 break-words text-[12px] font-semibold text-ds-text-primary">{row.participantName}</p>
                           </div>
                         </td>
-                        <td className="px-4 py-3">
+                        <td data-label="Relationship" className="px-4 py-3">
                           <RelationshipPill type={row.reviewType} />
                         </td>
-                        <td className="px-4 py-3">
+                        <td data-label="Score visible" className="px-4 py-3">
                           <ScoreVisibleCell
                             row={row}
                             weightedOverall={weightedMap[row.participantEmployeeId] ?? null}
@@ -706,10 +708,10 @@ export default async function FeedbackPage() {
                             drTotal={drTotal}
                           />
                         </td>
-                        <td className="px-4 py-3">
+                        <td data-label="My progress" className="px-4 py-3">
                           <MyProgressCell row={row} />
                         </td>
-                        <td className="px-4 py-3 text-right">
+                        <td data-label="Action" className="px-4 py-3 text-right">
                           <ActionButton row={row} />
                         </td>
                       </tr>
@@ -747,7 +749,7 @@ export default async function FeedbackPage() {
           <div className="mb-8">
             <h3 className="text-sm font-semibold text-ds-text-primary">Your team&apos;s reviews</h3>
             <p className="mb-3 mt-1 text-xs text-ds-text-secondary">
-              People you manage — their 360 progress
+              People you supervise — their 360 progress
             </p>
             {[...teamByCycle.entries()].map(([cycleId, teamRows]) => {
               if (teamRows.length === 0) return null;
@@ -758,13 +760,13 @@ export default async function FeedbackPage() {
                     <p className="mb-2 text-xs text-ds-text-secondary">{cycle.cycle_name}</p>
                   )}
                   <div className="overflow-hidden rounded-ds-panel border border-ds-border bg-white">
-                    <table className="w-full border-collapse">
+                    <table data-stack-table className="w-full border-collapse">
                       <thead>
                         <tr className="bg-ds-surface">
                           {["Employee", "Score so far", "Reviewer progress", "Reviewers", "Status", "Risk"].map((h) => (
                             <th
                               key={h}
-                              className="border-b border-ds-surface px-4 py-2.5 text-left text-[10px] font-semibold uppercase tracking-wide text-ds-text-secondary"
+                              className="border-b border-ds-surface px-4 py-2.5 text-left text-[13px] font-medium text-ds-text-secondary"
                             >
                               {h}
                             </th>
@@ -782,7 +784,7 @@ export default async function FeedbackPage() {
                               key={tr.employeeId}
                               className="border-b border-ds-surface transition-colors hover:bg-ds-surface"
                             >
-                              <td className="px-4 py-3">
+                              <td data-label="Employee" className="px-4 py-3">
                                 <div className="flex items-center gap-2.5">
                                   <div
                                     className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full text-[11px] font-semibold"
@@ -790,11 +792,11 @@ export default async function FeedbackPage() {
                                   >
                                     {getInitials(tr.name)}
                                   </div>
-                                  <p className="text-[12px] font-semibold text-ds-text-primary">{tr.name}</p>
+                                  <p className="min-w-0 break-words text-[12px] font-semibold text-ds-text-primary">{tr.name}</p>
                                 </div>
                               </td>
-                              <td className="px-4 py-3 text-xs font-medium text-ds-text-primary">{scoreLabel}</td>
-                              <td className="px-4 py-3">
+                              <td data-label="Score so far" className="px-4 py-3 text-xs font-medium text-ds-text-primary">{scoreLabel}</td>
+                              <td data-label="Reviewer progress" className="px-4 py-3">
                                 <div className="flex max-w-[140px] items-center gap-2">
                                   <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-ds-border">
                                     <div
@@ -804,10 +806,10 @@ export default async function FeedbackPage() {
                                   </div>
                                 </div>
                               </td>
-                              <td className="px-4 py-3 text-xs text-ds-text-secondary">
+                              <td data-label="Reviewers" className="px-4 py-3 text-xs text-ds-text-secondary">
                                 {tr.submitted}/{tr.total}
                               </td>
-                              <td className="px-4 py-3">
+                              <td data-label="Status" className="px-4 py-3">
                                 <span
                                   className={cn(
                                     "rounded-ds-badge border px-2 py-0.5 text-[10px] font-semibold",
@@ -824,7 +826,7 @@ export default async function FeedbackPage() {
                                       : "Pending"}
                                 </span>
                               </td>
-                              <td className="px-4 py-3">
+                              <td data-label="Risk" className="px-4 py-3">
                                 {tr.riskKind === "low_response" ? (
                                   <span className="text-xs text-ds-warning">⚠ Low response</span>
                                 ) : tr.riskKind === "done" ? (
@@ -850,13 +852,13 @@ export default async function FeedbackPage() {
         <h3 className="mb-3 text-sm font-semibold text-ds-text-primary">Completed cycles</h3>
         <p className="mb-3 text-xs text-ds-text-secondary">Your closed feedback reports</p>
         <div className="overflow-hidden rounded-ds-panel border border-ds-border bg-white">
-          <table className="w-full border-collapse">
+          <table data-stack-table className="w-full border-collapse">
             <thead>
               <tr className="bg-ds-surface">
                 {["Cycle", "Period", "Type", "Closed", "Status", ""].map((h) => (
                   <th
-                    key={h}
-                    className="border-b border-ds-surface px-4 py-2.5 text-left text-[10px] font-semibold uppercase tracking-wide text-ds-text-secondary"
+                    key={h || "action"}
+                    className="border-b border-ds-surface px-4 py-2.5 text-left text-[13px] font-medium text-ds-text-secondary"
                   >
                     {h}
                   </th>
@@ -876,22 +878,22 @@ export default async function FeedbackPage() {
                     key={cycle.id}
                     className="border-b border-ds-surface transition-colors hover:bg-ds-surface"
                   >
-                    <td className="px-4 py-3">
+                    <td data-label="Cycle" className="px-4 py-3">
                       <p className="text-[12px] font-semibold text-ds-text-primary">{cycle.name}</p>
                     </td>
-                    <td className="px-4 py-3">
+                    <td data-label="Period" className="px-4 py-3">
                       <CycleBadge label={cycle.cycleLabel} />
                     </td>
-                    <td className="px-4 py-3">
+                    <td data-label="Type" className="px-4 py-3">
                       <TypeBadgeClosed type={cycle.type} />
                     </td>
-                    <td className="px-4 py-3">
+                    <td data-label="Closed" className="px-4 py-3">
                       <span className="text-[12px] text-ds-text-secondary">{formatDate(cycle.closedDate)}</span>
                     </td>
-                    <td className="px-4 py-3">
+                    <td data-label="Status" className="px-4 py-3">
                       <CompletedStatusBadge />
                     </td>
-                    <td className="px-4 py-3 text-right">
+                    <td data-label="Action" className="px-4 py-3 text-right">
                       <Link
                         href={`/feedback/cycles/${cycle.id}/report`}
                         className="inline-flex items-center gap-1.5 rounded-lg border border-ds-border px-3 py-1.5 text-[11px] font-semibold text-ds-text-secondary transition-colors hover:border-ds-text-primary hover:text-ds-text-primary"

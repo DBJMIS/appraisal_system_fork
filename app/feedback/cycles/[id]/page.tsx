@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { ensureParticipantIfLeader } from "@/lib/feedback-ensure-participant";
 import { avatarAccent } from "@/lib/avatar-accent";
 import { anonymousGroupBelowThreshold, isAnonymousReviewerType } from "@/lib/feedback-cycle-results";
+import { formatDisplayDate } from "@/lib/display-date";
 
 function getSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -18,17 +19,14 @@ function getInitials(name: string) {
 }
 
 function capitalize(str: string) {
+  if (str === "MANAGER") return "Supervisor";
   return str.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
 function formatDate(dateStr: string | null) {
   if (!dateStr) return "—";
   try {
-    return new Date(dateStr).toLocaleDateString("en-GB", {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-    });
+    return formatDisplayDate(dateStr);
   } catch {
     return dateStr;
   }
@@ -43,7 +41,7 @@ function TypeBadge({ type }: { type: string }) {
     MANAGER: "bg-ds-warning-subtle border-ds-warning-border text-ds-warning",
     SELF: "bg-ds-success-subtle border-ds-success-border text-ds-success",
   };
-  const label = type.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+  const label = capitalize(type);
   return (
     <span className={`inline-flex items-center px-2.5 py-1 rounded-ds-badge border text-[10px] font-semibold ${map[type] ?? map.PEER}`}>
       {label}
@@ -87,7 +85,7 @@ export default async function FeedbackCyclePage({
   const user = await getCurrentUser();
   if (!user?.id) {
     return (
-      <div className="w-full px-7 py-6">
+      <div className="w-full px-4 py-6 md:px-7">
         <div className="rounded-ds-panel border border-ds-border bg-white p-6">
           <p className="text-[13px] text-ds-text-secondary">Please sign in to view this cycle.</p>
         </div>
@@ -247,7 +245,7 @@ export default async function FeedbackCyclePage({
   const cycleStatusBadge = cycle.status === "Active" ? "Active" : "Closed";
 
   return (
-    <div className="w-full px-7 py-6 space-y-6">
+    <div className="w-full px-4 py-6 md:px-7 space-y-6">
       <div className="mb-5">
         <Link
           href="/feedback"
@@ -262,7 +260,7 @@ export default async function FeedbackCyclePage({
 
       {/* Cycle info card header */}
       <div className="bg-white border border-ds-border rounded-ds-panel overflow-hidden mb-4">
-        <div className="flex items-center gap-3 px-5 py-4 border-b border-ds-border bg-ds-surface">
+        <div className="flex flex-wrap items-center gap-3 px-5 py-4 border-b border-ds-border">
           <div className="w-9 h-9 rounded-ds-panel bg-ds-info-subtle border border-ds-info-border flex items-center justify-center flex-shrink-0">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#3d5a78" strokeWidth="2">
               <circle cx="12" cy="12" r="4" />
@@ -280,15 +278,15 @@ export default async function FeedbackCyclePage({
         <div className="grid grid-cols-3 divide-x divide-ds-border">
           <div className="flex flex-col items-center py-4 gap-0.5">
             <span className="font-sans text-[22px] font-semibold text-ds-success">{submittedCount}</span>
-            <span className="text-[10px] uppercase tracking-[.06em] text-ds-text-secondary">Submitted</span>
+            <span className="text-[12px] text-ds-text-secondary">Submitted</span>
           </div>
           <div className="flex flex-col items-center py-4 gap-0.5">
             <span className="font-sans text-[22px] font-semibold text-ds-warning">{pendingCount}</span>
-            <span className="text-[10px] uppercase tracking-[.06em] text-ds-text-secondary">Pending</span>
+            <span className="text-[12px] text-ds-text-secondary">Pending</span>
           </div>
           <div className="flex flex-col items-center py-4 gap-0.5">
             <span className="font-sans text-[22px] font-semibold text-ds-text-primary">{allForKpi.length}</span>
-            <span className="text-[10px] uppercase tracking-[.06em] text-ds-text-secondary">Total reviewers</span>
+            <span className="text-[12px] text-ds-text-secondary">Total reviewers</span>
           </div>
         </div>
         {weightedOverall != null && (
@@ -301,14 +299,14 @@ export default async function FeedbackCyclePage({
 
       {/* Self-assessment section */}
       <div className="bg-white border border-ds-border rounded-ds-panel overflow-hidden mb-4">
-        <div className="flex items-center gap-3 px-5 py-3.5 border-b border-ds-border bg-ds-surface">
-          <p className="text-[10px] font-semibold uppercase tracking-[.07em] text-ds-text-secondary">Your self-assessment</p>
+        <div className="flex items-center gap-3 border-b border-ds-border px-5 py-3.5">
+          <p className="text-[13px] font-medium text-ds-text-secondary">Your self-assessment</p>
         </div>
-        <div className="flex items-center gap-3 px-5 py-4">
+        <div className="flex flex-wrap items-center gap-3 px-5 py-4">
           <div className="w-9 h-9 rounded-full flex items-center justify-center text-[12px] font-semibold flex-shrink-0" style={avatarAccent(user.name ?? user.email).style}>
             {getInitials(user.name ?? user.email ?? "U")}
           </div>
-          <div className="flex-1">
+          <div className="min-w-0 flex-1">
             <p className="text-[13px] font-semibold text-ds-text-primary">Your self-assessment</p>
             <p className="text-[11px] text-ds-text-secondary mt-0.5">
               {selfAssessment?.status === "SUBMITTED" ? "Completed and submitted" : "Not yet submitted"}
@@ -329,7 +327,7 @@ export default async function FeedbackCyclePage({
           {selfRow && (
             <Link
               href={`/feedback/cycles/${cycleId}/review/${selfRow.id}`}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[8px] border border-ds-border text-[11px] font-semibold text-ds-text-secondary hover:border-ds-text-primary hover:text-ds-text-primary transition-colors ml-2"
+              className="inline-flex items-center gap-1.5 rounded-[8px] border border-ds-border px-4 py-2 text-[11px] font-semibold text-ds-text-secondary transition-colors hover:border-ds-text-primary hover:text-ds-text-primary"
             >
               {selfAssessment?.status === "SUBMITTED" ? "View" : "Start"}
               <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -342,8 +340,8 @@ export default async function FeedbackCyclePage({
 
       {/* Reviewers section — anonymous when active, revealed when closed */}
       <div className="bg-white border border-ds-border rounded-ds-panel overflow-hidden">
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-ds-border bg-ds-surface">
-          <p className="text-[10px] font-semibold uppercase tracking-[.07em] text-ds-text-secondary">Reviewers</p>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ds-border px-5 py-3.5">
+          <p className="text-[13px] font-medium text-ds-text-secondary">Reviewers</p>
           <div className="flex items-center gap-1.5">
             <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#646f79" strokeWidth="2">
               <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
@@ -352,19 +350,19 @@ export default async function FeedbackCyclePage({
             <span className="text-[10px] text-ds-text-secondary">Peer and direct report reviewers remain anonymous</span>
           </div>
         </div>
-        <table className="w-full border-collapse">
+        <table data-stack-table className="w-full border-collapse">
           <thead>
             <tr className="bg-ds-surface">
-              <th className="px-5 py-2.5 text-left text-[10px] font-semibold uppercase tracking-[.06em] text-ds-text-secondary border-b border-ds-border w-[35%]">
+              <th className="px-5 py-2.5 text-left text-[13px] font-medium text-ds-text-secondary border-b border-ds-border w-[35%]">
                 Reviewer
               </th>
-              <th className="px-5 py-2.5 text-left text-[10px] font-semibold uppercase tracking-[.06em] text-ds-text-secondary border-b border-ds-border w-[18%]">
+              <th className="px-5 py-2.5 text-left text-[13px] font-medium text-ds-text-secondary border-b border-ds-border w-[18%]">
                 Type
               </th>
-              <th className="px-5 py-2.5 text-left text-[10px] font-semibold uppercase tracking-[.06em] text-ds-text-secondary border-b border-ds-border w-[20%]">
+              <th className="px-5 py-2.5 text-left text-[13px] font-medium text-ds-text-secondary border-b border-ds-border w-[20%]">
                 Status
               </th>
-              <th className="px-5 py-2.5 text-left text-[10px] font-semibold uppercase tracking-[.06em] text-ds-text-secondary border-b border-ds-border w-[15%]">
+              <th className="px-5 py-2.5 text-left text-[13px] font-medium text-ds-text-secondary border-b border-ds-border w-[15%]">
                 Score
               </th>
               <th className="px-5 py-2.5 border-b border-ds-border" />
@@ -387,7 +385,7 @@ export default async function FeedbackCyclePage({
 
               return (
                 <tr key={reviewer.id} className="border-t border-ds-border hover:bg-ds-surface transition-colors">
-                  <td className="px-5 py-3.5">
+                  <td data-label="Reviewer" className="px-5 py-3.5">
                     <div className="flex items-center gap-2.5">
                       {!showIdentity ? (
                         <div className="w-8 h-8 rounded-full bg-ds-surface border border-ds-border flex items-center justify-center flex-shrink-0">
@@ -414,13 +412,13 @@ export default async function FeedbackCyclePage({
                       </div>
                     </div>
                   </td>
-                  <td className="px-5 py-3.5">
+                  <td data-label="Type" className="px-5 py-3.5">
                     <TypeBadge type={reviewer.reviewType} />
                   </td>
-                  <td className="px-5 py-3.5">
+                  <td data-label="Status" className="px-5 py-3.5">
                     <StatusBadge status={reviewer.status} />
                   </td>
-                  <td className="px-5 py-3.5">
+                  <td data-label="Score" className="px-5 py-3.5">
                     {!isActive && reviewer.score != null ? (
                       <div className="flex items-center gap-2">
                         <div className="w-14 h-1.5 rounded-full bg-ds-border overflow-hidden">
@@ -435,7 +433,7 @@ export default async function FeedbackCyclePage({
                       <span className="text-[12px] text-ds-text-secondary">—</span>
                     )}
                   </td>
-                  <td className="px-5 py-3.5 text-right">
+                  <td data-label="Action" className="px-5 py-3.5 text-right">
                     {!isActive && reviewer.status === "COMPLETED" && (
                       <Link
                         href={`/feedback/cycles/${cycleId}/report`}
@@ -457,16 +455,16 @@ export default async function FeedbackCyclePage({
       </div>
 
       <div className="bg-white border border-ds-border rounded-ds-panel overflow-hidden">
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-ds-border bg-ds-surface">
-          <p className="text-[10px] font-semibold uppercase tracking-[.07em] text-ds-text-secondary">Visibility Summary</p>
+        <div className="flex items-center justify-between border-b border-ds-border px-5 py-3.5">
+          <p className="text-[13px] font-medium text-ds-text-secondary">Visibility summary</p>
         </div>
         <div className="p-5 space-y-2">
           <p className="text-[12px] text-ds-text-primary">Peers — {(byTypeScores.PEER ?? []).length} reviewer(s), average: {peerAvg != null ? peerAvg.toFixed(2) : "—"}</p>
           <p className="text-[12px] text-ds-text-primary">Direct reports — {(byTypeScores.DIRECT_REPORT ?? []).length} reviewer(s), average: {directAvg != null ? directAvg.toFixed(2) : "—"}</p>
-          <p className="text-[12px] text-ds-text-primary">Manager average: {managerAvg != null ? managerAvg.toFixed(2) : "—"}</p>
+          <p className="text-[12px] text-ds-text-primary">Supervisor average: {managerAvg != null ? managerAvg.toFixed(2) : "—"}</p>
           {managerResponses.length > 0 ? (
             <div className="mt-3">
-              <p className="text-[11px] font-semibold text-ds-text-primary mb-2">Manager feedback (attributed)</p>
+              <p className="text-[11px] font-semibold text-ds-text-primary mb-2">Supervisor feedback (attributed)</p>
               <div className="space-y-2">
                 {managerResponses.map((r, idx) => (
                   <div key={idx} className="border border-ds-border rounded-[8px] p-3">
@@ -478,7 +476,7 @@ export default async function FeedbackCyclePage({
               </div>
             </div>
           ) : (
-            <p className="text-[11px] text-ds-text-secondary mt-2">Manager feedback will appear after submission.</p>
+            <p className="text-[11px] text-ds-text-secondary mt-2">Supervisor feedback will appear after submission.</p>
           )}
         </div>
       </div>
