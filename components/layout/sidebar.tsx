@@ -119,7 +119,7 @@ const navItems: NavItem[] = [
   { href: "/dashboard", label: "Dashboard", icon: <GridIcon />, section: "main" },
   { href: "/appraisals", label: "My Appraisals", icon: <DocumentIcon />, section: "main", accent: "coral" },
   { href: "/feedback", label: "360 Feedback", icon: <Feedback360Icon />, section: "main", accent: "lavender" },
-  { href: "/development", label: "Development Profile", icon: <BoltIcon />, section: "main", exactMatch: true, accent: "mint" },
+  { href: "/development", label: "Development Profile", icon: <BoltIcon />, section: "main", accent: "mint" },
   { href: "/history", label: "Performance History", icon: <ClipboardCheckIcon />, section: "main", exactMatch: true },
   { href: "/department", label: "Department overview", icon: <UsersIcon />, section: "department" },
   { href: "/hr/operations", label: "HR operations", icon: <GridIcon />, section: "hr", accent: "amber" },
