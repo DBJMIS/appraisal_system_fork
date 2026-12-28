@@ -2,7 +2,7 @@
 
 This runbook is the controlling production sequence. Do not execute it during Batch 8B or Batch 8C. Do not replay migrations 0001-0085. Do not run `supabase db push` or `supabase db reset`.
 
-Application release candidate: the Batch 8D closeout commit on `production-readiness`. That commit includes application ancestor `ca0aecfd760835401728babc34b40d391954169f`, Batch 8C closeout `67e4aa76068fe8561d5412b2737b07a202f794f3`, the Docker-free UAT implementation, and the Summary stored-score correction. The exact SHA is recorded after the commit exists, because a commit cannot contain its own hash. Do not deploy the currently running production commit `df2314f1668a7be562e7d31bef42dc304243d4d0` as though it were this candidate.
+Previous verified candidate: `64aad0a7caf7f8b1a44c76f20f8b08f7347209ee` on `production-readiness`. That Batch 8D closeout remains the previous verified candidate. Proposed UI candidate: `f33452ceb9d0a1a938d27ac32ff8bcf8dd7b929d`. The proposal is not authorized for production. Do not deploy the currently running production commit `df2314f1668a7be562e7d31bef42dc304243d4d0` as though it were either candidate.
 
 ## Sequence
 

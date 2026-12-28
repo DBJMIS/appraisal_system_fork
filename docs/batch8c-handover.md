@@ -2,7 +2,7 @@
 
 Isolated Docker-free UAT is operational on this workstation. Formal HR UAT is pending tester execution. Automated checks and this handover are not HR acceptance.
 
-Application release candidate: `ca0aecfd760835401728babc34b40d391954169f` on `production-readiness`.
+Previous verified candidate: `64aad0a7caf7f8b1a44c76f20f8b08f7347209ee` on `production-readiness`. Proposed UI candidate: `f33452ceb9d0a1a938d27ac32ff8bcf8dd7b929d`. The proposal is not a production release.
 
 Related documents: `docs/batch8c-uat-package.md`, `docs/batch8c-hr-decision-pack.md`, `docs/batch8c-user-guides.md`, `docs/outstanding-action-register.md`, `docs/batch8d-release-runbook.md`.
 
@@ -12,7 +12,8 @@ Do not start the application from the workstation `.env` file. That file points 
 
 | Item | Status |
 | --- | --- |
-| Application release candidate | Preserved at `ca0aecf` |
+| Previous verified candidate | `64aad0a` |
+| Proposed UI candidate | `f33452c` |
 | Isolated UAT application | Running at `http://localhost:3000` |
 | Isolated UAT database | Local `127.0.0.1:54329/dbj_uat` through `http://127.0.0.1:54321` |
 | Production database | Not used and not changed |
@@ -156,8 +157,8 @@ Signature, live HRMIS, and live email steps stay Deferred. Deferred is not a pas
 
 1. Use only `http://localhost:3000` on the MIS workstation, or wait until MIS provides an isolated remote deployment.
 2. Sign in with the assigned synthetic email and the password issued by MIS.
-3. Confirm the signed-in name is labelled SYNTHETIC.
-4. Execute HR-01 to HR-20 in `docs/batch8c-uat-package.md`.
+3. Confirm the signed-in name is labelled SYNTHETIC. Use Dashboard and My Appraisals. On screen, the reviewer is called Supervisor.
+4. Execute HR-01 to HR-20 in `docs/batch8c-uat-package.md`. Leave the formal result columns blank until the tester completes each step.
 5. Record Actual outcome, Pass/Fail, Evidence, and Comments.
 6. Mark signature, live HRMIS, and live email steps Deferred if those external systems are not authorized.
 7. Do not open production Ascend, and do not use ordinary employee accounts.

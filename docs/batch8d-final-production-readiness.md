@@ -13,7 +13,8 @@ Related controlling documents: `docs/batch8d-release-runbook.md`, `docs/outstand
 | Branch | `production-readiness` |
 | Application ancestor | `ca0aecfd760835401728babc34b40d391954169f` |
 | Batch 8C closeout | `67e4aa76068fe8561d5412b2737b07a202f794f3` |
-| Release candidate | The Batch 8D closeout commit on `production-readiness`. The exact SHA is recorded after that commit exists, because a commit cannot contain its own hash |
+| Previous verified candidate | `64aad0a7caf7f8b1a44c76f20f8b08f7347209ee`, the Batch 8D closeout |
+| Proposed UI candidate | `f33452ceb9d0a1a938d27ac32ff8bcf8dd7b929d`. This is a proposal only. It is not a production release and not HR acceptance |
 | Production currently deployed | Vercel project `appraisal-system-fork`, GitHub `DBJMIS/appraisal_system_fork` `master`, commit `df2314f1668a7be562e7d31bef42dc304243d4d0`, deployment `dpl_7WUwP5NmJ6kEdJvid6hc4eDeXhrZ` |
 | Primary application rollback target | The verified production deployment immediately preceding the authorized release. That is currently `dpl_7WUwP5NmJ6kEdJvid6hc4eDeXhrZ` / `df2314f1668a7be562e7d31bef42dc304243d4d0` |
 | Local remote | `origin` is `https://github.com/delly2k/appraisal_system.git`. `production-readiness` is local only |

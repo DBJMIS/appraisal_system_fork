@@ -1,6 +1,8 @@
 # Batch 8C UAT and business acceptance package
 
-Release candidate: `ca0aecfd760835401728babc34b40d391954169f` on `production-readiness`.
+Previous verified candidate: `64aad0a7caf7f8b1a44c76f20f8b08f7347209ee` on `production-readiness`.
+
+Proposed UI candidate: `f33452ceb9d0a1a938d27ac32ff8bcf8dd7b929d`. This proposal is not a production release and does not replace formal HR acceptance.
 
 This package prepares formal HR acceptance. It does not record HR approval. Formal testers have not participated. No production record, schedule, switch, or signature agreement was changed.
 
@@ -12,7 +14,8 @@ Isolated Docker-free UAT is operational on this workstation. Formal HR testers h
 
 | Item | Finding |
 | --- | --- |
-| Release candidate | `ca0aecf` |
+| Previous verified candidate | `64aad0a` |
+| Proposed UI candidate | `f33452c` |
 | Isolated UAT URL | `http://localhost:3000` |
 | Isolated database | Local `127.0.0.1:54329/dbj_uat`, not the production Supabase host |
 | Docker | Not required for this UAT path |
@@ -83,6 +86,8 @@ Representative stage set for `UAT-2041-MY`:
 - `UAT-2040`: completed historical record.
 
 ## 4. Technical UAT rehearsal results
+
+The UI rebuild was rechecked on isolated UAT on 27 December 2026. Formal HR result columns below stay blank. The technical notes are in `docs/ui-build/phase-6/REPORT.md`. They are not HR acceptance.
 
 These results are technical rehearsal only. Adobe Sign, HRMIS, and email were mocked. They are not formal HR results and not live integration results.
 
@@ -199,7 +204,7 @@ No integration is live-accepted.
 
 ## 12. Updated release candidate
 
-No application code changed in Batch 8C. The release candidate remains `ca0aecfd760835401728babc34b40d391954169f`. Batch 8B verification remains: 2,693 tests, TypeScript, production build, and 87 migration files replayed.
+The previous verified candidate remains `64aad0a7caf7f8b1a44c76f20f8b08f7347209ee`. The proposed UI candidate is `f33452ceb9d0a1a938d27ac32ff8bcf8dd7b929d`. Formal HR columns stay blank. Production was not deployed.
 
 ## 13. Updated outstanding action register
 
